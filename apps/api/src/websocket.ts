@@ -11,6 +11,7 @@ import { clientAddress } from "./http/client-address.js";
 export const liveEndpointPath = "/api/v1/live";
 
 export interface LiveServerOptions {
+  enabled?: boolean;
   hub: LiveHub;
   authenticate: (token: string) => Promise<AuthenticatedDevice | null>;
   /** Failed authentications per client address; shared with the REST API. */
@@ -66,6 +67,17 @@ export function attachLiveServer(
   server: FastifyInstance,
   options: LiveServerOptions,
 ): LiveServer {
+  if (options.enabled === false) {
+    const rejectUpgrade = (_request: IncomingMessage, socket: Duplex) =>
+      reject(socket, 404);
+    const close = () => {
+      server.server.removeListener("upgrade", rejectUpgrade);
+    };
+    server.server.on("upgrade", rejectUpgrade);
+    server.addHook("preClose", async () => close());
+    return { close };
+  }
+
   const { hub, authenticate, authFailures, trustedProxyHops } = options;
   const log = server.log;
   const wss = new WebSocketServer({

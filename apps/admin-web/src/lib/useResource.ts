@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 export interface Resource<T> {
   /** The last successful result of the same request, kept visible while it reloads. */
@@ -14,6 +14,7 @@ export interface Resource<T> {
  */
 export function useResource<T>(load: () => Promise<T>): Resource<T> {
   const [version, setVersion] = useState(0);
+  const reload = useCallback(() => setVersion((v) => v + 1), []);
   const request = useMemo(() => ({ load, version }), [load, version]);
   const [result, setResult] = useState<{
     request: typeof request;
@@ -49,6 +50,6 @@ export function useResource<T>(load: () => Promise<T>): Resource<T> {
     data: sameRequest ? result?.data : undefined,
     error: settled ? result?.error : undefined,
     loading: !settled,
-    reload: () => setVersion((v) => v + 1),
+    reload,
   };
 }

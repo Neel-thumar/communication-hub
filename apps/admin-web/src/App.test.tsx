@@ -1,4 +1,10 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "./api/client";
@@ -80,6 +86,7 @@ describe("while signed in", () => {
   it("shows operational data and refreshes it only on request", async () => {
     window.history.pushState({}, "", "/operations");
     const snapshot = {
+      liveEnabled: true,
       live: {
         connectionLimit: 1000,
         subscriptions: 3,
@@ -110,6 +117,11 @@ describe("while signed in", () => {
       .mockResolvedValueOnce({
         ...snapshot,
         live: { ...snapshot.live, subscriptions: 0, devices: [] },
+      })
+      .mockResolvedValueOnce({
+        ...snapshot,
+        liveEnabled: false,
+        live: { ...snapshot.live, subscriptions: 0, devices: [] },
       });
     render(
       <App
@@ -121,7 +133,9 @@ describe("while signed in", () => {
     expect(screen.getByText("30 days")).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
     expect(await screen.findByText("No devices connected")).toBeVisible();
-    expect(operations).toHaveBeenCalledTimes(2);
+    await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(await screen.findByText("WebSocket delivery is off")).toBeVisible();
+    expect(operations).toHaveBeenCalledTimes(3);
   });
   it("returns to sign-in with a notice when the server ends the session", async () => {
     const api = fakeApi({ me: vi.fn(() => Promise.resolve(session)) });
@@ -218,6 +232,64 @@ describe("while signed in", () => {
 
     releaseB({ messages: [message("2", "from channel B")], nextCursor: null });
     await screen.findByText("from channel B");
+  });
+
+  it("refreshes messages manually by default and polls only if opted in and visible", async () => {
+    const listMessages = vi.fn().mockResolvedValue({
+      messages: [],
+      nextCursor: null,
+    });
+    const api = fakeApi({
+      me: vi.fn().mockResolvedValue(session),
+      listChannels: vi.fn().mockResolvedValue([
+        {
+          id: "a",
+          name: "Alpha",
+          type: "chat",
+          status: "active",
+          retentionCount: 30,
+          maxPayloadBytes: 65536,
+          createdAt: "2026-12-01T00:00:00Z",
+        },
+      ]),
+      listMessages,
+    });
+    window.history.pushState({}, "", "/messages?channel=a");
+    render(<App api={api} />);
+    await screen.findByText("No messages");
+
+    vi.useFakeTimers();
+    const visibility = vi.spyOn(document, "visibilityState", "get");
+    try {
+      visibility.mockReturnValue("visible");
+      const advance = () => act(() => vi.advanceTimersByTimeAsync(5000));
+      const autoRefresh = screen.getByRole("checkbox", {
+        name: /auto-refresh/i,
+      });
+      expect(autoRefresh).not.toBeChecked();
+      await advance();
+      expect(listMessages).toHaveBeenCalledTimes(1);
+
+      visibility.mockReturnValue("hidden");
+      fireEvent.click(autoRefresh);
+      await advance();
+      expect(listMessages).toHaveBeenCalledTimes(1);
+
+      visibility.mockReturnValue("visible");
+      await advance();
+      expect(listMessages).toHaveBeenCalledTimes(2);
+
+      fireEvent.click(autoRefresh);
+      await advance();
+      expect(listMessages).toHaveBeenCalledTimes(2);
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+      });
+      expect(listMessages).toHaveBeenCalledTimes(3);
+    } finally {
+      visibility.mockRestore();
+      vi.useRealTimers();
+    }
   });
 
   it("lists security events, filters them and pages back through older ones", async () => {

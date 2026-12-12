@@ -7,7 +7,7 @@ Purpose: Wire the HTTP/WebSocket server and trusted local operator commands to i
 
 ### main.ts
 
-- Does: Composition root; wires services, pool, live upgrades, Operations storage snapshot, production bundle path and hourly audit purge. Closes pool on shutdown.
+- Does: Composition root; wires services, pool, conditional live upgrades, Operations WebSocket availability/storage snapshot, production bundle path and hourly audit purge. Closes pool on shutdown.
 - How: `MessageService` and `LiveHub` need each other, so `hubRef` is filled after the hub exists. `logRef` does the same for the audit logger (the server logger exists only after `buildServer`). The `live` notifier passed to the server is how REST revoke/disable cuts open sockets at once.
 - Careful: Limits are per process: login 10 burst + 1/6 s per address, auth failures 20 + 1/3 s, publish 60 + 20/s per credential.
 
@@ -20,11 +20,13 @@ Purpose: Wire the HTTP/WebSocket server and trusted local operator commands to i
 
 - Does: `attachLiveServer(server, {hub, authenticate, authFailures, trustedProxyHops})` serves `/api/v1/live` with `ws` (noServer).
 - How: Authenticates during the HTTP upgrade (401/403/404/429, no WebSocket is created on failure), rejects any request with an `Origin` header (browsers), enforces a per-credential connection cap, pings for liveness, and calls `hub.revalidate()` every 30 s so CLI-side revocations are noticed.
+- Careful: `enabled: false` rejects upgrades with 404 before authentication and starts no live timers. REST is unaffected.
 - Careful: Shutdown closes sockets in a `preClose` hook; an `onClose` hook hangs because Fastify waits for open sockets first.
 
 ### config.ts
 
 - Exposes: `loadDatabaseUrl`, `loadCredentialPepper`, `loadConfig`. `NODE_ENV=production` requires secure cookies and verified TLS for remote PostgreSQL. `DATABASE_CONNECT_TIMEOUT_MS` controls pool acquisition/connection, not query time.
+- Needs: `LIVE_WEBSOCKET_ENABLED` is an optional strict boolean; default false in production, true elsewhere.
 - Careful: Positive `TRUST_PROXY_HOPS` requires a verified fixed proxy path and inaccessible direct origin. `TRUST_PROXY=true` is a legacy alias for one hop.
 
 ### startup-error.ts

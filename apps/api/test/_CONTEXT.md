@@ -5,7 +5,7 @@ Purpose: Verify API behavior without a database.
 
 ## Files
 
-- Production checks cover secure configuration, SPA deep links/headers, non-public paths, log omission, admin-only Operations, and a shared HTTP/WebSocket proxy-limit budget.
+- Production checks cover secure configuration, SPA deep links/headers, non-public paths, log omission, admin-only Operations, and REST-only mode.
 
 ### config.test.mjs, server.test.mjs
 
@@ -17,7 +17,7 @@ Purpose: Verify API behavior without a database.
 
 ### live.test.mjs
 
-- Does: 13 tests with real `ws` clients on an ephemeral port: upgrade rejections (401/403/404/429, browser `Origin`), subscribe/publish/replay, instant close on REST revoke/disable, revalidation, connection cap, clean shutdown.
+- Does: Real `ws` clients on an ephemeral port: REST-only rejection without authentication, upgrade failures (401/403/404/429, browser `Origin`), subscribe/publish/replay, instant close on REST revocation, revalidation, connection cap, clean shutdown.
 
 ### audit.test.mjs
 

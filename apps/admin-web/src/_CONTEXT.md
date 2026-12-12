@@ -21,4 +21,4 @@ Purpose: Entry point, routing, and global styles of the admin console.
 
 ### App.test.tsx
 
-- Does: Flow tests with a fake api for sign-in, failed login, session restore, unreachable server and retry, session-expiry notice, local sign-out, degraded status, and the channel-switch stale-data guard.
+- Does: Flow tests with a fake API for auth/session behavior, degraded status, Operations WebSocket availability, channel-switch stale-data protection, and opt-in polling that skips hidden tabs.

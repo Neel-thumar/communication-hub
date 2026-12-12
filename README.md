@@ -173,6 +173,12 @@ Messages are bounded storage, not an archive, and aren't written to logs.
 
 ## Live delivery (WebSocket)
 
+REST publishing and history work in every deployment. `LIVE_WEBSOCKET_ENABLED`
+defaults to `false` in production and `true` elsewhere. In REST-only mode the
+live upgrade returns `404` without authenticating or querying PostgreSQL.
+Set `LIVE_WEBSOCKET_ENABLED=true` and restart to enable it. Clients should not
+keep retrying a `404`; use REST or ask the operator to enable live delivery.
+
 Devices can receive messages the moment they are published instead of polling.
 Connect to `ws://127.0.0.1:3000/api/v1/live` with the same
 `Authorization: Bearer <token>` header (a browser can't set it, and any request
@@ -198,6 +204,8 @@ API the connection closes immediately (code 4401); a channel being disabled send
 within 30 seconds. Limits: 5 connections per credential, 50 subscriptions per
 connection, 80,000-byte frames, bursts of 30 frames then 10 per second; a client
 that falls too far behind is disconnected (1008) and should reconnect and replay.
+The periodic credential check can prevent a serverless database from sleeping;
+disconnect live clients when not needed.
 
 ## Rate limits and proxies
 
@@ -235,15 +243,15 @@ pnpm web:dev        # http://127.0.0.1:5173 (Vite forwards /api to http://127.0.
 
 Sign in with an admin account (see Admin access). Pages:
 
-| Page        | What you can do                                                                                   |
-| ----------- | ------------------------------------------------------------------------------------------------- |
-| Overview    | Service health, counts, credentials expiring within 14 days, and a getting-started checklist      |
-| Devices     | Register and disable devices; issue a credential for one                                          |
-| Credentials | See every credential's permissions, channels, status and last use; filter; revoke                 |
-| Channels    | Create chat and JSON channels (retention, size limit); disable; jump to a channel's messages      |
-| Messages    | Read a channel's recent messages newest first, load older pages, optional 5-second auto-refresh   |
-| Security    | Audit trail of sign-ins and changes, filterable, with older pages; Overview flags failed sign-ins |
-| Operations  | Connected devices and subscriptions, PostgreSQL table sizes, and channel/audit retention          |
+| Page        | What you can do                                                                                                         |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Overview    | Service health, counts, credentials expiring within 14 days, and a getting-started checklist                            |
+| Devices     | Register and disable devices; issue a credential for one                                                                |
+| Credentials | See every credential's permissions, channels, status and last use; filter; revoke                                       |
+| Channels    | Create chat and JSON channels (retention, size limit); disable; jump to a channel's messages                            |
+| Messages    | Read recent messages and load older pages, with manual refresh by default and optional 5-second refresh in visible tabs |
+| Security    | Audit trail of sign-ins and changes, filterable, with older pages; Overview flags failed sign-ins                       |
+| Operations  | WebSocket availability, connected devices and subscriptions, PostgreSQL table sizes, and channel/audit retention        |
 
 New tokens are shown once in a dialog that can't be dismissed until you confirm
 you saved the token. Destructive actions (disable, revoke) ask for confirmation.

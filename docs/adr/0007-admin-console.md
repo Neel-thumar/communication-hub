@@ -49,5 +49,7 @@ sets the console's Content Security Policy and serves HTML without caching.
 Keep the named server routes aligned with the frontend router. Lists are
 capped (100 devices, 100 channels, 200 credentials) and the console shows
 "100+" at the cap; pagination in the UI
-comes with a larger deployment. The Messages view polls; device clients can
-receive live updates over WebSocket. The Operations view refreshes on demand.
+comes with a larger deployment. Messages refreshes on request by default and
+polls only when enabled in a visible tab. Device clients can receive live
+updates over WebSocket when enabled by the deployment. Operations refreshes
+on demand and reports whether WebSocket delivery is available.

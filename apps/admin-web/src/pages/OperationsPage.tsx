@@ -47,12 +47,19 @@ export function OperationsPage() {
           <Card>
             <div className="border-b border-slate-200 px-5 py-4">
               <h2 className="font-semibold text-slate-900">Live connections</h2>
-              <p className="text-sm text-slate-600">
-                {connections} of {data.live.connectionLimit} connections ·{" "}
-                {data.live.subscriptions} subscriptions on this API instance
-              </p>
+              {data.liveEnabled && (
+                <p className="text-sm text-slate-600">
+                  {connections} of {data.live.connectionLimit} connections ·{" "}
+                  {data.live.subscriptions} subscriptions on this API instance
+                </p>
+              )}
             </div>
-            {data.live.devices.length === 0 ? (
+            {!data.liveEnabled ? (
+              <EmptyState
+                title="WebSocket delivery is off"
+                description="Devices can still publish and read messages over the REST API."
+              />
+            ) : data.live.devices.length === 0 ? (
               <EmptyState
                 title="No devices connected"
                 description="Devices appear here when they connect to the live WebSocket endpoint."

@@ -231,6 +231,7 @@ export interface AuditEventListResponse {
 }
 
 export interface OperationsResponse {
+  liveEnabled: boolean;
   live: {
     connectionLimit: number;
     subscriptions: number;

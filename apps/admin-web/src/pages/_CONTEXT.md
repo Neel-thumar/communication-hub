@@ -28,7 +28,7 @@ Purpose: One component per screen of the console.
 
 ### MessagesPage.tsx
 
-- Does: Channel picker (stored in the `?channel=` query, defaulting to the first active channel), newest-first messages, "Load older" via `nextCursor`, and optional 5-second auto-refresh.
+- Does: Channel picker (`?channel=`, default first active), newest-first messages, "Load older" via `nextCursor`, manual refresh by default, and opt-in 5-second polling only while the tab is visible and no refresh is in flight.
 - Careful: Chat text and JSON are rendered as text, never HTML. Older pages are tied to the snapshot they extend, so Refresh starts again from the newest.
 
 ### SecurityPage.tsx
@@ -38,7 +38,7 @@ Purpose: One component per screen of the console.
 
 ### OperationsPage.tsx
 
-- Does: Reads a snapshot on navigation and manual refresh: connected devices/subscriptions, relation sizes, audit retention and retained message counts against channel limits.
+- Does: Reads a snapshot on navigation and manual refresh: WebSocket availability, connected devices/subscriptions, relation sizes, audit retention and retained message counts against channel limits.
 - Careful: Not a provider quota view; no polling, so it does not keep the database awake.
 
 ## Decisions

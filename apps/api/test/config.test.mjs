@@ -16,6 +16,7 @@ test("defaults to a loopback address with secure cookies and rejects invalid bin
     trustedProxyHops: 0,
     databaseConnectTimeoutMs: 2000,
     production: false,
+    liveWebSocketEnabled: true,
     auditRetentionDays: 90,
   });
   assert.throws(() => loadConfig({ ...base, PORT: "65536" }), /PORT/);
@@ -130,4 +131,23 @@ test("validates the audit retention period", () => {
       /AUDIT_RETENTION_DAYS/,
     );
   }
+});
+
+test("production is REST-only unless WebSockets are explicitly enabled", () => {
+  const prod = { ...base, NODE_ENV: "production" };
+  assert.equal(loadConfig(prod).liveWebSocketEnabled, false);
+  assert.equal(
+    loadConfig({ ...prod, LIVE_WEBSOCKET_ENABLED: "true" })
+      .liveWebSocketEnabled,
+    true,
+  );
+  assert.equal(
+    loadConfig({ ...base, LIVE_WEBSOCKET_ENABLED: "false" })
+      .liveWebSocketEnabled,
+    false,
+  );
+  assert.throws(
+    () => loadConfig({ ...prod, LIVE_WEBSOCKET_ENABLED: "yes" }),
+    /LIVE_WEBSOCKET_ENABLED/,
+  );
 });

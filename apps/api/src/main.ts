@@ -38,6 +38,7 @@ async function main() {
     auditRetentionDays,
     databaseConnectTimeoutMs,
     production,
+    liveWebSocketEnabled,
   } = loadConfig(process.env);
   const pool = createPostgresPool(databaseUrl, databaseConnectTimeoutMs);
   const secrets = new HmacCredentialSecrets(credentialPepper);
@@ -106,6 +107,7 @@ async function main() {
       ),
     }),
     readOperations: async () => ({
+      liveEnabled: liveWebSocketEnabled,
       live: liveHub.snapshot(),
       storage: { ...(await readPostgresStorage(pool)), auditRetentionDays },
     }),
@@ -118,6 +120,7 @@ async function main() {
     logger: true,
   });
   attachLiveServer(server, {
+    enabled: liveWebSocketEnabled,
     hub: liveHub,
     authenticate: (token) => credentials.authenticate(token),
     authFailures: limits.authFailures,

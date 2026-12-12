@@ -17,7 +17,7 @@ Purpose: Shared state and helpers used by pages and components.
 
 ### useResource.ts
 
-- Exposes: `useResource(load)` returning `{ data, error, loading, reload }`.
+- Exposes: `useResource(load)` returning `{ data, error, loading, reload }`. `reload` has a stable identity for effects such as polling.
 - Careful: Pass a stable `load` (`useCallback`). Old data stays visible only while reloading the same `load`; a different `load` (for example another channel) shows nothing until it arrives, which `App.test.tsx` guards. Responses from superseded requests are ignored.
 
 ### format.ts

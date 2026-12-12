@@ -32,14 +32,17 @@ const principal = (credentialId, deviceId, scopes, channels = [chat]) => ({
   },
 });
 
-async function start(t, { hubOptions, authFailures, trustedProxyHops } = {}) {
+async function start(
+  t,
+  { hubOptions, authFailures, trustedProxyHops, enabled } = {},
+) {
   const tokens = new Map([
     ["hubt_a", principal(credA, "dev-a", ["channel:read", "channel:publish"])],
     ["hubt_b", principal(credB, "dev-b", ["channel:read", "channel:publish"])],
     ["hubt_read", principal(credRead, "dev-r", ["channel:read"])],
     ["hubt_none", principal(credNone, "dev-n", ["device:read"])],
   ]);
-  const authenticate = async (token) => tokens.get(token) ?? null;
+  const authenticate = t.mock.fn(async (token) => tokens.get(token) ?? null);
 
   const rows = [];
   let seq = 0;
@@ -138,6 +141,7 @@ async function start(t, { hubOptions, authFailures, trustedProxyHops } = {}) {
     },
   });
   attachLiveServer(api, {
+    enabled,
     hub,
     authenticate,
     ...(authFailures && { authFailures }),
@@ -150,6 +154,7 @@ async function start(t, { hubOptions, authFailures, trustedProxyHops } = {}) {
   return {
     api,
     hub,
+    authenticate,
     tokens,
     rows,
     url: `ws://127.0.0.1:${port}/api/v1/live`,
@@ -238,6 +243,23 @@ const pub = (channelId, text, requestId = "p1") => ({
   payload: { text },
 });
 const isType = (type) => (f) => f.type === type;
+
+test("REST-only mode rejects upgrades without authenticating and still accepts REST publishes", async (t) => {
+  const { api, url, authenticate } = await start(t, { enabled: false });
+  assert.equal((await rejectedWith(url, "hubt_a")).status, 404);
+  assert.equal(authenticate.mock.callCount(), 0);
+
+  const response = await api.inject({
+    method: "POST",
+    url: `/api/v1/channels/${chat}/messages`,
+    headers: { authorization: "Bearer hubt_a" },
+    payload: { payload: { text: "REST is still available" } },
+  });
+  assert.equal(response.statusCode, 201);
+  assert.deepEqual(response.json().payload, {
+    text: "REST is still available",
+  });
+});
 
 test("an authorized device connects, subscribes, and receives what another device publishes", async (t) => {
   const { url, hub } = await start(t);

@@ -92,6 +92,11 @@ export function loadConfig(env: NodeJS.ProcessEnv) {
     30000,
   );
   const production = env.NODE_ENV === "production";
+  const liveWebSocketEnabled = readBoolean(
+    env,
+    "LIVE_WEBSOCKET_ENABLED",
+    !production,
+  );
 
   if (production && !cookieSecure) {
     throw new StartupError("ADMIN_COOKIE_SECURE must be true in production");
@@ -130,6 +135,7 @@ export function loadConfig(env: NodeJS.ProcessEnv) {
     trustedProxyHops,
     databaseConnectTimeoutMs,
     production,
+    liveWebSocketEnabled,
     auditRetentionDays,
   };
 }

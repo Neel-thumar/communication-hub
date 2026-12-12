@@ -23,7 +23,7 @@ then `pnpm db:up` and `pnpm db:migrate` with a local `.env` (needs
 Use `pnpm dev` for the API, `pnpm web:dev` for the console (port 5173), and
 `pnpm --silent devices|credentials|admin --help` after `pnpm build` for
 operator commands. Optional env: `TRUST_PROXY_HOPS`, `DATABASE_CONNECT_TIMEOUT_MS`,
-`AUDIT_RETENTION_DAYS`. `pnpm test`, `pnpm test:integration`, `pnpm web:test`, and
+`LIVE_WEBSOCKET_ENABLED`, `AUDIT_RETENTION_DAYS`. `pnpm test`, `pnpm test:integration`, `pnpm web:test`, and
 `pnpm web:build` run the checks.
 
 ## Folder map
@@ -102,6 +102,7 @@ operator commands. Optional env: `TRUST_PROXY_HOPS`, `DATABASE_CONNECT_TIMEOUT_M
 - 2026-12-12 Live delivery is a WebSocket on the device bearer tokens with cursor-based resume; the hub is socket-library independent (see docs/adr/0008).
 - 2026-12-12 Audit events are recorded best-effort at the HTTP edge and in login; rate limits are in-memory per process (see docs/adr/0009).
 - 2026-12-13 Fastify serves only explicit console pages/assets in production to keep admin cookies and the API on one TLS origin. The Operations view is on demand to avoid waking the database with background polling.
+- 2026-12-13 Production defaults to REST-only (`LIVE_WEBSOCKET_ENABLED=true` opts in after restart); Messages auto-refresh is opt-in and visible-tab only, so idle clients need not keep serverless PostgreSQL awake.
 
 ## Open items
 
@@ -110,6 +111,6 @@ operator commands. Optional env: `TRUST_PROXY_HOPS`, `DATABASE_CONNECT_TIMEOUT_M
 - Rate limits and live connections are per process; several API replicas need a shared fan-out (e.g. `LISTEN/NOTIFY`) and shared limits. A per-account lockout can still be triggered by guessing a username.
 - JSON channels have no JSON Schema validation (size and depth limits only); no message TTL or scheduled retention job.
 - Device activity (connect, publish) isn't audited; the audit trail isn't tamper-evident.
-- The console polls instead of using a live feed (an admin feed needs a cookie plus `Origin` check against cross-site WebSocket hijacking).
-- Next: public release and hosted Render acceptance (proxy chain, readiness after sleep and usage). Neon is linked and migrated; owner-only settings live under `neel/`.
+- The console uses manual refresh or optional Messages polling, not a live feed (an admin feed needs a cookie plus `Origin` check against cross-site WebSocket hijacking).
+- Hosted follow-up: verify readiness after sleep, proxy behavior, and usage. Release status and owner-only settings live under `neel/`.
 - Future features: Python client/CLI and JSON-schema or API-bridge channels.

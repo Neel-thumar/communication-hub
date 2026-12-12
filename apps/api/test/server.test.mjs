@@ -165,6 +165,7 @@ test("production refuses to start without a built console", async (t) => {
 
 test("operations is admin-only and returns an uncached snapshot", async (t) => {
   const snapshot = {
+    liveEnabled: false,
     live: { connectionLimit: 1000, subscriptions: 0, devices: [] },
     storage: {
       messagesBytes: 8192,

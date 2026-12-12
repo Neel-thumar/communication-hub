@@ -69,13 +69,15 @@ export function MessagesPage() {
     [api, channelId],
   );
   const first = useResource(loadMessages);
-  const { reload } = first;
+  const { loading, reload } = first;
 
   useEffect(() => {
-    if (!autoRefresh) return;
-    const timer = setInterval(reload, refreshMs);
+    if (!autoRefresh || !channelId || loading) return;
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") reload();
+    }, refreshMs);
     return () => clearInterval(timer);
-  }, [autoRefresh, reload]);
+  }, [autoRefresh, channelId, loading, reload]);
 
   const deviceName = useMemo(
     () => new Map(devices.data?.map((d) => [d.id, d.name])),
@@ -125,7 +127,7 @@ export function MessagesPage() {
                 onChange={(e) => setAutoRefresh(e.target.checked)}
                 className="size-4 rounded border-slate-300 text-indigo-600"
               />
-              Auto-refresh
+              Auto-refresh (visible tab only)
             </label>
             <Button
               onClick={reload}
