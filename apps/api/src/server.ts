@@ -1,0 +1,84 @@
+import { ForbiddenError, InputError, NotFoundError } from "@hub/application";
+import Fastify, { type FastifyError } from "fastify";
+import { registerConsole } from "./http/console.js";
+import { createHttpContext, type ServerOptions } from "./http/context.js";
+import { errorDiagnostic } from "./http/logging.js";
+import { registerAdminRoutes } from "./http/routes/admin.js";
+import { registerAuditRoutes } from "./http/routes/audit.js";
+import { registerChannelRoutes } from "./http/routes/channels.js";
+import { registerCredentialRoutes } from "./http/routes/credentials.js";
+import { registerDeviceRoutes } from "./http/routes/devices.js";
+import { registerHealthRoutes } from "./http/routes/health.js";
+import { registerMessageRoutes } from "./http/routes/messages.js";
+import { registerOperationsRoutes } from "./http/routes/operations.js";
+
+export { adminCookieName, type ServerOptions } from "./http/context.js";
+
+export function buildServer(options: ServerOptions) {
+  const server = Fastify({
+    logger: options.logger
+      ? {
+          serializers: {
+            req: (request) => ({ method: request.method }),
+            err: (error) => ({
+              type: "Error",
+              message: "Internal error details withheld",
+              stack: "",
+              ...errorDiagnostic(error),
+            }),
+          },
+        }
+      : false,
+    // Reject malformed input instead of coercing or silently stripping it.
+    ajv: { customOptions: { coerceTypes: false, removeAdditional: false } },
+  });
+  const ctx = createHttpContext(server, options);
+  server.addHook("onRequest", async (_request, reply) => {
+    reply.headers({
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY",
+      "Referrer-Policy": "no-referrer",
+    });
+  });
+  server.setNotFoundHandler((request, reply) =>
+    ctx.sendError(request, reply, 404, "Route not found."),
+  );
+
+  server.setErrorHandler(
+    (err: Error & Partial<FastifyError>, request, reply) => {
+      if (err instanceof InputError) {
+        return ctx.sendError(request, reply, 400, err.message);
+      }
+      if (err instanceof ForbiddenError) {
+        return ctx.sendError(request, reply, 403, err.message);
+      }
+      if (err instanceof NotFoundError) {
+        return ctx.sendError(request, reply, 404, err.message);
+      }
+      const clientError =
+        typeof err.statusCode === "number" &&
+        err.statusCode >= 400 &&
+        err.statusCode < 500;
+      if (clientError)
+        return ctx.sendError(request, reply, 400, "Bad request.");
+      request.log.error({ err }, "Unhandled request error");
+      return ctx.sendError(request, reply, 500, "Internal server error.");
+    },
+  );
+
+  registerHealthRoutes(ctx);
+  registerDeviceRoutes(ctx);
+  registerAdminRoutes(ctx);
+  registerAuditRoutes(ctx);
+  registerCredentialRoutes(ctx);
+  registerChannelRoutes(ctx);
+  registerMessageRoutes(ctx);
+  if (options.readOperations)
+    registerOperationsRoutes(ctx, options.readOperations);
+  if (options.consoleRoot) {
+    const root = options.consoleRoot;
+    server.register(async (instance) => registerConsole(instance, root));
+  }
+
+  return server;
+}

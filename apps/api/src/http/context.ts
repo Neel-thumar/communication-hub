@@ -1,0 +1,307 @@
+import {
+  type AdminLogin,
+  type AuditService,
+  type NewAuditEvent,
+  type AuthenticatedAdmin,
+  type AuthenticatedDevice,
+  type ChannelService,
+  type CredentialService,
+  type DeviceRegistry,
+  type MessageService,
+  type TokenBucketLimiter,
+} from "@hub/application";
+import type { ErrorResponse, OperationsResponse } from "@hub/contracts";
+import { hasScope, type CredentialScope } from "@hub/domain";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { Buffer } from "node:buffer";
+import { timingSafeEqual } from "node:crypto";
+import { clientAddress } from "./client-address.js";
+
+export interface ServerOptions {
+  checkReadiness: () => Promise<void>;
+  credentials: Pick<
+    CredentialService,
+    "authenticate" | "issue" | "revoke" | "list"
+  >;
+  devices: Pick<DeviceRegistry, "register" | "list" | "disable">;
+  channels: Pick<ChannelService, "create" | "list" | "disable">;
+  messages: Pick<MessageService, "publish" | "readAsDevice" | "readAsAdmin">;
+  admin: {
+    login: (
+      username: string,
+      password: string,
+      context?: { ip?: string },
+    ) => Promise<AdminLogin | null>;
+    authenticate: (token: string) => Promise<AuthenticatedAdmin | null>;
+    logout: (sessionId: string) => Promise<void>;
+  };
+  /** Adds the Secure attribute to the admin cookie; required behind TLS. */
+  cookieSecure: boolean;
+  /** Without it nothing is audited and the audit list is empty. */
+  audit?: Pick<AuditService, "record" | "list">;
+  /** Told about changes that must cut live connections immediately. */
+  live?: LiveNotifier;
+  /** Without limiters nothing is rate limited (used by most unit tests). */
+  limits?: RateLimits;
+  trustedProxyHops?: number;
+  consoleRoot?: string;
+  readOperations?: () => Promise<OperationsResponse>;
+  logger?: boolean;
+}
+
+export interface LiveNotifier {
+  credentialRevoked(credentialId: string): void;
+  deviceDisabled(deviceId: string): void;
+  channelDisabled(channelId: string): void;
+}
+
+export interface RateLimits {
+  /** Admin login attempts, per client address. */
+  login: TokenBucketLimiter;
+  /** Failed authentications, per client address; blocks while exhausted. */
+  authFailures: TokenBucketLimiter;
+  /** Publishing, per credential; shared with the WebSocket transport. */
+  publish: TokenBucketLimiter;
+}
+
+export const adminCookieName = "hub_admin_session";
+export const adminCookiePath = "/api/v1";
+export const adminCookieMaxAgeSeconds = 8 * 60 * 60;
+export const bearerPattern = /^Bearer ([^\s]+)$/i;
+
+export const idParams = {
+  type: "object",
+  required: ["id"],
+  properties: { id: { type: "string", maxLength: 36 } },
+} as const;
+
+// Query values are strings; the application layer enforces the numeric range.
+export const limitQuerySchema = {
+  type: "object",
+  additionalProperties: false,
+  properties: { limit: { type: "string", pattern: "^[0-9]{1,3}$" } },
+} as const;
+
+export function readCookie(
+  header: string | undefined,
+  name: string,
+): string | null {
+  for (const part of (header ?? "").split(";")) {
+    const separator = part.indexOf("=");
+    if (separator > 0 && part.slice(0, separator).trim() === name) {
+      return part.slice(separator + 1).trim();
+    }
+  }
+  return null;
+}
+
+export function constantTimeEqual(a: string, b: string): boolean {
+  const left = Buffer.from(a);
+  const right = Buffer.from(b);
+  return left.length === right.length && timingSafeEqual(left, right);
+}
+
+export type ErrorStatus = 400 | 401 | 403 | 404 | 429 | 500;
+
+/** Everything a route module needs; built once in `buildServer`. */
+export interface HttpContext {
+  server: FastifyInstance;
+  checkReadiness: ServerOptions["checkReadiness"];
+  credentials: ServerOptions["credentials"];
+  devices: ServerOptions["devices"];
+  channels: ServerOptions["channels"];
+  messages: ServerOptions["messages"];
+  admin: ServerOptions["admin"];
+  auditLog: ServerOptions["audit"];
+  clientIp(request: FastifyRequest): string;
+  /** Records an event with this request's client address. Never throws. */
+  audit(
+    request: FastifyRequest,
+    event: Omit<NewAuditEvent, "ip">,
+  ): Promise<void>;
+  live: LiveNotifier | undefined;
+  limits: RateLimits | undefined;
+  rateLimited(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    retryAfterMs: number,
+  ): FastifyReply;
+  sendError(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    status: ErrorStatus,
+    message: string,
+  ): FastifyReply;
+  /** Returns the principal, or null after sending the error response. */
+  requireDevice(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    scope: CredentialScope,
+  ): Promise<AuthenticatedDevice | null>;
+  /** State-changing admin requests must also echo the session's CSRF token. */
+  requireAdmin(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    options: { csrf: boolean },
+  ): Promise<AuthenticatedAdmin | null>;
+  sessionCookie(value: string, maxAgeSeconds: number): string;
+}
+
+const statusCodes = {
+  400: "bad_request",
+  401: "unauthorized",
+  403: "forbidden",
+  404: "not_found",
+  429: "rate_limited",
+  500: "internal_error",
+} as const;
+
+export function createHttpContext(
+  server: FastifyInstance,
+  options: ServerOptions,
+): HttpContext {
+  const { credentials, admin, cookieSecure, limits } = options;
+  const clientIp = (request: FastifyRequest) =>
+    clientAddress(request.raw, options.trustedProxyHops);
+
+  function sendError(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    status: ErrorStatus,
+    message: string,
+  ) {
+    const body: ErrorResponse = {
+      error: { code: statusCodes[status], message, requestId: request.id },
+    };
+    reply.header("Cache-Control", "no-store");
+    if (status === 401) reply.header("WWW-Authenticate", "Bearer");
+    return reply.code(status).send(body);
+  }
+
+  async function audit(
+    request: FastifyRequest,
+    event: Omit<NewAuditEvent, "ip">,
+  ): Promise<void> {
+    await options.audit?.record({ ...event, ip: clientIp(request) });
+  }
+
+  function rateLimited(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    retryAfterMs: number,
+  ) {
+    reply.header(
+      "Retry-After",
+      String(Math.max(1, Math.ceil(retryAfterMs / 1000))),
+    );
+    return sendError(
+      request,
+      reply,
+      429,
+      "Too many requests. Try again later.",
+    );
+  }
+
+  // Too many recent failures from one address: refuse before any lookup.
+  function authBlocked(request: FastifyRequest, reply: FastifyReply): boolean {
+    const decision = limits?.authFailures.peek(clientIp(request));
+    if (!decision || decision.allowed) return false;
+    rateLimited(request, reply, decision.retryAfterMs);
+    return true;
+  }
+
+  function authFailed(request: FastifyRequest, reply: FastifyReply) {
+    limits?.authFailures.take(clientIp(request));
+    sendError(request, reply, 401, "Authentication required.");
+  }
+
+  async function requireDevice(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    scope: CredentialScope,
+  ): Promise<AuthenticatedDevice | null> {
+    if (authBlocked(request, reply)) return null;
+    const token = bearerPattern.exec(request.headers.authorization ?? "")?.[1];
+    const auth = token ? await credentials.authenticate(token) : null;
+    if (!auth) {
+      authFailed(request, reply);
+      return null;
+    }
+    if (!hasScope(auth.credential, scope)) {
+      sendError(
+        request,
+        reply,
+        403,
+        "The credential lacks the required scope.",
+      );
+      return null;
+    }
+    return auth;
+  }
+
+  async function requireAdmin(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    { csrf }: { csrf: boolean },
+  ): Promise<AuthenticatedAdmin | null> {
+    if (authBlocked(request, reply)) return null;
+    const token = readCookie(request.headers.cookie, adminCookieName);
+    const auth = token ? await admin.authenticate(token) : null;
+    if (!auth) {
+      authFailed(request, reply);
+      return null;
+    }
+    const sent = request.headers["x-csrf-token"];
+    if (
+      csrf &&
+      !(
+        typeof sent === "string" &&
+        constantTimeEqual(sent, auth.session.csrfToken)
+      )
+    ) {
+      sendError(request, reply, 403, "CSRF token missing or invalid.");
+      return null;
+    }
+    return auth;
+  }
+
+  function sessionCookie(value: string, maxAgeSeconds: number): string {
+    return [
+      `${adminCookieName}=${value}`,
+      `Path=${adminCookiePath}`,
+      `Max-Age=${maxAgeSeconds}`,
+      "HttpOnly",
+      "SameSite=Strict",
+      ...(cookieSecure ? ["Secure"] : []),
+    ].join("; ");
+  }
+
+  return {
+    server,
+    checkReadiness: options.checkReadiness,
+    credentials,
+    devices: options.devices,
+    channels: options.channels,
+    messages: options.messages,
+    admin,
+    auditLog: options.audit,
+    clientIp,
+    audit,
+    live: options.live,
+    limits,
+    rateLimited,
+    sendError,
+    requireDevice,
+    requireAdmin,
+    sessionCookie,
+  };
+}
+
+/** The audit actor for a signed-in administrator. */
+export function adminActor(auth: AuthenticatedAdmin) {
+  return {
+    actorType: "admin",
+    actorId: auth.admin.id,
+    actorLabel: auth.admin.username,
+  } as const;
+}

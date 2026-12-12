@@ -1,0 +1,48 @@
+# apps/api/src
+> Context note. Follows the Context Notes Protocol: read `AGENTS.md` in the project root before editing this file or the code it describes.
+
+Purpose: Wire the HTTP/WebSocket server and trusted local operator commands to infrastructure.
+
+## Files
+
+### main.ts
+
+- Does: Composition root; wires services, pool, live upgrades, Operations storage snapshot, production bundle path and hourly audit purge. Closes pool on shutdown.
+- How: `MessageService` and `LiveHub` need each other, so `hubRef` is filled after the hub exists. `logRef` does the same for the audit logger (the server logger exists only after `buildServer`). The `live` notifier passed to the server is how REST revoke/disable cuts open sockets at once.
+- Careful: Limits are per process: login 10 burst + 1/6 s per address, auth failures 20 + 1/3 s, publish 60 + 20/s per credential.
+
+### server.ts
+
+- Does: `buildServer(options)`: Fastify setup, safe log serializers, baseline security headers, API error mapping, and route registration with an optional production console.
+- Careful: All auth failures are one 401; missing scope or CSRF is 403; `InputError` 400, `NotFoundError` 404, `ForbiddenError` 403, `rate_limited` 429 with `Retry-After`; anything else is a generic 500. Ajv runs without coercion or stripping, so wrong types and unknown fields are 400. Publish bodies are capped at 80,000 bytes. `trustProxy` comes from config.
+
+### websocket.ts
+
+- Does: `attachLiveServer(server, {hub, authenticate, authFailures, trustedProxyHops})` serves `/api/v1/live` with `ws` (noServer).
+- How: Authenticates during the HTTP upgrade (401/403/404/429, no WebSocket is created on failure), rejects any request with an `Origin` header (browsers), enforces a per-credential connection cap, pings for liveness, and calls `hub.revalidate()` every 30 s so CLI-side revocations are noticed.
+- Careful: Shutdown closes sockets in a `preClose` hook; an `onClose` hook hangs because Fastify waits for open sockets first.
+
+### config.ts
+
+- Exposes: `loadDatabaseUrl`, `loadCredentialPepper`, `loadConfig`. `NODE_ENV=production` requires secure cookies and verified TLS for remote PostgreSQL. `DATABASE_CONNECT_TIMEOUT_MS` controls pool acquisition/connection, not query time.
+- Careful: Positive `TRUST_PROXY_HOPS` requires a verified fixed proxy path and inaccessible direct origin. `TRUST_PROXY=true` is a legacy alias for one hop.
+
+### startup-error.ts
+
+- Does: Marks app-authored, secret-free startup diagnostics; unknown failures expose only a sanitized code.
+
+### devices-cli.ts
+
+- Does: `register`, `get`, `disable` through `DeviceRegistry`; prints JSON or a nonzero exit status. Register/disable are audited as actor `operator`.
+- Careful: Operator-only; database failures omit raw error text.
+
+### credentials-cli.ts
+
+- Does: `issue` (scopes, optional channels and TTL) and `revoke` through `CredentialService`; both are audited as actor `operator`.
+- Careful: `issue` prints the token to stdout exactly once; run with `pnpm --silent`. Exit 2 means invalid input or config, 1 means not found or failure. A CLI revoke reaches open sockets only through the 30 s revalidation.
+
+### admin-cli.ts
+
+- Does: `create <username>` and `set-password <username>` through `AdminAuthService`; audited as `admin.created` / `admin.password_changed` by `operator`.
+- How: Password comes from a raw-mode hidden prompt on a TTY (asked twice for `create`), otherwise the first stdin line; never from argv.
+- Careful: `set-password` is the lockout recovery path and ends all of that admin's sessions.

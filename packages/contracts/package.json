@@ -1,0 +1,6 @@
+{
+  "name": "@hub/contracts",
+  "private": true,
+  "type": "module",
+  "exports": "./dist/index.js"
+}

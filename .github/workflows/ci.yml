@@ -1,0 +1,33 @@
+name: Foundation checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm format:check
+      - run: pnpm lint
+      - run: pnpm test
+      - run: pnpm web:test
+      - run: pnpm web:build
+      - run: cp .env.example .env
+      - run: pnpm db:up
+      - run: pnpm db:migrate
+      - run: pnpm db:migrate
+      - run: pnpm db:status --exit-code
+      - run: pnpm test:integration

@@ -1,0 +1,102 @@
+import type { DeviceListResponse, DeviceMeResponse } from "@hub/contracts";
+import { adminActor, idParams } from "../context.js";
+import { toCredentialDto, toDeviceDto } from "../dto.js";
+import type { HttpContext } from "../context.js";
+
+export function registerDeviceRoutes(ctx: HttpContext): void {
+  const {
+    server,
+    requireDevice,
+    requireAdmin,
+    devices,
+    sendError,
+    live,
+    audit,
+  } = ctx;
+
+  server.get("/api/v1/devices/me", async (request, reply) => {
+    const auth = await requireDevice(request, reply, "device:read");
+    if (!auth) return reply;
+    const body: DeviceMeResponse = {
+      device: toDeviceDto(auth.device),
+      credential: toCredentialDto(auth.credential),
+    };
+    reply.header("Cache-Control", "no-store");
+    return body;
+  });
+
+  server.get<{ Querystring: { limit?: string } }>(
+    "/api/v1/devices",
+    {
+      schema: {
+        querystring: {
+          type: "object",
+          additionalProperties: false,
+          // Query values are strings; the registry enforces the 1-100 range.
+          properties: { limit: { type: "string", pattern: "^[0-9]{1,3}$" } },
+        },
+      },
+    },
+    async (request, reply) => {
+      if (!(await requireAdmin(request, reply, { csrf: false }))) return reply;
+      const { limit } = request.query;
+      const body: DeviceListResponse = {
+        devices: (
+          await devices.list(limit === undefined ? undefined : Number(limit))
+        ).map(toDeviceDto),
+      };
+      reply.header("Cache-Control", "no-store");
+      return body;
+    },
+  );
+
+  server.post<{ Body: { name: string } }>(
+    "/api/v1/devices",
+    {
+      bodyLimit: 4096,
+      schema: {
+        body: {
+          type: "object",
+          required: ["name"],
+          additionalProperties: false,
+          properties: { name: { type: "string", maxLength: 400 } },
+        },
+      },
+    },
+    async (request, reply) => {
+      const auth = await requireAdmin(request, reply, { csrf: true });
+      if (!auth) return reply;
+      const device = await devices.register(request.body.name);
+      await audit(request, {
+        action: "device.registered",
+        ...adminActor(auth),
+        targetType: "device",
+        targetId: device.id,
+        targetLabel: device.name,
+      });
+      reply.header("Cache-Control", "no-store");
+      return reply.code(201).send(toDeviceDto(device));
+    },
+  );
+
+  server.post<{ Params: { id: string } }>(
+    "/api/v1/devices/:id/disable",
+    { schema: { params: idParams } },
+    async (request, reply) => {
+      const auth = await requireAdmin(request, reply, { csrf: true });
+      if (!auth) return reply;
+      const device = await devices.disable(request.params.id);
+      if (!device) return sendError(request, reply, 404, "Device not found.");
+      live?.deviceDisabled(device.id);
+      await audit(request, {
+        action: "device.disabled",
+        ...adminActor(auth),
+        targetType: "device",
+        targetId: device.id,
+        targetLabel: device.name,
+      });
+      reply.header("Cache-Control", "no-store");
+      return toDeviceDto(device);
+    },
+  );
+}

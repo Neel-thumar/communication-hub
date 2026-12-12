@@ -1,0 +1,133 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { loadConfig } from "../dist/config.js";
+
+const databaseUrl = "postgresql://127.0.0.1/hub";
+const credentialPepper = "x".repeat(32);
+const base = { DATABASE_URL: databaseUrl, CREDENTIAL_PEPPER: credentialPepper };
+
+test("defaults to a loopback address with secure cookies and rejects invalid bind settings", () => {
+  assert.deepEqual(loadConfig(base), {
+    databaseUrl,
+    credentialPepper,
+    host: "127.0.0.1",
+    port: 3000,
+    cookieSecure: true,
+    trustedProxyHops: 0,
+    databaseConnectTimeoutMs: 2000,
+    production: false,
+    auditRetentionDays: 90,
+  });
+  assert.throws(() => loadConfig({ ...base, PORT: "65536" }), /PORT/);
+  assert.throws(() => loadConfig({ ...base, HOST: "0.0.0.999" }), /HOST/);
+});
+
+test("the cookie Secure flag must be an explicit boolean", () => {
+  assert.equal(
+    loadConfig({ ...base, ADMIN_COOKIE_SECURE: "false" }).cookieSecure,
+    false,
+  );
+  assert.throws(
+    () => loadConfig({ ...base, ADMIN_COOKIE_SECURE: "no" }),
+    /ADMIN_COOKIE_SECURE/,
+  );
+});
+
+test("rejects a non-PostgreSQL URL without echoing credentials", () => {
+  assert.throws(
+    () =>
+      loadConfig({
+        ...base,
+        DATABASE_URL: "https://hub:private@127.0.0.1/hub",
+      }),
+    (err) =>
+      err.message.includes("DATABASE_URL") && !err.message.includes("private"),
+  );
+});
+
+test("requires a long credential pepper and never echoes it", () => {
+  const short = "short-secret-value";
+  for (const CREDENTIAL_PEPPER of [undefined, "", short]) {
+    assert.throws(
+      () => loadConfig({ ...base, CREDENTIAL_PEPPER }),
+      (err) =>
+        err.message.includes("CREDENTIAL_PEPPER") &&
+        !err.message.includes(short),
+    );
+  }
+});
+
+test("proxy trust is bounded and legacy true trusts only one hop", () => {
+  assert.equal(
+    loadConfig({ ...base, TRUST_PROXY: "true" }).trustedProxyHops,
+    1,
+  );
+  assert.equal(
+    loadConfig({ ...base, TRUST_PROXY: "false" }).trustedProxyHops,
+    0,
+  );
+  assert.equal(
+    loadConfig({ ...base, TRUST_PROXY_HOPS: "2" }).trustedProxyHops,
+    2,
+  );
+  for (const value of ["1", "yes", "TRUE", ""]) {
+    assert.throws(
+      () => loadConfig({ ...base, TRUST_PROXY: value }),
+      /TRUST_PROXY/,
+      value,
+    );
+  }
+  assert.throws(
+    () => loadConfig({ ...base, TRUST_PROXY_HOPS: "6" }),
+    /TRUST_PROXY_HOPS/,
+  );
+  assert.throws(
+    () => loadConfig({ ...base, TRUST_PROXY_HOPS: "1", TRUST_PROXY: "true" }),
+    /Set only one/,
+  );
+});
+
+test("production requires secure cookies and verified TLS for remote PostgreSQL", () => {
+  const prod = { ...base, NODE_ENV: "production" };
+  assert.throws(
+    () => loadConfig({ ...prod, ADMIN_COOKIE_SECURE: "false" }),
+    /ADMIN_COOKIE_SECURE/,
+  );
+  const remote = "postgresql://db.example.test/hub";
+  for (const DATABASE_URL of [
+    remote,
+    `${remote}?sslmode=disable`,
+    `${remote}?sslmode=verify-full&sslmode=require`,
+    `${databaseUrl}?host=db.example.test`,
+  ]) {
+    assert.throws(
+      () => loadConfig({ ...prod, DATABASE_URL }),
+      /sslmode=verify-full/,
+    );
+  }
+  assert.equal(
+    loadConfig({
+      ...prod,
+      DATABASE_URL: `${remote}?sslmode=verify-full`,
+      DATABASE_CONNECT_TIMEOUT_MS: "8000",
+    }).databaseConnectTimeoutMs,
+    8000,
+  );
+  assert.throws(
+    () => loadConfig({ ...prod, DATABASE_CONNECT_TIMEOUT_MS: "30001" }),
+    /DATABASE_CONNECT_TIMEOUT_MS/,
+  );
+});
+
+test("validates the audit retention period", () => {
+  assert.equal(
+    loadConfig({ ...base, AUDIT_RETENTION_DAYS: "30" }).auditRetentionDays,
+    30,
+  );
+  for (const bad of ["0", "-1", "1.5", "abc", "99999"]) {
+    assert.throws(
+      () => loadConfig({ ...base, AUDIT_RETENTION_DAYS: bad }),
+      /AUDIT_RETENTION_DAYS/,
+    );
+  }
+});

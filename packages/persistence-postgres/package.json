@@ -1,0 +1,14 @@
+{
+  "name": "@hub/persistence-postgres",
+  "private": true,
+  "type": "module",
+  "exports": "./dist/index.js",
+  "dependencies": {
+    "@hub/application": "workspace:*",
+    "@hub/domain": "workspace:*",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1"
+  }
+}

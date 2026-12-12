@@ -1,0 +1,81 @@
+import type { MessagePage } from "@hub/application";
+import { idParams, limitQuerySchema } from "../context.js";
+import { toMessageDto, toMessageList } from "../dto.js";
+import type { HttpContext } from "../context.js";
+
+export function registerMessageRoutes(ctx: HttpContext): void {
+  const { server, requireDevice, requireAdmin, messages, limits, rateLimited } =
+    ctx;
+
+  server.post<{ Params: { id: string }; Body: { payload: unknown } }>(
+    "/api/v1/channels/:id/messages",
+    {
+      // Room for the 64 KiB payload limit plus the JSON envelope.
+      bodyLimit: 80_000,
+      schema: {
+        params: idParams,
+        body: {
+          type: "object",
+          required: ["payload"],
+          additionalProperties: false,
+          properties: { payload: {} },
+        },
+      },
+    },
+    async (request, reply) => {
+      const auth = await requireDevice(request, reply, "channel:publish");
+      if (!auth) return reply;
+      const budget = limits?.publish.take(auth.credential.id);
+      if (budget && !budget.allowed) {
+        return rateLimited(request, reply, budget.retryAfterMs);
+      }
+      const message = await messages.publish(
+        auth,
+        request.params.id,
+        request.body.payload,
+      );
+      reply.header("Cache-Control", "no-store");
+      return reply.code(201).send(toMessageDto(message));
+    },
+  );
+
+  // Devices authenticate with a bearer token; otherwise the admin session is used.
+  server.get<{
+    Params: { id: string };
+    Querystring: { limit?: string; before?: string };
+  }>(
+    "/api/v1/channels/:id/messages",
+    {
+      schema: {
+        params: idParams,
+        querystring: {
+          ...limitQuerySchema,
+          properties: {
+            ...limitQuerySchema.properties,
+            before: { type: "string", pattern: "^[0-9]{1,18}$" },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      const { limit, before } = request.query;
+      const options = {
+        ...(limit !== undefined && { limit: Number(limit) }),
+        ...(before !== undefined && { before }),
+      };
+      let page: MessagePage;
+      if (request.headers.authorization !== undefined) {
+        const auth = await requireDevice(request, reply, "channel:read");
+        if (!auth) return reply;
+        page = await messages.readAsDevice(auth, request.params.id, options);
+      } else {
+        if (!(await requireAdmin(request, reply, { csrf: false }))) {
+          return reply;
+        }
+        page = await messages.readAsAdmin(request.params.id, options);
+      }
+      reply.header("Cache-Control", "no-store");
+      return toMessageList(page);
+    },
+  );
+}

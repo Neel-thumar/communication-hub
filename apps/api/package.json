@@ -1,0 +1,19 @@
+{
+  "name": "@hub/api",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@fastify/static": "^11.0.0",
+    "@hub/application": "workspace:*",
+    "@hub/auth": "workspace:*",
+    "@hub/contracts": "workspace:*",
+    "@hub/domain": "workspace:*",
+    "@hub/persistence-postgres": "workspace:*",
+    "@hub/transport-websocket": "workspace:*",
+    "fastify": "^5.12.9",
+    "ws": "^8.23.2"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.18.2"
+  }
+}

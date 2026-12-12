@@ -1,0 +1,39 @@
+{
+  "name": "personal-communication-hub",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.34.10",
+  "engines": {
+    "node": ">=24.18.0 <25"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "lint": "eslint .",
+    "format:check": "prettier --check --ignore-unknown .",
+    "test": "pnpm build && node --test apps/api/test/*.test.mjs packages/application/test/*.test.mjs packages/auth/test/*.test.mjs packages/transport-websocket/test/*.test.mjs",
+    "test:integration": "pnpm build && node --env-file-if-exists=.env --test packages/persistence-postgres/test/*.test.mjs",
+    "dev": "pnpm build && pnpm start",
+    "start": "node --env-file-if-exists=.env apps/api/dist/main.js",
+    "devices": "node --env-file-if-exists=.env apps/api/dist/devices-cli.js",
+    "credentials": "node --env-file-if-exists=.env apps/api/dist/credentials-cli.js",
+    "admin": "node --env-file-if-exists=.env apps/api/dist/admin-cli.js",
+    "db:up": "docker compose up --wait postgres",
+    "db:migrate": "dbmate --migrations-dir database/migrations --no-dump-schema migrate",
+    "db:status": "dbmate --migrations-dir database/migrations status",
+    "web:dev": "pnpm --filter @hub/admin-web dev",
+    "web:preview": "pnpm web:build && pnpm --filter @hub/admin-web preview",
+    "web:build": "pnpm build && pnpm --filter @hub/admin-web build",
+    "web:test": "pnpm build && pnpm --filter @hub/admin-web test"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^24.19.5",
+    "dbmate": "^2.39.0",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.2",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.75.0"
+  }
+}

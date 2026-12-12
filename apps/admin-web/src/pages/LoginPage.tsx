@@ -1,0 +1,110 @@
+import { useState, type FormEvent } from "react";
+import { ShieldIcon } from "../components/icons";
+import { Button, ErrorBanner, Field, TextInput } from "../components/ui";
+import { ApiError } from "../api/client";
+import { useAuth } from "../lib/auth";
+
+export function LoginPage({ notice }: { notice?: string | undefined }) {
+  const { login } = useAuth();
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await login(username, password);
+    } catch (err) {
+      setPassword("");
+      setBusy(false);
+      setError(
+        err instanceof ApiError && err.status === 0
+          ? err.message
+          : err instanceof ApiError && err.status === 401
+            ? "Invalid username or password. After five failed attempts an account is locked for 15 minutes."
+            : "Sign-in failed. Please try again.",
+      );
+    }
+  }
+
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-slate-100 px-4 py-12">
+      <div className="w-full max-w-sm">
+        <div className="mb-8 text-center">
+          <img
+            src="/favicon.svg"
+            alt=""
+            className="mx-auto mb-4 size-12 rounded-xl shadow-sm"
+          />
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+            Communication Hub
+          </h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Sign in to the admin console
+          </p>
+        </div>
+
+        <form
+          onSubmit={submit}
+          className="space-y-5 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200"
+        >
+          {notice && !error && (
+            <div
+              role="status"
+              className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200"
+            >
+              {notice}
+            </div>
+          )}
+          {error && <ErrorBanner message={error} />}
+
+          <Field label="Username">
+            {({ id, describedBy }) => (
+              <TextInput
+                id={id}
+                aria-describedby={describedBy}
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
+                required
+                autoFocus
+              />
+            )}
+          </Field>
+          <Field label="Password">
+            {({ id, describedBy }) => (
+              <TextInput
+                id={id}
+                aria-describedby={describedBy}
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete="current-password"
+                required
+              />
+            )}
+          </Field>
+
+          <Button
+            type="submit"
+            variant="primary"
+            loading={busy}
+            className="w-full"
+          >
+            Sign in
+          </Button>
+        </form>
+
+        <p className="mt-6 flex items-center justify-center gap-1.5 text-xs text-slate-500">
+          <ShieldIcon className="size-4" />
+          Private administration area. Sessions end after 8 hours.
+        </p>
+      </div>
+    </div>
+  );
+}

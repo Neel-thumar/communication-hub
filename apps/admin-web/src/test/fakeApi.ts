@@ -1,0 +1,47 @@
+import { vi } from "vitest";
+import type { HubApi } from "../api/client";
+
+/** A HubApi whose methods are mocks; override only what a test needs. */
+export function fakeApi(overrides: Partial<HubApi> = {}): HubApi & {
+  unauthorized(): void;
+} {
+  const listeners = new Set<() => void>();
+  const unexpected = (name: string) =>
+    vi.fn(() => Promise.reject(new Error(`Unexpected call to ${name}`)));
+
+  const api = {
+    setCsrfToken: vi.fn(),
+    onUnauthorized: vi.fn((listener: () => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    }),
+    login: unexpected("login"),
+    me: unexpected("me"),
+    logout: vi.fn(() => Promise.resolve()),
+    status: vi.fn(() => Promise.resolve({ live: true, ready: true })),
+    operations: unexpected("operations"),
+    listDevices: vi.fn(() => Promise.resolve([])),
+    createDevice: unexpected("createDevice"),
+    disableDevice: unexpected("disableDevice"),
+    listCredentials: vi.fn(() => Promise.resolve([])),
+    issueCredential: unexpected("issueCredential"),
+    revokeCredential: unexpected("revokeCredential"),
+    listChannels: vi.fn(() => Promise.resolve([])),
+    createChannel: unexpected("createChannel"),
+    disableChannel: unexpected("disableChannel"),
+    listMessages: vi.fn(() =>
+      Promise.resolve({ messages: [], nextCursor: null }),
+    ),
+    listAuditEvents: vi.fn(() =>
+      Promise.resolve({ events: [], nextCursor: null }),
+    ),
+    ...overrides,
+  } as HubApi;
+
+  return Object.assign(api, {
+    /** Simulates the server rejecting an established session. */
+    unauthorized() {
+      for (const listener of listeners) listener();
+    },
+  });
+}

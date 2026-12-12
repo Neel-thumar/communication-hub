@@ -1,0 +1,9 @@
+{
+  "name": "@hub/application",
+  "private": true,
+  "type": "module",
+  "exports": "./dist/index.js",
+  "dependencies": {
+    "@hub/domain": "workspace:*"
+  }
+}

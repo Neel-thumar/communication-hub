@@ -1,0 +1,12 @@
+{
+  "files": [],
+  "references": [
+    { "path": "./packages/domain" },
+    { "path": "./packages/application" },
+    { "path": "./packages/auth" },
+    { "path": "./packages/contracts" },
+    { "path": "./packages/persistence-postgres" },
+    { "path": "./packages/transport-websocket" },
+    { "path": "./apps/api" }
+  ]
+}

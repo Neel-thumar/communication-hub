@@ -1,0 +1,7 @@
+dist/
+neel/
+pnpm-lock.yaml
+**/_CONTEXT.md
+AGENTS.md
+communication-hub-developer-guide.md
+communication-hub-roadmap.md

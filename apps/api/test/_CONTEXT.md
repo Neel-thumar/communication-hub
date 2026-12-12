@@ -1,0 +1,24 @@
+# apps/api/test
+> Context note. Follows the Context Notes Protocol: read `AGENTS.md` in the project root before editing this file or the code it describes.
+
+Purpose: Verify API behavior without a database.
+
+## Files
+
+- Production checks cover secure configuration, SPA deep links/headers, non-public paths, log omission, admin-only Operations, and a shared HTTP/WebSocket proxy-limit budget.
+
+### config.test.mjs, server.test.mjs
+
+- Does: Exercise config validation (pepper, cookie flag) and the HTTP surface with Fastify injection and fake services: probes, `devices/me`, admin login cookie and strict body validation, cookie parsing, CSRF on every state-changing route, device list bounds, credential list, issue and revoke, logout, channel management, error mapping (400/403/404), device publish and read, and the bearer-versus-cookie rule for reading messages.
+
+### limits.test.mjs
+
+- Does: Checks the per-address login limit and `Retry-After`, the failed-auth limiter (successes are free), the per-credential publish limit, and that a limited attempt never reaches the check.
+
+### live.test.mjs
+
+- Does: 13 tests with real `ws` clients on an ephemeral port: upgrade rejections (401/403/404/429, browser `Origin`), subscribe/publish/replay, instant close on REST revoke/disable, revalidation, connection cap, clean shutdown.
+
+### audit.test.mjs
+
+- Does: Every state-changing admin route records one event with the admin actor and client address and no token; rejected requests record nothing; the list route is admin-only and passes filters and cursor; malformed queries are 400.

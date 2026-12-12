@@ -1,0 +1,168 @@
+import {
+  AdminAuthService,
+  AuditService,
+  ChannelService,
+  CredentialService,
+  DeviceRegistry,
+  MessageService,
+  TokenBucketLimiter,
+} from "@hub/application";
+import { HmacCredentialSecrets, ScryptPasswordHasher } from "@hub/auth";
+import {
+  checkPostgres,
+  createPostgresPool,
+  PostgresAdminRepository,
+  PostgresAuditRepository,
+  PostgresChannelRepository,
+  PostgresCredentialRepository,
+  PostgresDeviceRepository,
+  PostgresMessageRepository,
+  readPostgresStorage,
+} from "@hub/persistence-postgres";
+import { LiveHub } from "@hub/transport-websocket";
+import { fileURLToPath } from "node:url";
+import { loadConfig } from "./config.js";
+import { errorDiagnostic } from "./http/logging.js";
+import { buildServer } from "./server.js";
+import { StartupError } from "./startup-error.js";
+import { attachLiveServer } from "./websocket.js";
+
+async function main() {
+  const {
+    databaseUrl,
+    credentialPepper,
+    host,
+    port,
+    cookieSecure,
+    trustedProxyHops,
+    auditRetentionDays,
+    databaseConnectTimeoutMs,
+    production,
+  } = loadConfig(process.env);
+  const pool = createPostgresPool(databaseUrl, databaseConnectTimeoutMs);
+  const secrets = new HmacCredentialSecrets(credentialPepper);
+  const channelRepository = new PostgresChannelRepository(pool);
+  const credentials = new CredentialService(
+    new PostgresCredentialRepository(pool),
+    secrets,
+  );
+
+  // Rates are per process; with several replicas each keeps its own counts.
+  const limits = {
+    login: new TokenBucketLimiter({ capacity: 10, refillPerSecond: 1 / 6 }),
+    authFailures: new TokenBucketLimiter({
+      capacity: 20,
+      refillPerSecond: 1 / 3,
+    }),
+    publish: new TokenBucketLimiter({ capacity: 60, refillPerSecond: 20 }),
+  };
+  const logRef: { current?: { warn(d: object, m: string): void } } = {};
+  const logger = {
+    warn: (details: object, message: string) =>
+      logRef.current?.warn(details, message),
+  };
+
+  // The message service announces stored messages; the hub delivers them. Each
+  // needs the other, so the announcement is bound once the hub exists.
+  const hubRef: { current?: LiveHub } = {};
+  const messages = new MessageService(
+    channelRepository,
+    new PostgresMessageRepository(pool),
+    {
+      messagePublished: (message) => hubRef.current?.messagePublished(message),
+    },
+  );
+  const liveHub = new LiveHub({
+    authenticate: (token) => credentials.authenticate(token),
+    messages,
+    publishLimiter: limits.publish,
+    logger,
+  });
+  hubRef.current = liveHub;
+
+  // The audit service needs a logger before the server exists, so it logs
+  // through the server once that has been created.
+  const audit = new AuditService(new PostgresAuditRepository(pool), logger);
+
+  const server = buildServer({
+    checkReadiness: () => checkPostgres(pool),
+    credentials,
+    devices: new DeviceRegistry(new PostgresDeviceRepository(pool)),
+    channels: new ChannelService(channelRepository),
+    messages,
+    admin: new AdminAuthService(
+      new PostgresAdminRepository(pool),
+      new ScryptPasswordHasher(),
+      secrets,
+      () => new Date(),
+      audit,
+    ),
+    audit,
+    cookieSecure,
+    trustedProxyHops,
+    ...(production && {
+      consoleRoot: fileURLToPath(
+        new URL("../../admin-web/dist/", import.meta.url),
+      ),
+    }),
+    readOperations: async () => ({
+      live: liveHub.snapshot(),
+      storage: { ...(await readPostgresStorage(pool)), auditRetentionDays },
+    }),
+    limits,
+    live: {
+      credentialRevoked: (id) => liveHub.closeCredential(id),
+      deviceDisabled: (id) => liveHub.closeDevice(id),
+      channelDisabled: (id) => liveHub.channelUnavailable(id),
+    },
+    logger: true,
+  });
+  attachLiveServer(server, {
+    hub: liveHub,
+    authenticate: (token) => credentials.authenticate(token),
+    authFailures: limits.authFailures,
+    trustedProxyHops,
+  });
+
+  logRef.current = server.log;
+
+  pool.on("error", (err: Error) => {
+    server.log.error({ err }, "Idle PostgreSQL connection failed");
+  });
+  server.addHook("onClose", () => pool.end());
+
+  const purgeAudit = () =>
+    audit.purge(auditRetentionDays).catch((err: unknown) => {
+      server.log.error({ err }, "Audit purge failed");
+    });
+  const purgeTimer = setInterval(() => void purgeAudit(), 3_600_000);
+  purgeTimer.unref();
+  server.addHook("onClose", () => clearInterval(purgeTimer));
+
+  try {
+    await server.listen({ host, port });
+    void purgeAudit();
+  } catch (err) {
+    await server.close();
+    throw err;
+  }
+
+  async function shutdown() {
+    try {
+      await server.close();
+    } catch (err) {
+      server.log.error({ err }, "API shutdown failed");
+      process.exitCode = 1;
+    }
+  }
+  process.once("SIGINT", () => void shutdown());
+  process.once("SIGTERM", () => void shutdown());
+}
+
+main().catch((err) => {
+  console.error(
+    "API startup failed:",
+    err instanceof StartupError ? err.message : errorDiagnostic(err),
+  );
+  process.exitCode = 1;
+});

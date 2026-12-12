@@ -1,0 +1,135 @@
+import { minPepperLength } from "@hub/auth";
+import { isIP } from "node:net";
+import { StartupError } from "./startup-error.js";
+
+function readBoolean(
+  env: NodeJS.ProcessEnv,
+  name: string,
+  fallback: boolean,
+): boolean {
+  const value = env[name];
+  if (value === undefined) return fallback;
+  if (value !== "true" && value !== "false") {
+    throw new StartupError(`${name} must be 'true' or 'false'`);
+  }
+  return value === "true";
+}
+
+function readInteger(
+  env: NodeJS.ProcessEnv,
+  name: string,
+  fallback: number,
+  min: number,
+  max: number,
+) {
+  const raw = env[name] ?? String(fallback);
+  const value = Number(raw);
+  if (!/^\d+$/.test(raw) || value < min || value > max) {
+    throw new StartupError(`${name} must be an integer from ${min} to ${max}`);
+  }
+  return value;
+}
+
+export function loadCredentialPepper(env: NodeJS.ProcessEnv): string {
+  const pepper = env.CREDENTIAL_PEPPER;
+  if (!pepper || pepper.length < minPepperLength) {
+    throw new StartupError(
+      `CREDENTIAL_PEPPER must be set to at least ${minPepperLength} characters`,
+    );
+  }
+  return pepper;
+}
+
+export function loadDatabaseUrl(env: NodeJS.ProcessEnv): string {
+  const databaseUrl = env.DATABASE_URL;
+  if (!databaseUrl || !URL.canParse(databaseUrl)) {
+    throw new StartupError("DATABASE_URL must be a valid PostgreSQL URL");
+  }
+
+  const url = new URL(databaseUrl);
+  if (
+    !["postgres:", "postgresql:"].includes(url.protocol) ||
+    !url.hostname ||
+    url.pathname.length < 2
+  ) {
+    throw new StartupError(
+      "DATABASE_URL must specify a PostgreSQL host and database",
+    );
+  }
+  return databaseUrl;
+}
+
+export function loadConfig(env: NodeJS.ProcessEnv) {
+  const databaseUrl = loadDatabaseUrl(env);
+  const host = env.HOST ?? "127.0.0.1";
+  if (!isIP(host)) {
+    throw new StartupError("HOST must be an IP address");
+  }
+
+  const rawPort = env.PORT ?? "3000";
+  const port = Number(rawPort);
+  if (!/^\d+$/.test(rawPort) || port < 1 || port > 65_535) {
+    throw new StartupError("PORT must be an integer from 1 through 65535");
+  }
+
+  const cookieSecure = readBoolean(env, "ADMIN_COOKIE_SECURE", true);
+  const trustProxy = readBoolean(env, "TRUST_PROXY", false);
+  if (env.TRUST_PROXY !== undefined && env.TRUST_PROXY_HOPS !== undefined) {
+    throw new StartupError("Set only one of TRUST_PROXY and TRUST_PROXY_HOPS");
+  }
+  const trustedProxyHops = readInteger(
+    env,
+    "TRUST_PROXY_HOPS",
+    trustProxy ? 1 : 0,
+    0,
+    5,
+  );
+  const databaseConnectTimeoutMs = readInteger(
+    env,
+    "DATABASE_CONNECT_TIMEOUT_MS",
+    2000,
+    500,
+    30000,
+  );
+  const production = env.NODE_ENV === "production";
+
+  if (production && !cookieSecure) {
+    throw new StartupError("ADMIN_COOKIE_SECURE must be true in production");
+  }
+  if (production) {
+    const url = new URL(databaseUrl);
+    const tlsModes = url.searchParams.getAll("sslmode");
+    const local =
+      !url.searchParams.has("host") &&
+      ["127.0.0.1", "[::1]", "localhost"].includes(url.hostname);
+    if (!local && (tlsModes.length !== 1 || tlsModes[0] !== "verify-full")) {
+      throw new StartupError(
+        "Production DATABASE_URL for remote PostgreSQL requires sslmode=verify-full",
+      );
+    }
+  }
+
+  const rawRetention = env.AUDIT_RETENTION_DAYS ?? "90";
+  const auditRetentionDays = Number(rawRetention);
+  if (
+    !/^\d+$/.test(rawRetention) ||
+    auditRetentionDays < 1 ||
+    auditRetentionDays > 3650
+  ) {
+    throw new StartupError(
+      "AUDIT_RETENTION_DAYS must be an integer from 1 to 3650",
+    );
+  }
+
+  return {
+    databaseUrl,
+    credentialPepper: loadCredentialPepper(env),
+    host,
+    port,
+    cookieSecure,
+    trustedProxyHops,
+    databaseConnectTimeoutMs,
+    production,
+    auditRetentionDays,
+  };
+}

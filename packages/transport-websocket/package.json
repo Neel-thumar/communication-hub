@@ -1,0 +1,11 @@
+{
+  "name": "@hub/transport-websocket",
+  "private": true,
+  "type": "module",
+  "exports": "./dist/index.js",
+  "dependencies": {
+    "@hub/application": "workspace:*",
+    "@hub/contracts": "workspace:*",
+    "@hub/domain": "workspace:*"
+  }
+}
