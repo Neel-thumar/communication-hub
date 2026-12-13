@@ -8,12 +8,13 @@ export function OverviewDoc() {
       <Lead>
         A private, API-first message hub. Trusted devices, scripts and AI agents
         publish and read messages in named channels over REST (or WebSocket); an
-        admin console manages who can do what.
+        web console (one account per person, signup by invitation) manages who
+        can do what.
       </Lead>
 
       <div className="mt-6 grid gap-3 sm:grid-cols-3">
         {[
-          ["/docs/guide", "User guide", "Admin console and chat pages."],
+          ["/docs/guide", "User guide", "The console and chat pages."],
           ["/docs/api", "API reference", "Every endpoint, frame and error."],
           [
             "/docs/agents",
@@ -63,11 +64,11 @@ export function OverviewDoc() {
             ],
             [
               "Assignment",
-              "An admin gives a device access to a channel. A token can reach only its device's assigned channels (and can be narrowed further). No assignment = no access.",
+              "An account gives one of its devices access to one of its channels. A token can reach only its device's assigned channels (and can be narrowed further). No assignment = no access.",
             ],
             [
-              "Admin",
-              "A human who signs in to the console (cookie session) to manage the above. Admins can read any channel but cannot publish.",
+              "Account",
+              "A person who signs in to the console (cookie session; signup is by invitation) and owns devices, channels and tokens. You see only your own. Admins also manage invitations but never see other people's messages. Signed-in people can read their channels but cannot publish.",
             ],
           ]}
         />
@@ -76,8 +77,8 @@ export function OverviewDoc() {
       <Section id="quickstart" title="Quick start (5 steps)">
         <ol className="list-decimal space-y-2 pl-5">
           <li>
-            An admin signs in to the console and registers a <b>device</b>{" "}
-            (Devices page).
+            You sign in to the console and register a <b>device</b> (Devices
+            page).
           </li>
           <li>
             Creates a <b>channel</b> (Channels page), e.g. a chat channel named
@@ -109,14 +110,14 @@ curl -sS -H "Authorization: Bearer $TOKEN" "$HUB/api/v1/channels/$CHANNEL/messag
         <Callout title="Just want to chat?">
           <p>
             Open{" "}
-            <a className="underline" href="/commut-chat">
-              /commut-chat
+            <a className="underline" href="/linkwell-chat">
+              /linkwell-chat
             </a>{" "}
             and sign in with a device name and token, or{" "}
-            <a className="underline" href="/commut-chat/new">
-              /commut-chat/new
+            <a className="underline" href="/linkwell-chat/new">
+              /linkwell-chat/new
             </a>{" "}
-            with any token plus a chat ID. No admin account needed.
+            with any token plus a chat ID. No account needed.
           </p>
         </Callout>
       </Section>

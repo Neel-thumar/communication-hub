@@ -23,6 +23,7 @@ const msg = (
   payload: { text: cursor },
   createdAt,
   cursor,
+  replyTo: null,
 });
 
 describe("cursors", () => {

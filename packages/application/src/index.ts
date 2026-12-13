@@ -3,20 +3,26 @@ import { InputError } from "./errors.js";
 import { normalizeUuid } from "./uuid.js";
 
 export * from "./access.js";
-export * from "./admin.js";
+export * from "./accounts.js";
 export * from "./audit.js";
 export * from "./channels.js";
 export * from "./credentials.js";
+export * from "./invites.js";
+export * from "./members.js";
+export * from "./pairing.js";
+export * from "./platform.js";
 export * from "./rate-limit.js";
 export { ForbiddenError, InputError, NotFoundError } from "./errors.js";
 
+/** Every method is scoped to one owner; another account's device is "not found". */
 export interface DeviceRepository {
-  create(name: string): Promise<Device>;
-  findById(id: string): Promise<Device | null>;
+  create(ownerId: string, name: string): Promise<Device>;
+  findOwned(ownerId: string, id: string): Promise<Device | null>;
   /** Newest first. */
-  list(limit: number): Promise<Device[]>;
-  disable(id: string): Promise<Device | null>;
+  list(ownerId: string, limit: number): Promise<Device[]>;
+  disable(ownerId: string, id: string): Promise<Device | null>;
   update(
+    ownerId: string,
     id: string,
     patch: { name?: string; status?: Device["status"] },
   ): Promise<Device | null>;
@@ -28,10 +34,25 @@ export const maxDeviceListLimit = 100;
 export class DeviceInputError extends InputError {}
 
 export class DeviceRegistry {
-  constructor(private readonly devices: DeviceRepository) {}
+  constructor(
+    private readonly devices: DeviceRepository,
+    /** Refuses when the owner is at their device limit. */
+    private readonly quota?: {
+      assertRoom(ownerId: string, kind: "devices"): Promise<void>;
+    },
+  ) {}
 
-  async register(name: string): Promise<Device> {
-    return this.devices.create(this.validateName(name));
+  async register(ownerId: string, name: string): Promise<Device> {
+    const owner = this.validateOwner(ownerId);
+    const validName = this.validateName(name);
+    await this.quota?.assertRoom(owner, "devices");
+    return this.devices.create(owner, validName);
+  }
+
+  private validateOwner(ownerId: string): string {
+    const owner = normalizeUuid(ownerId);
+    if (!owner) throw new DeviceInputError("Owner ID must be a UUID.");
+    return owner;
   }
 
   private validateName(name: string): string {
@@ -48,23 +69,33 @@ export class DeviceRegistry {
     return normalized;
   }
 
-  async list(limit = defaultDeviceListLimit): Promise<Device[]> {
+  async list(
+    ownerId: string,
+    limit = defaultDeviceListLimit,
+  ): Promise<Device[]> {
     if (!Number.isInteger(limit) || limit < 1 || limit > maxDeviceListLimit) {
       throw new DeviceInputError(`Limit must be 1 to ${maxDeviceListLimit}.`);
     }
-    return this.devices.list(limit);
+    return this.devices.list(this.validateOwner(ownerId), limit);
   }
 
-  async get(id: string): Promise<Device | null> {
-    return this.devices.findById(this.validateId(id));
+  async get(ownerId: string, id: string): Promise<Device | null> {
+    return this.devices.findOwned(
+      this.validateOwner(ownerId),
+      this.validateId(id),
+    );
   }
 
-  async disable(id: string): Promise<Device | null> {
-    return this.devices.disable(this.validateId(id));
+  async disable(ownerId: string, id: string): Promise<Device | null> {
+    return this.devices.disable(
+      this.validateOwner(ownerId),
+      this.validateId(id),
+    );
   }
 
   /** Rename and/or enable or disable; null when the device doesn't exist. */
   async update(
+    ownerId: string,
     id: string,
     patch: { name?: string; status?: Device["status"] },
   ): Promise<Device | null> {
@@ -79,7 +110,11 @@ export class DeviceRegistry {
     if (Object.keys(change).length === 0) {
       throw new DeviceInputError("Nothing to change.");
     }
-    return this.devices.update(this.validateId(id), change);
+    return this.devices.update(
+      this.validateOwner(ownerId),
+      this.validateId(id),
+      change,
+    );
   }
 
   private validateId(id: string): string {

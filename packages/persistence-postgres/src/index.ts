@@ -1,27 +1,38 @@
 import type {
-  AdminLoginRecord,
-  AdminRepository,
-  AdminSessionRecord,
+  AccountLoginRecord,
+  AccountRepository,
+  AccountSessionRecord,
   AuthenticationRecord,
   CredentialPatch,
   CredentialRepository,
   DeviceRepository,
   LockoutPolicy,
-  NewAdminSession,
+  NewAccountSession,
   NewCredential,
+  NewSignupLink,
+  ResetLinkRecord,
+  SignUpResult,
+  SignupLinkRecord,
 } from "@hub/application";
 import {
+  isAccountRole,
   isCredentialScope,
-  type AdminAccount,
-  type AdminSession,
+  type Account,
+  type AccountRole,
+  type AccountSession,
   type Credential,
   type Device,
+  type SignupLink,
 } from "@hub/domain";
 import { Pool } from "pg";
 
 export * from "./access.js";
 export * from "./audit.js";
 export * from "./channels.js";
+export * from "./invites.js";
+export * from "./members.js";
+export * from "./pairing.js";
+export * from "./platform.js";
 
 export { readPostgresStorage } from "./operations.js";
 
@@ -41,25 +52,33 @@ export async function checkPostgres(pool: Pool): Promise<void> {
   await Promise.all([
     pool.query("SELECT id FROM public.devices LIMIT 0"),
     pool.query("SELECT id FROM public.credentials LIMIT 0"),
-    pool.query("SELECT id FROM public.admin_accounts LIMIT 0"),
-    pool.query("SELECT id FROM public.admin_sessions LIMIT 0"),
+    pool.query("SELECT id, role FROM public.accounts LIMIT 0"),
+    pool.query("SELECT id FROM public.account_sessions LIMIT 0"),
+    pool.query("SELECT id FROM public.signup_links LIMIT 0"),
     pool.query("SELECT id FROM public.channels LIMIT 0"),
     pool.query("SELECT id FROM public.messages LIMIT 0"),
     pool.query("SELECT device_id FROM public.device_channels LIMIT 0"),
+    pool.query("SELECT channel_id FROM public.channel_members LIMIT 0"),
+    pool.query("SELECT id FROM public.channel_invites LIMIT 0"),
+    pool.query("SELECT id FROM public.channel_guests LIMIT 0"),
     pool.query("SELECT id FROM public.audit_events LIMIT 0"),
   ]);
 }
 
 interface DeviceRow {
   id: string;
+  owner_id: string;
   name: string;
   status: Device["status"];
   created_at: Date;
 }
 
+const deviceColumns = "id, owner_id, name, status, created_at";
+
 function toDevice(row: DeviceRow): Device {
   return {
     id: row.id,
+    ownerId: row.owner_id,
     name: row.name,
     status: row.status,
     createdAt: row.created_at,
@@ -69,48 +88,52 @@ function toDevice(row: DeviceRow): Device {
 export class PostgresDeviceRepository implements DeviceRepository {
   constructor(private readonly client: Pick<Pool, "query">) {}
 
-  async create(name: string): Promise<Device> {
+  async create(ownerId: string, name: string): Promise<Device> {
     const {
       rows: [row],
     } = await this.client.query<DeviceRow>(
-      `INSERT INTO public.devices (name) VALUES ($1)
-       RETURNING id, name, status, created_at`,
-      [name],
+      `INSERT INTO public.devices (owner_id, name) VALUES ($1, $2)
+       RETURNING ${deviceColumns}`,
+      [ownerId, name],
     );
     if (!row) throw new Error("Device insert did not return a row");
     return toDevice(row);
   }
 
-  async findById(id: string): Promise<Device | null> {
+  async findOwned(ownerId: string, id: string): Promise<Device | null> {
     const { rows } = await this.client.query<DeviceRow>(
-      "SELECT id, name, status, created_at FROM public.devices WHERE id = $1",
-      [id],
+      `SELECT ${deviceColumns} FROM public.devices
+       WHERE id = $1 AND owner_id = $2`,
+      [id, ownerId],
     );
     const row = rows[0];
     return row ? toDevice(row) : null;
   }
 
-  async list(limit: number): Promise<Device[]> {
+  async list(ownerId: string, limit: number): Promise<Device[]> {
     const { rows } = await this.client.query<DeviceRow>(
-      `SELECT id, name, status, created_at FROM public.devices
-       ORDER BY created_at DESC, id DESC LIMIT $1`,
-      [limit],
+      `SELECT ${deviceColumns} FROM public.devices
+       WHERE owner_id = $1 AND kind = 'device'
+       ORDER BY created_at DESC, id DESC LIMIT $2`,
+      [ownerId, limit],
     );
     return rows.map(toDevice);
   }
 
-  async disable(id: string): Promise<Device | null> {
+  async disable(ownerId: string, id: string): Promise<Device | null> {
     const {
       rows: [row],
     } = await this.client.query<DeviceRow>(
-      `UPDATE public.devices SET status = 'disabled' WHERE id = $1
-       RETURNING id, name, status, created_at`,
-      [id],
+      `UPDATE public.devices SET status = 'disabled'
+       WHERE id = $1 AND owner_id = $2
+       RETURNING ${deviceColumns}`,
+      [id, ownerId],
     );
     return row ? toDevice(row) : null;
   }
 
   async update(
+    ownerId: string,
     id: string,
     patch: { name?: string; status?: Device["status"] },
   ): Promise<Device | null> {
@@ -118,10 +141,10 @@ export class PostgresDeviceRepository implements DeviceRepository {
       rows: [row],
     } = await this.client.query<DeviceRow>(
       `UPDATE public.devices
-       SET name = COALESCE($2, name), status = COALESCE($3, status)
-       WHERE id = $1
-       RETURNING id, name, status, created_at`,
-      [id, patch.name ?? null, patch.status ?? null],
+       SET name = COALESCE($3, name), status = COALESCE($4, status)
+       WHERE id = $1 AND owner_id = $2
+       RETURNING ${deviceColumns}`,
+      [id, ownerId, patch.name ?? null, patch.status ?? null],
     );
     return row ? toDevice(row) : null;
   }
@@ -144,7 +167,10 @@ interface AuthenticationRow extends CredentialRow {
   device_name: string;
   device_status: Device["status"];
   device_created_at: Date;
+  device_owner_id: string;
   assigned_channel_ids: string[];
+  read_only_channel_ids: string[];
+  history_floors: Record<string, string>;
 }
 
 const credentialColumns = `id, device_id, scopes, allowed_channel_ids, label, created_at,
@@ -179,7 +205,7 @@ export class PostgresCredentialRepository implements CredentialRepository {
          (device_id, token_verifier, scopes, allowed_channel_ids, expires_at, label)
        SELECT d.id, $2::bytea, $3::text[], $4::uuid[], $5::timestamptz, $6
        FROM public.devices d
-       WHERE d.id = $1 AND d.status = 'active'
+       WHERE d.id = $1 AND d.owner_id = $7 AND d.status = 'active'
        RETURNING ${credentialColumns}`,
       [
         input.deviceId,
@@ -188,6 +214,7 @@ export class PostgresCredentialRepository implements CredentialRepository {
         input.allowedChannelIds,
         input.expiresAt,
         input.label,
+        input.ownerId,
       ],
     );
     return row ? toCredential(row) : null;
@@ -203,13 +230,42 @@ export class PostgresCredentialRepository implements CredentialRepository {
               c.allowed_channel_ids, c.label, c.created_at, c.expires_at,
               c.revoked_at, c.last_used_at,
               d.name AS device_name, d.status AS device_status,
-              d.created_at AS device_created_at,
+              d.created_at AS device_created_at, d.owner_id AS device_owner_id,
               COALESCE(
-                (SELECT array_agg(dc.channel_id) FROM public.device_channels dc
+                (SELECT array_agg(dc.channel_id)
+                 FROM public.device_channels dc
+                 JOIN public.channel_members cm
+                   ON cm.channel_id = dc.channel_id AND cm.account_id = d.owner_id
                  WHERE dc.device_id = c.device_id),
-                '{}') AS assigned_channel_ids
+                '{}') AS assigned_channel_ids,
+              COALESCE(
+                (SELECT array_agg(dc.channel_id)
+                 FROM public.device_channels dc
+                 JOIN public.channel_members cm
+                   ON cm.channel_id = dc.channel_id AND cm.account_id = d.owner_id
+                 LEFT JOIN public.channel_guests g
+                   ON g.device_id = dc.device_id AND g.channel_id = dc.channel_id
+                 WHERE dc.device_id = c.device_id
+                   AND (CASE WHEN g.id IS NOT NULL THEN g.role ELSE cm.role END)
+                       = 'readonly'),
+                '{}') AS read_only_channel_ids,
+              COALESCE(
+                (SELECT jsonb_object_agg(dc.channel_id,
+                          (CASE WHEN g.id IS NOT NULL THEN g.history_from_seq
+                                ELSE cm.history_from_seq END)::text)
+                 FROM public.device_channels dc
+                 JOIN public.channel_members cm
+                   ON cm.channel_id = dc.channel_id AND cm.account_id = d.owner_id
+                 LEFT JOIN public.channel_guests g
+                   ON g.device_id = dc.device_id AND g.channel_id = dc.channel_id
+                 WHERE dc.device_id = c.device_id
+                   AND (CASE WHEN g.id IS NOT NULL THEN g.history_from_seq
+                             ELSE cm.history_from_seq END) IS NOT NULL),
+                '{}'::jsonb) AS history_floors
        FROM public.credentials c
        JOIN public.devices d ON d.id = c.device_id
+       -- A suspended owner's tokens stop working at once.
+       JOIN public.accounts oa ON oa.id = d.owner_id AND oa.status = 'active'
        WHERE c.id = $1`,
       [id],
     );
@@ -219,24 +275,32 @@ export class PostgresCredentialRepository implements CredentialRepository {
       verifier: row.token_verifier,
       device: {
         id: row.device_id,
+        ownerId: row.device_owner_id,
         name: row.device_name,
         status: row.device_status,
         createdAt: row.device_created_at,
       },
       assignedChannelIds: row.assigned_channel_ids,
+      readOnlyChannelIds: row.read_only_channel_ids,
+      historyFloors: row.history_floors,
     };
   }
 
-  async revoke(id: string, at: Date): Promise<boolean> {
+  async revoke(ownerId: string, id: string, at: Date): Promise<boolean> {
     const result = await this.client.query(
-      `UPDATE public.credentials SET revoked_at = COALESCE(revoked_at, $2)
-       WHERE id = $1`,
-      [id, at],
+      `UPDATE public.credentials c SET revoked_at = COALESCE(c.revoked_at, $3)
+       FROM public.devices d
+       WHERE c.id = $1 AND d.id = c.device_id AND d.owner_id = $2`,
+      [id, ownerId, at],
     );
     return result.rowCount === 1;
   }
 
-  async update(id: string, patch: CredentialPatch): Promise<Credential | null> {
+  async update(
+    ownerId: string,
+    id: string,
+    patch: CredentialPatch,
+  ): Promise<Credential | null> {
     const {
       rows: [row],
     } = await this.client.query<CredentialRow>(
@@ -246,6 +310,7 @@ export class PostgresCredentialRepository implements CredentialRepository {
          label = CASE WHEN $4::boolean THEN $5 ELSE label END,
          expires_at = COALESCE($6::timestamptz, expires_at)
        WHERE id = $1 AND revoked_at IS NULL
+         AND device_id IN (SELECT id FROM public.devices WHERE owner_id = $7)
        RETURNING ${credentialColumns}`,
       [
         id,
@@ -254,20 +319,24 @@ export class PostgresCredentialRepository implements CredentialRepository {
         patch.label !== undefined,
         patch.label ?? null,
         patch.expiresAt ?? null,
+        ownerId,
       ],
     );
     return row ? toCredential(row) : null;
   }
 
   async list(
+    ownerId: string,
     filter: { deviceId?: string },
     limit: number,
   ): Promise<Credential[]> {
     const { rows } = await this.client.query<CredentialRow>(
       `SELECT ${credentialColumns} FROM public.credentials
-       WHERE ($1::uuid IS NULL OR device_id = $1::uuid)
+       WHERE device_id IN (
+           SELECT id FROM public.devices WHERE owner_id = $3 AND kind = 'device')
+         AND ($1::uuid IS NULL OR device_id = $1::uuid)
        ORDER BY created_at DESC, id DESC LIMIT $2`,
-      [filter.deviceId ?? null, limit],
+      [filter.deviceId ?? null, limit, ownerId],
     );
     return rows.map(toCredential);
   }
@@ -282,21 +351,22 @@ export class PostgresCredentialRepository implements CredentialRepository {
   }
 }
 
-interface AdminRow {
+interface AccountRow {
   id: string;
   username: string;
-  status: AdminAccount["status"];
+  role: string;
+  status: Account["status"];
   created_at: Date;
 }
 
-interface AdminLoginRow extends AdminRow {
+interface AccountLoginRow extends AccountRow {
   password_hash: string;
   locked_until: Date | null;
 }
 
-interface AdminSessionRow {
+interface AccountSessionRow {
   id: string;
-  admin_id: string;
+  account_id: string;
   csrf_token: string;
   created_at: Date;
   expires_at: Date;
@@ -304,30 +374,50 @@ interface AdminSessionRow {
   revoked_at: Date | null;
 }
 
-interface AdminSessionLookupRow extends AdminSessionRow {
+interface AccountSessionLookupRow extends AccountSessionRow {
   token_verifier: Buffer;
-  admin_username: string;
-  admin_status: AdminAccount["status"];
-  admin_created_at: Date;
+  account_username: string;
+  account_role: string;
+  account_status: Account["status"];
+  account_created_at: Date;
 }
 
-const adminColumns = "id, username, status, created_at";
-const sessionColumns = `id, admin_id, csrf_token, created_at, expires_at,
-  last_seen_at, revoked_at`;
+interface SignupLinkRow {
+  id: string;
+  label: string | null;
+  created_by: string;
+  max_uses: number;
+  use_count: number;
+  created_at: Date;
+  expires_at: Date;
+  revoked_at: Date | null;
+}
 
-function toAdmin(row: AdminRow): AdminAccount {
+const accountColumns = "id, username, role, status, created_at";
+const sessionColumns = `id, account_id, csrf_token, created_at, expires_at,
+  last_seen_at, revoked_at`;
+const signupLinkColumns = `id, label, created_by, max_uses, use_count,
+  created_at, expires_at, revoked_at`;
+
+// A role this build doesn't know about is treated as the least privileged.
+function toRole(value: string): AccountRole {
+  return isAccountRole(value) ? value : "user";
+}
+
+function toAccount(row: AccountRow): Account {
   return {
     id: row.id,
     username: row.username,
+    role: toRole(row.role),
     status: row.status,
     createdAt: row.created_at,
   };
 }
 
-function toAdminSession(row: AdminSessionRow): AdminSession {
+function toAccountSession(row: AccountSessionRow): AccountSession {
   return {
     id: row.id,
-    adminId: row.admin_id,
+    accountId: row.account_id,
     csrfToken: row.csrf_token,
     createdAt: row.created_at,
     expiresAt: row.expires_at,
@@ -336,38 +426,169 @@ function toAdminSession(row: AdminSessionRow): AdminSession {
   };
 }
 
+function toSignupLink(row: SignupLinkRow): SignupLink {
+  return {
+    id: row.id,
+    label: row.label,
+    createdBy: row.created_by,
+    maxUses: row.max_uses,
+    useCount: row.use_count,
+    createdAt: row.created_at,
+    expiresAt: row.expires_at,
+    revokedAt: row.revoked_at,
+  };
+}
+
 // Writes last_seen_at at most this often per session.
 const lastSeenGranularity = "1 minute";
 
-export class PostgresAdminRepository implements AdminRepository {
+export class PostgresAccountRepository implements AccountRepository {
   constructor(private readonly client: Pick<Pool, "query">) {}
 
   async createAccount(
     username: string,
     passwordHash: string,
-  ): Promise<AdminAccount | null> {
+    role: AccountRole,
+  ): Promise<Account | null> {
     const {
       rows: [row],
-    } = await this.client.query<AdminRow>(
-      `INSERT INTO public.admin_accounts (username, password_hash)
-       VALUES ($1, $2) ON CONFLICT (username) DO NOTHING
-       RETURNING ${adminColumns}`,
-      [username, passwordHash],
+    } = await this.client.query<AccountRow>(
+      `INSERT INTO public.accounts (username, password_hash, role)
+       VALUES ($1, $2, $3) ON CONFLICT (username) DO NOTHING
+       RETURNING ${accountColumns}`,
+      [username, passwordHash, role],
     );
-    return row ? toAdmin(row) : null;
+    return row ? toAccount(row) : null;
   }
 
-  async findForLogin(username: string): Promise<AdminLoginRecord | null> {
+  async findByUsername(username: string): Promise<Account | null> {
     const {
       rows: [row],
-    } = await this.client.query<AdminLoginRow>(
-      `SELECT ${adminColumns}, password_hash, locked_until
-       FROM public.admin_accounts WHERE username = $1`,
+    } = await this.client.query<AccountRow>(
+      `SELECT ${accountColumns} FROM public.accounts WHERE username = $1`,
+      [username],
+    );
+    return row ? toAccount(row) : null;
+  }
+
+  async findById(id: string): Promise<Account | null> {
+    const {
+      rows: [row],
+    } = await this.client.query<AccountRow>(
+      `SELECT ${accountColumns} FROM public.accounts WHERE id = $1`,
+      [id],
+    );
+    return row ? toAccount(row) : null;
+  }
+
+  async createResetLink(input: {
+    accountId: string;
+    verifier: Uint8Array;
+    createdBy: string;
+    expiresAt: Date;
+  }): Promise<{ id: string; expiresAt: Date }> {
+    const {
+      rows: [row],
+    } = await this.client.query<{ id: string; expires_at: Date }>(
+      `INSERT INTO public.password_reset_links
+         (account_id, token_verifier, created_by, expires_at)
+       VALUES ($1, $2, $3, $4) RETURNING id, expires_at`,
+      [
+        input.accountId,
+        Buffer.from(input.verifier),
+        input.createdBy,
+        input.expiresAt,
+      ],
+    );
+    if (!row) throw new Error("Reset link insert did not return a row");
+    return { id: row.id, expiresAt: row.expires_at };
+  }
+
+  async findResetLink(id: string): Promise<ResetLinkRecord | null> {
+    const {
+      rows: [row],
+    } = await this.client.query<{
+      id: string;
+      account_id: string;
+      token_verifier: Buffer;
+      expires_at: Date;
+      used_at: Date | null;
+    }>(
+      `SELECT id, account_id, token_verifier, expires_at, used_at
+       FROM public.password_reset_links WHERE id = $1`,
+      [id],
+    );
+    return row
+      ? {
+          id: row.id,
+          accountId: row.account_id,
+          verifier: row.token_verifier,
+          expiresAt: row.expires_at,
+          usedAt: row.used_at,
+        }
+      : null;
+  }
+
+  async useResetLink(input: {
+    linkId: string;
+    passwordHash: string;
+    at: Date;
+  }): Promise<Account | null> {
+    const {
+      rows: [row],
+    } = await this.client.query<AccountRow>(
+      `WITH link AS (
+         UPDATE public.password_reset_links l SET used_at = $3::timestamptz
+         FROM public.accounts a
+         WHERE l.id = $1 AND l.used_at IS NULL AND l.expires_at > $3::timestamptz
+           AND a.id = l.account_id AND a.status = 'active'
+         RETURNING l.account_id
+       ), updated AS (
+         UPDATE public.accounts
+         SET password_hash = $2, failed_attempts = 0, locked_until = NULL
+         WHERE id IN (SELECT account_id FROM link)
+         RETURNING ${accountColumns}
+       ), revoked AS (
+         UPDATE public.account_sessions SET revoked_at = $3::timestamptz
+         WHERE revoked_at IS NULL AND account_id IN (SELECT id FROM updated)
+       )
+       SELECT * FROM updated`,
+      [input.linkId, input.passwordHash, input.at],
+    );
+    return row ? toAccount(row) : null;
+  }
+
+  async list(limit: number): Promise<Account[]> {
+    const { rows } = await this.client.query<AccountRow>(
+      `SELECT ${accountColumns} FROM public.accounts
+       ORDER BY created_at DESC, id DESC LIMIT $1`,
+      [limit],
+    );
+    return rows.map(toAccount);
+  }
+
+  async setRole(username: string, role: AccountRole): Promise<Account | null> {
+    const {
+      rows: [row],
+    } = await this.client.query<AccountRow>(
+      `UPDATE public.accounts SET role = $2 WHERE username = $1
+       RETURNING ${accountColumns}`,
+      [username, role],
+    );
+    return row ? toAccount(row) : null;
+  }
+
+  async findForLogin(username: string): Promise<AccountLoginRecord | null> {
+    const {
+      rows: [row],
+    } = await this.client.query<AccountLoginRow>(
+      `SELECT ${accountColumns}, password_hash, locked_until
+       FROM public.accounts WHERE username = $1`,
       [username],
     );
     if (!row) return null;
     return {
-      account: toAdmin(row),
+      account: toAccount(row),
       passwordHash: row.password_hash,
       lockedUntil: row.locked_until,
     };
@@ -380,7 +601,7 @@ export class PostgresAdminRepository implements AdminRepository {
   ): Promise<void> {
     // SET expressions see the old row, so "+ 1" compares the new count.
     await this.client.query(
-      `UPDATE public.admin_accounts SET
+      `UPDATE public.accounts SET
          failed_attempts = CASE WHEN failed_attempts + 1 >= $3
                                 THEN 0 ELSE failed_attempts + 1 END,
          locked_until = CASE WHEN failed_attempts + 1 >= $3
@@ -393,7 +614,7 @@ export class PostgresAdminRepository implements AdminRepository {
 
   async recordLoginSuccess(id: string): Promise<void> {
     await this.client.query(
-      `UPDATE public.admin_accounts SET failed_attempts = 0, locked_until = NULL
+      `UPDATE public.accounts SET failed_attempts = 0, locked_until = NULL
        WHERE id = $1 AND (failed_attempts > 0 OR locked_until IS NOT NULL)`,
       [id],
     );
@@ -406,12 +627,12 @@ export class PostgresAdminRepository implements AdminRepository {
   ): Promise<boolean> {
     const { rowCount } = await this.client.query(
       `WITH updated AS (
-         UPDATE public.admin_accounts
+         UPDATE public.accounts
          SET password_hash = $2, failed_attempts = 0, locked_until = NULL
          WHERE username = $1 RETURNING id
        ), revoked AS (
-         UPDATE public.admin_sessions SET revoked_at = $3::timestamptz
-         WHERE revoked_at IS NULL AND admin_id IN (SELECT id FROM updated)
+         UPDATE public.account_sessions SET revoked_at = $3::timestamptz
+         WHERE revoked_at IS NULL AND account_id IN (SELECT id FROM updated)
        )
        SELECT id FROM updated`,
       [username, passwordHash, at],
@@ -419,16 +640,16 @@ export class PostgresAdminRepository implements AdminRepository {
     return rowCount === 1;
   }
 
-  async createSession(input: NewAdminSession): Promise<AdminSession> {
+  async createSession(input: NewAccountSession): Promise<AccountSession> {
     const {
       rows: [row],
-    } = await this.client.query<AdminSessionRow>(
-      `INSERT INTO public.admin_sessions
-         (admin_id, token_verifier, csrf_token, created_at, last_seen_at, expires_at)
+    } = await this.client.query<AccountSessionRow>(
+      `INSERT INTO public.account_sessions
+         (account_id, token_verifier, csrf_token, created_at, last_seen_at, expires_at)
        VALUES ($1, $2, $3, $4, $4, $5)
        RETURNING ${sessionColumns}`,
       [
-        input.adminId,
+        input.accountId,
         Buffer.from(input.verifier),
         input.csrfToken,
         input.createdAt,
@@ -436,38 +657,39 @@ export class PostgresAdminRepository implements AdminRepository {
       ],
     );
     if (!row) throw new Error("Session insert did not return a row");
-    return toAdminSession(row);
+    return toAccountSession(row);
   }
 
-  async findSession(id: string): Promise<AdminSessionRecord | null> {
+  async findSession(id: string): Promise<AccountSessionRecord | null> {
     const {
       rows: [row],
-    } = await this.client.query<AdminSessionLookupRow>(
-      `SELECT s.id, s.admin_id, s.csrf_token, s.created_at, s.expires_at,
+    } = await this.client.query<AccountSessionLookupRow>(
+      `SELECT s.id, s.account_id, s.csrf_token, s.created_at, s.expires_at,
               s.last_seen_at, s.revoked_at, s.token_verifier,
-              a.username AS admin_username, a.status AS admin_status,
-              a.created_at AS admin_created_at
-       FROM public.admin_sessions s
-       JOIN public.admin_accounts a ON a.id = s.admin_id
+              a.username AS account_username, a.role AS account_role,
+              a.status AS account_status, a.created_at AS account_created_at
+       FROM public.account_sessions s
+       JOIN public.accounts a ON a.id = s.account_id
        WHERE s.id = $1`,
       [id],
     );
     if (!row) return null;
     return {
-      session: toAdminSession(row),
+      session: toAccountSession(row),
       verifier: row.token_verifier,
-      admin: {
-        id: row.admin_id,
-        username: row.admin_username,
-        status: row.admin_status,
-        createdAt: row.admin_created_at,
+      account: {
+        id: row.account_id,
+        username: row.account_username,
+        role: toRole(row.account_role),
+        status: row.account_status,
+        createdAt: row.account_created_at,
       },
     };
   }
 
   async touchSession(id: string, at: Date): Promise<void> {
     await this.client.query(
-      `UPDATE public.admin_sessions SET last_seen_at = $2::timestamptz
+      `UPDATE public.account_sessions SET last_seen_at = $2::timestamptz
        WHERE id = $1
          AND last_seen_at < $2::timestamptz - interval '${lastSeenGranularity}'`,
       [id, at],
@@ -476,10 +698,92 @@ export class PostgresAdminRepository implements AdminRepository {
 
   async revokeSession(id: string, at: Date): Promise<boolean> {
     const result = await this.client.query(
-      `UPDATE public.admin_sessions
+      `UPDATE public.account_sessions
        SET revoked_at = COALESCE(revoked_at, $2::timestamptz) WHERE id = $1`,
       [id, at],
     );
     return result.rowCount === 1;
+  }
+
+  async createSignupLink(input: NewSignupLink): Promise<SignupLink> {
+    const {
+      rows: [row],
+    } = await this.client.query<SignupLinkRow>(
+      `INSERT INTO public.signup_links
+         (token_verifier, label, created_by, max_uses, expires_at)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING ${signupLinkColumns}`,
+      [
+        Buffer.from(input.verifier),
+        input.label,
+        input.createdBy,
+        input.maxUses,
+        input.expiresAt,
+      ],
+    );
+    if (!row) throw new Error("Signup link insert did not return a row");
+    return toSignupLink(row);
+  }
+
+  async listSignupLinks(limit: number): Promise<SignupLink[]> {
+    const { rows } = await this.client.query<SignupLinkRow>(
+      `SELECT ${signupLinkColumns} FROM public.signup_links
+       ORDER BY created_at DESC, id DESC LIMIT $1`,
+      [limit],
+    );
+    return rows.map(toSignupLink);
+  }
+
+  async findSignupLink(id: string): Promise<SignupLinkRecord | null> {
+    const {
+      rows: [row],
+    } = await this.client.query<SignupLinkRow & { token_verifier: Buffer }>(
+      `SELECT ${signupLinkColumns}, token_verifier
+       FROM public.signup_links WHERE id = $1`,
+      [id],
+    );
+    return row
+      ? { link: toSignupLink(row), verifier: row.token_verifier }
+      : null;
+  }
+
+  async revokeSignupLink(id: string, at: Date): Promise<boolean> {
+    const result = await this.client.query(
+      `UPDATE public.signup_links
+       SET revoked_at = COALESCE(revoked_at, $2::timestamptz) WHERE id = $1`,
+      [id, at],
+    );
+    return result.rowCount === 1;
+  }
+
+  async signUp(input: {
+    linkId: string;
+    username: string;
+    passwordHash: string;
+    at: Date;
+  }): Promise<SignUpResult> {
+    // One statement: the invitation is used up only if the account is created.
+    // The NOT EXISTS keeps a taken username from burning an invitation; a rare
+    // race on the same new username is caught by ON CONFLICT instead.
+    const {
+      rows: [row],
+    } = await this.client.query<AccountRow>(
+      `WITH link AS (
+         UPDATE public.signup_links SET use_count = use_count + 1
+         WHERE id = $1 AND revoked_at IS NULL
+           AND expires_at > $4::timestamptz AND use_count < max_uses
+           AND NOT EXISTS (SELECT 1 FROM public.accounts WHERE username = $2)
+         RETURNING id
+       )
+       INSERT INTO public.accounts (username, password_hash, role, invited_via)
+       SELECT $2, $3, 'user', id FROM link
+       ON CONFLICT (username) DO NOTHING
+       RETURNING ${accountColumns}`,
+      [input.linkId, input.username, input.passwordHash, input.at],
+    );
+    if (row) return { status: "ok", account: toAccount(row) };
+    // Nothing was created: say whether the name or the invitation was at fault.
+    const taken = await this.findByUsername(input.username);
+    return { status: taken ? "username_taken" : "link_invalid" };
   }
 }

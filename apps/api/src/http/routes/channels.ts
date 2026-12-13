@@ -1,10 +1,10 @@
 import type { ChannelListResponse } from "@hub/contracts";
-import { adminActor, idParams, limitQuerySchema } from "../context.js";
-import { toChannelDto } from "../dto.js";
+import { accountActor, idParams, limitQuerySchema } from "../context.js";
+import { toChannelAccessDto, toChannelDto } from "../dto.js";
 import type { HttpContext } from "../context.js";
 
 export function registerChannelRoutes(ctx: HttpContext): void {
-  const { server, requireAdmin, channels, live, audit } = ctx;
+  const { server, requireAccount, channels, live, audit } = ctx;
 
   server.post<{
     Body: {
@@ -32,10 +32,10 @@ export function registerChannelRoutes(ctx: HttpContext): void {
       },
     },
     async (request, reply) => {
-      const auth = await requireAdmin(request, reply, { csrf: true });
+      const auth = await requireAccount(request, reply, { csrf: true });
       if (!auth) return reply;
       const { type, name, retentionCount, maxPayloadBytes } = request.body;
-      const channel = await channels.create({
+      const channel = await channels.create(auth.account.id, {
         type,
         name,
         ...(retentionCount !== undefined && { retentionCount }),
@@ -43,7 +43,7 @@ export function registerChannelRoutes(ctx: HttpContext): void {
       });
       await audit(request, {
         action: "channel.created",
-        ...adminActor(auth),
+        ...accountActor(auth),
         targetType: "channel",
         targetId: channel.id,
         targetLabel: channel.name,
@@ -61,12 +61,16 @@ export function registerChannelRoutes(ctx: HttpContext): void {
     "/api/v1/channels",
     { schema: { querystring: limitQuerySchema } },
     async (request, reply) => {
-      if (!(await requireAdmin(request, reply, { csrf: false }))) return reply;
+      const auth = await requireAccount(request, reply, { csrf: false });
+      if (!auth) return reply;
       const { limit } = request.query;
       const body: ChannelListResponse = {
         channels: (
-          await channels.list(limit === undefined ? undefined : Number(limit))
-        ).map(toChannelDto),
+          await channels.list(
+            auth.account.id,
+            limit === undefined ? undefined : Number(limit),
+          )
+        ).map(toChannelAccessDto),
       };
       reply.header("Cache-Control", "no-store");
       return body;
@@ -81,6 +85,7 @@ export function registerChannelRoutes(ctx: HttpContext): void {
       retentionCount?: number;
       maxPayloadBytes?: number;
       status?: "active" | "disabled";
+      encrypted?: boolean;
     };
   }>(
     "/api/v1/channels/:id",
@@ -96,14 +101,19 @@ export function registerChannelRoutes(ctx: HttpContext): void {
             retentionCount: { type: "integer" },
             maxPayloadBytes: { type: "integer" },
             status: { type: "string", enum: ["active", "disabled"] },
+            encrypted: { type: "boolean" },
           },
         },
       },
     },
     async (request, reply) => {
-      const auth = await requireAdmin(request, reply, { csrf: true });
+      const auth = await requireAccount(request, reply, { csrf: true });
       if (!auth) return reply;
-      const channel = await channels.update(request.params.id, request.body);
+      const channel = await channels.update(
+        auth.account.id,
+        request.params.id,
+        request.body,
+      );
       if (channel.status === "disabled") live?.channelDisabled(channel.id);
       const { status, ...rest } = request.body;
       await audit(request, {
@@ -113,7 +123,7 @@ export function registerChannelRoutes(ctx: HttpContext): void {
             : status === "active"
               ? "channel.enabled"
               : "channel.disabled",
-        ...adminActor(auth),
+        ...accountActor(auth),
         targetType: "channel",
         targetId: channel.id,
         targetLabel: channel.name,
@@ -128,13 +138,16 @@ export function registerChannelRoutes(ctx: HttpContext): void {
     "/api/v1/channels/:id/disable",
     { schema: { params: idParams } },
     async (request, reply) => {
-      const auth = await requireAdmin(request, reply, { csrf: true });
+      const auth = await requireAccount(request, reply, { csrf: true });
       if (!auth) return reply;
-      const channel = await channels.disable(request.params.id);
+      const channel = await channels.disable(
+        auth.account.id,
+        request.params.id,
+      );
       live?.channelDisabled(channel.id);
       await audit(request, {
         action: "channel.disabled",
-        ...adminActor(auth),
+        ...accountActor(auth),
         targetType: "channel",
         targetId: channel.id,
         targetLabel: channel.name,

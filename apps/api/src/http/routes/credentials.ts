@@ -2,12 +2,12 @@ import type {
   CredentialListResponse,
   IssueCredentialResponse,
 } from "@hub/contracts";
-import { adminActor, idParams, limitQuerySchema } from "../context.js";
+import { accountActor, idParams, limitQuerySchema } from "../context.js";
 import { toCredentialDto } from "../dto.js";
 import type { HttpContext } from "../context.js";
 
 export function registerCredentialRoutes(ctx: HttpContext): void {
-  const { server, requireAdmin, credentials, sendError, live, audit } = ctx;
+  const { server, requireAccount, credentials, sendError, live, audit } = ctx;
 
   server.get<{ Querystring: { limit?: string; deviceId?: string } }>(
     "/api/v1/credentials",
@@ -23,11 +23,12 @@ export function registerCredentialRoutes(ctx: HttpContext): void {
       },
     },
     async (request, reply) => {
-      if (!(await requireAdmin(request, reply, { csrf: false }))) return reply;
+      const auth = await requireAccount(request, reply, { csrf: false });
+      if (!auth) return reply;
       const { limit, deviceId } = request.query;
       const body: CredentialListResponse = {
         credentials: (
-          await credentials.list({
+          await credentials.list(auth.account.id, {
             ...(limit !== undefined && { limit: Number(limit) }),
             ...(deviceId !== undefined && { deviceId }),
           })
@@ -74,11 +75,12 @@ export function registerCredentialRoutes(ctx: HttpContext): void {
       },
     },
     async (request, reply) => {
-      const auth = await requireAdmin(request, reply, { csrf: true });
+      const auth = await requireAccount(request, reply, { csrf: true });
       if (!auth) return reply;
       const { deviceId, scopes, allowedChannelIds, ttlDays, label } =
         request.body;
       const issued = await credentials.issue({
+        ownerId: auth.account.id,
         deviceId,
         scopes,
         ...(allowedChannelIds !== undefined && { allowedChannelIds }),
@@ -87,7 +89,7 @@ export function registerCredentialRoutes(ctx: HttpContext): void {
       });
       await audit(request, {
         action: "credential.issued",
-        ...adminActor(auth),
+        ...accountActor(auth),
         targetType: "credential",
         targetId: issued.credential.id,
         details: {
@@ -142,15 +144,16 @@ export function registerCredentialRoutes(ctx: HttpContext): void {
       },
     },
     async (request, reply) => {
-      const auth = await requireAdmin(request, reply, { csrf: true });
+      const auth = await requireAccount(request, reply, { csrf: true });
       if (!auth) return reply;
       const credential = await credentials.update(
+        auth.account.id,
         request.params.id,
         request.body,
       );
       await audit(request, {
         action: "credential.updated",
-        ...adminActor(auth),
+        ...accountActor(auth),
         targetType: "credential",
         targetId: credential.id,
         details: {
@@ -168,15 +171,15 @@ export function registerCredentialRoutes(ctx: HttpContext): void {
     "/api/v1/credentials/:id",
     { schema: { params: idParams } },
     async (request, reply) => {
-      const auth = await requireAdmin(request, reply, { csrf: true });
+      const auth = await requireAccount(request, reply, { csrf: true });
       if (!auth) return reply;
-      if (!(await credentials.revoke(request.params.id))) {
+      if (!(await credentials.revoke(auth.account.id, request.params.id))) {
         return sendError(request, reply, 404, "Credential not found.");
       }
       live?.credentialRevoked(request.params.id.toLowerCase());
       await audit(request, {
         action: "credential.revoked",
-        ...adminActor(auth),
+        ...accountActor(auth),
         targetType: "credential",
         targetId: request.params.id.toLowerCase(),
       });

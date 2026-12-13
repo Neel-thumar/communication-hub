@@ -133,3 +133,19 @@ test("a publish must carry a payload", () => {
     "null is a value; the channel decides whether it is acceptable",
   );
 });
+
+test("publish accepts an optional replyTo that must be a message id", () => {
+  const id = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+  const base = {
+    version: 1,
+    type: "publish",
+    requestId: "r",
+    channelId,
+    payload: { text: "hi" },
+  };
+  assert.equal(ok({ ...base, replyTo: id }).frame.replyTo, id);
+  assert.equal("replyTo" in ok(base).frame, false);
+  for (const replyTo of ["nope", 5, null]) {
+    assert.equal(ok({ ...base, replyTo }).code, "bad_frame");
+  }
+});

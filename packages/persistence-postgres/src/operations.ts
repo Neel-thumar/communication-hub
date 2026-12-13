@@ -2,7 +2,7 @@ import type { Pool } from "pg";
 
 interface ChannelUsage {
   id: string;
-  name: string;
+  owner: string;
   status: "active" | "disabled";
   retainedMessages: number;
   retentionCount: number;
@@ -18,14 +18,14 @@ export async function readPostgresStorage(client: Pick<Pool, "query">) {
     channels: ChannelUsage[];
   }>(
     `WITH recent_channels AS (
-    SELECT id, name, status, retention_count, max_payload_bytes, created_at
+    SELECT id, owner_id, status, retention_count, max_payload_bytes, created_at
     FROM public.channels ORDER BY created_at DESC, id DESC LIMIT $1
   )
   SELECT pg_total_relation_size('public.messages') AS messages_bytes,
          pg_total_relation_size('public.audit_events') AS audit_bytes,
          COALESCE((
            SELECT json_agg(json_build_object(
-             'id', c.id, 'name', c.name, 'status', c.status,
+             'id', c.id, 'owner', (SELECT a.username FROM public.accounts a WHERE a.id = c.owner_id), 'status', c.status,
              'retainedMessages', (SELECT count(*) FROM public.messages m WHERE m.channel_id = c.id),
              'retentionCount', c.retention_count, 'maxPayloadBytes', c.max_payload_bytes
            ) ORDER BY c.created_at DESC, c.id DESC)

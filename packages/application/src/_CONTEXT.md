@@ -7,35 +7,59 @@ Purpose: Define device, credential, and admin operations independently of Postgr
 
 ### index.ts
 
-- Exposes: `DeviceRepository`, `DeviceRegistry` (register, get, list, disable), `DeviceInputError`; re-exports `admin.ts`, `channels.ts`, `credentials.ts`, and the error classes.
+- Exposes: `DeviceRepository`, `DeviceRegistry` (register, get, list, disable; every method takes `ownerId` first and another owner's device is "not found"), `DeviceInputError`; re-exports `admin.ts`, `channels.ts`, `credentials.ts`, and the error classes.
 - Does: Trims and validates names, bounds list limits (default 50, maximum 100), and normalizes UUIDs before calling storage.
 - Careful: Missing devices are `null`; disable keeps the record. `update` renames and/or enables/disables.
 - Also: `ChannelService.update` edits name, limits, status (type is fixed); a taken name is a 400.
 
 ### access.ts
 
-- Exposes: `AccessService` (`assign`, `unassign`, `list`, `channelsFor(auth)`) and the `AssignmentRepository` port.
-- Careful: `channelsFor` returns only active channels in the principal's effective list. Missing device/channel and missing assignment are `NotFoundError`.
+- Exposes: `AccessService` (`assign`, `unassign`, `list`, all with `ownerId` first; `channelsFor(auth)` for a device) and the `AssignmentRepository` port.
+- Also: `viewAsDevice(accountId, deviceId)` builds a session principal (scopes device:read, channel:read, channel:publish; effective channels and read-only ids from `forDevice`) for "view as device"; null unless the device is theirs and active.
+- Careful: A device may be attached to any channel its owner is a MEMBER of (checked in SQL, not only channels they own). `channelsFor` returns only active channels in the principal's effective list. Missing device/channel and missing assignment are `NotFoundError`.
 
 ### credentials.ts
 
-- Exposes: `CredentialService` (`issue`, `revoke`, `authenticate`, `list` with an optional device filter; default 100, maximum 200), the `CredentialRepository` and `CredentialSecrets` ports, `CredentialInputError`.
+- Exposes: `CredentialService` (`issue` with `ownerId`, `revoke(ownerId, id)`, `authenticate` (token only), `list(ownerId, ...)` with an optional device filter; default 100, maximum 200), the `CredentialRepository` and `CredentialSecrets` ports, `CredentialInputError`.
 - How: Token is `hubt_<credential id without dashes>.<43-char secret>`; the ID selects the row and only the secret is verified. Lifetime defaults to 90 days, maximum 365.
 - Also: `issue`/`update` take a `label` (1-60 chars); `update` changes scopes, channel narrowing, label or restarts the lifetime (`ttlDays`) and fails for revoked tokens. `authenticate` returns the principal with `credential.allowedChannelIds` = assigned channels narrowed by the token's own list.
 - Careful: `authenticate` returns `null` for malformed, unknown, wrong, expired, revoked, and disabled-device cases alike. Raw secrets exist only in the `issue` return value.
 
-### admin.ts
+### pairing.ts
 
-- Exposes: `AdminAuthService` (`createAdmin`, `setPassword`, `login(username, password, {ip})`, `authenticate`, `logout`; optional 5th constructor arg `audit`), the `AdminRepository` and `PasswordHasher` ports, `AdminInputError`, and the session and lockout constants.
-- How: Session token is `hubs_<session id>.<secret>`, verified like device tokens. Session limits: 8 hours absolute, 30 minutes idle. Five failures lock the account for 15 minutes.
-- Careful: `login` is `null` for every failure and always spends one hash verification (a dummy hash for unknown users) so timing doesn't reveal usernames. A locked account is not re-counted. `setPassword` revokes all sessions. The audit trail records the real failure reason (`unknown_user`, `bad_password`, `account_locked`, `account_disabled`) but never the attempted username for unknown accounts (a typo may be a password).
+- Does: `PairingService`: `create(ownerId, deviceId, {scopes?, ttlDays?})` makes an 8-character code (alphabet without 0/O/1/I/L, shown `ABCD-EFGH`, 10 minutes, at most 3 unused per device); `redeem(code)` spends it and issues a token through `CredentialService.issue`. Null for any bad, used or expired code.
+- Careful: Only a keyed hash (`createVerifier`) of the code is stored. A code is burned even if issuing then fails.
+
+### platform.ts
+
+- Does: `PlatformService` (admin side beyond signup): `list` (accounts with limits and usage counts), `setStatus` (suspend or reactivate users, never yourself or admins), `setQuotas` (0-10000, null = default), `deleteAccount` (users only), `assertRoom(ownerId, "devices"|"channels")` (the quota gate used by `DeviceRegistry.register` and `ChannelService.create`; `ForbiddenError` at the limit), `stats`, `report`, `listReports`, `resolveReport`. Defaults 50 devices and 50 channels.
+- Careful: Returns counts or the reporter's own words, never channel names or messages. The quota check is count-then-insert, not a lock: two simultaneous creates can overshoot by one.
+
+### accounts.ts
+
+- Reset links: `createResetLink(adminId, accountId)` (users only; token `hubr_<id>.<secret>`, 24 h, shown once) and `resetPassword(token, password)` (single use; also clears lockout and ends every session; null for any bad link; audited without the secret).
+- Exposes: `AccountService` (`createAccount` with a role, `setRole`, `findByUsername`, `list`, `setPassword`, `login(username, password, {ip})`, `signUp(inviteToken, username, password)`, `authenticate`, `logout`, `createSignupLink`, `listSignupLinks`, `revokeSignupLink`; optional 5th constructor arg `audit`), the `AccountRepository` and `PasswordHasher` ports, `AccountInputError`, and the session and lockout constants.
+- How: Session token is `hubs_<session id>.<secret>`, verified like device tokens. Session limits: 8 hours absolute, 30 minutes idle. Five failures lock the account for 15 minutes. Invitation token is `hubi_<link id>.<secret>`; defaults 1 use, 7 days (max 1000 uses, 90 days).
+- Careful: `login` is `null` for every failure and always spends one hash verification (a dummy hash for unknown users) so timing doesn't reveal usernames. A locked account is not re-counted. `setPassword` revokes all sessions. The audit trail records the real failure reason but never the attempted username for unknown accounts. `signUp` always makes a `user` (admin only via operator `setRole`), returns `null` for any bad invitation (unknown, wrong secret, expired, revoked, used up), validates username/password first, and the repository consumes a use only when the account is created.
+
+### members.ts
+
+- Exposes: `MemberService` (`list`, `add`, `setRole`, `remove`, `leave`, each taking the acting account first), the `MemberRepository` port, `GrantableRole`.
+- Careful: A non-member always gets `NotFoundError`; a plain member may list and leave; only the owner adds, changes roles or removes (403 otherwise). The owner's role never changes and the owner can't leave. `add` has no HTTP route on purpose: invitation links (`InviteService`) are how people join.
+
+### invites.ts
+
+- Exposes: `InviteService` (create/list/revoke links; `preview`, `accept`, `joinAsGuest`, `guestStatus`; owner-only `listRequests`, `decide`, `listGuests`, `removeGuest`, `block`, `unblock`, `listBlocks`), the `InviteRepository` port and `inviteLimits` (100 members, 50 guests, 20 live links, 50 pending requests, guest token 30 days).
+- How: Tokens are `hubc_<id>.<secret>` (invite), `hubt_...` (guest, a normal credential) and `hubr_...` (approval request). `usable` returns the record only for a well-formed, correctly-signed, unexpired, unrevoked, not used-up link on an active channel; every other case is `null`. Owners and plain members create links, readonly members can't; the owner alone moderates.
+- Careful: Guests are devices owned by the channel owner (kind `guest`); removing one must disable the device and revoke its credentials (the repository does it in one statement), or the owner's membership would let it back in. Guests have no identity, so a block can only target accounts.
 
 ### channels.ts
 
-- Exposes: `ChannelService` (create, list, disable), `MessageService` (`publish`, `readAsDevice`, `readAsAdmin`, `authorizeChannel`, `replayAsDevice`), the `MessageEvents` port, the `ChannelRepository`, `MessageRepository` and `ReceiptRepository` ports, and the limit constants.
+- Exposes: `MemberService.listForChannel(channelId)` lists members for an already authorized device. `ChannelService` (create, list, update, disable; all take `ownerId` first), `MessageService` (`publish(auth, channelId, payload, replyTo?)` rejects with `InputError` unless `replyTo` is a stored message of that channel; `readAsDevice`, `readAsMember(accountId, channelId)`, `authorizeChannel`, `replayAsDevice`), the `MessageEvents` port, the `ChannelRepository`, `MessageRepository` and `ReceiptRepository` ports, and the limit constants.
 - How: A device needs the scope first (403), then the channel in its credential's `allowedChannelIds`, then an active channel; the last two failures are both `NotFoundError`. Chat payloads must be exactly `{text}` (trimmed, 1-2000 characters). JSON payloads must be non-null, at most 32 levels deep (checked iteratively) and within the channel's UTF-8 byte limit. Pages fetch `limit + 1` rows to compute `nextCursor`.
+- Encryption: when `channel.encrypted`, `validatePayload` accepts only the `enc1` envelope (chat text `enc1.<8 hex>.<base64url>` up to `maxEncryptedTextChars` 11,000; json `{enc:"1",kid,ct}`), else `InputError`. `ChannelService.update` takes `encrypted` (owner only, via the repository).
 - Read receipts: an optional 4th constructor arg `receipts`. A device read (not `before`, not `peek`) moves that device's read position to the newest message it received, then returns `readers` and device `names`. Receipt failures are swallowed so a read never fails. `after` returns the oldest `limit` messages newer than the cursor (listed newest first, `nextCursor` null).
-- Careful: `MessageEvents.messagePublished` announces stored messages to the live hub; a throwing listener is swallowed so it never fails a publish. `replayAsDevice` returns messages after a cursor (up to `replayLimit` 100, with a truncated flag). An empty `allowedChannelIds` grants no channels. Admins read any channel (even disabled) but never publish. Retention itself is applied by the repository's `append`.
+- Careful: `MessageEvents.messagePublished` announces stored messages to the live hub; a throwing listener is swallowed so it never fails a publish. `replayAsDevice` returns messages after a cursor (up to `replayLimit` 100, with a truncated flag). An empty `allowedChannelIds` grants no channels. An account reads any channel it is a member of (any role, even disabled) but never publishes; a channel it isn't in is "not found". `publish` refuses channels in `auth.readOnlyChannelIds` (403) on every transport. `ChannelService.list(accountId)` returns `{channel, role, historyFrom}` for every channel the account belongs to. History limits: `ChannelAccess.historyFrom` and `auth.historyFloors[channelId]` hide messages at or before that cursor on every read path (`recent` floor, and `after`/replay use the later of the caller's cursor and the floor). Retention itself is applied by the repository's `append`.
 
 ### errors.ts
 

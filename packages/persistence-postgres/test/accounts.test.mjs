@@ -1,0 +1,344 @@
+import assert from "node:assert/strict";
+import { Buffer } from "node:buffer";
+import { randomUUID } from "node:crypto";
+import process from "node:process";
+import { test } from "node:test";
+import {
+  createPostgresPool,
+  PostgresAccountRepository,
+} from "../dist/index.js";
+
+const policy = { maxAttempts: 3, lockMs: 60_000 };
+
+async function inRolledBackTransaction(run) {
+  assert.ok(
+    process.env.DATABASE_URL,
+    "DATABASE_URL is required for integration tests",
+  );
+  const pool = createPostgresPool(process.env.DATABASE_URL);
+  try {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await run(client);
+    } finally {
+      try {
+        await client.query("ROLLBACK");
+      } finally {
+        client.release();
+      }
+    }
+  } finally {
+    await pool.end();
+  }
+}
+
+test("accounts enforce unique usernames and lock out after repeated failures", () =>
+  inRolledBackTransaction(async (client) => {
+    const accounts = new PostgresAccountRepository(client);
+    const name = `it-${randomUUID().slice(0, 8)}`;
+
+    const account = await accounts.createAccount(name, "hash-1", "user");
+    assert.equal(account.username, name);
+    assert.equal(account.role, "user");
+    assert.equal(account.status, "active");
+    assert.equal(
+      await accounts.createAccount(name, "hash-2", "user"),
+      null,
+      "duplicate",
+    );
+
+    const found = await accounts.findForLogin(name);
+    assert.equal(found.passwordHash, "hash-1");
+    assert.equal(found.lockedUntil, null);
+    assert.equal(await accounts.findForLogin("missing-user"), null);
+
+    const at = new Date("2026-12-12T10:00:00Z");
+    await accounts.recordLoginFailure(account.id, at, policy);
+    await accounts.recordLoginFailure(account.id, at, policy);
+    assert.equal((await accounts.findForLogin(name)).lockedUntil, null);
+    await accounts.recordLoginFailure(account.id, at, policy);
+    const locked = (await accounts.findForLogin(name)).lockedUntil;
+    assert.deepEqual(locked, new Date(at.getTime() + policy.lockMs));
+
+    // Failures during a lock neither extend it nor count toward the next one.
+    await accounts.recordLoginFailure(
+      account.id,
+      new Date(at.getTime() + 1000),
+      policy,
+    );
+    assert.deepEqual((await accounts.findForLogin(name)).lockedUntil, locked);
+
+    await accounts.recordLoginSuccess(account.id);
+    assert.equal((await accounts.findForLogin(name)).lockedUntil, null);
+    await accounts.recordLoginFailure(account.id, at, policy);
+    await accounts.recordLoginFailure(account.id, at, policy);
+    assert.equal(
+      (await accounts.findForLogin(name)).lockedUntil,
+      null,
+      "counter was reset",
+    );
+  }));
+
+test("account sessions are stored, throttled, revoked, and revoked in bulk by setPassword", () =>
+  inRolledBackTransaction(async (client) => {
+    const accounts = new PostgresAccountRepository(client);
+    const name = `it-${randomUUID().slice(0, 8)}`;
+    const account = await accounts.createAccount(name, "hash-1", "user");
+    const verifier = Buffer.alloc(32, 9);
+    const createdAt = new Date("2026-12-12T10:00:00Z");
+    const expiresAt = new Date(createdAt.getTime() + 3_600_000);
+
+    const session = await accounts.createSession({
+      accountId: account.id,
+      verifier,
+      csrfToken: "csrf-value",
+      createdAt,
+      expiresAt,
+    });
+    assert.equal(session.csrfToken, "csrf-value");
+    assert.deepEqual(session.lastSeenAt, createdAt);
+    assert.equal(session.revokedAt, null);
+    assert.equal("verifier" in session, false);
+
+    const record = await accounts.findSession(session.id);
+    assert.deepEqual(record.session, session);
+    assert.ok(Buffer.from(record.verifier).equals(verifier));
+    assert.deepEqual(record.account, account);
+    assert.equal(await accounts.findSession(randomUUID()), null);
+
+    await accounts.touchSession(
+      session.id,
+      new Date(createdAt.getTime() + 10_000),
+    );
+    assert.deepEqual(
+      (await accounts.findSession(session.id)).session.lastSeenAt,
+      createdAt,
+      "throttled",
+    );
+    const later = new Date(createdAt.getTime() + 120_000);
+    await accounts.touchSession(session.id, later);
+    assert.deepEqual(
+      (await accounts.findSession(session.id)).session.lastSeenAt,
+      later,
+    );
+
+    const revokedAt = new Date(createdAt.getTime() + 200_000);
+    assert.equal(await accounts.revokeSession(session.id, revokedAt), true);
+    assert.equal(
+      await accounts.revokeSession(
+        session.id,
+        new Date(revokedAt.getTime() + 1),
+      ),
+      true,
+    );
+    assert.deepEqual(
+      (await accounts.findSession(session.id)).session.revokedAt,
+      revokedAt,
+      "first wins",
+    );
+    assert.equal(await accounts.revokeSession(randomUUID(), revokedAt), false);
+
+    const second = await accounts.createSession({
+      accountId: account.id,
+      verifier,
+      csrfToken: "c2",
+      createdAt,
+      expiresAt,
+    });
+    const reset = new Date(createdAt.getTime() + 300_000);
+    assert.equal(await accounts.setPassword(name, "hash-new", reset), true);
+    assert.equal((await accounts.findForLogin(name)).passwordHash, "hash-new");
+    assert.deepEqual(
+      (await accounts.findSession(second.id)).session.revokedAt,
+      reset,
+    );
+    assert.deepEqual(
+      (await accounts.findSession(session.id)).session.revokedAt,
+      revokedAt,
+      "earlier revocation kept",
+    );
+    assert.equal(await accounts.setPassword("missing-user", "x", reset), false);
+  }));
+
+test("roles are stored, can be changed, and an unknown stored role reads as user", () =>
+  inRolledBackTransaction(async (client) => {
+    const accounts = new PostgresAccountRepository(client);
+    const name = `it-${randomUUID().slice(0, 8)}`;
+    const admin = await accounts.createAccount(name, "h", "admin");
+    assert.equal(admin.role, "admin");
+    assert.equal((await accounts.findByUsername(name)).role, "admin");
+    assert.equal((await accounts.findForLogin(name)).account.role, "admin");
+    assert.equal((await accounts.setRole(name, "user")).role, "user");
+    assert.equal(await accounts.setRole("missing-user", "admin"), null);
+    assert.equal(await accounts.findByUsername("missing-user"), null);
+    await assert.rejects(
+      client.query("UPDATE public.accounts SET role = 'root' WHERE id = $1", [
+        admin.id,
+      ]),
+      { code: "23514" },
+    );
+  }));
+
+test("the account list is newest first and bounded", () =>
+  inRolledBackTransaction(async (client) => {
+    const accounts = new PostgresAccountRepository(client);
+    const a = await accounts.createAccount(
+      `it-${randomUUID().slice(0, 8)}`,
+      "h",
+      "user",
+    );
+    const b = await accounts.createAccount(
+      `it-${randomUUID().slice(0, 8)}`,
+      "h",
+      "user",
+    );
+    const ids = (await accounts.list(500)).map((x) => x.id);
+    assert.ok(ids.includes(a.id) && ids.includes(b.id));
+    assert.equal((await accounts.list(1)).length, 1);
+    assert.equal("passwordHash" in (await accounts.list(1))[0], false);
+  }));
+
+async function newLink(accounts, overrides = {}) {
+  const creator = await accounts.createAccount(
+    `it-${randomUUID().slice(0, 8)}`,
+    "h",
+    "admin",
+  );
+  const link = await accounts.createSignupLink({
+    verifier: Buffer.alloc(32, 7),
+    label: "For tests",
+    createdBy: creator.id,
+    maxUses: 2,
+    expiresAt: new Date("2030-01-01T00:00:00Z"),
+    ...overrides,
+  });
+  return { creator, link };
+}
+
+const now = new Date("2026-12-13T00:00:00Z");
+
+test("signup links are stored with a verifier that is only returned by findSignupLink", () =>
+  inRolledBackTransaction(async (client) => {
+    const accounts = new PostgresAccountRepository(client);
+    const { creator, link } = await newLink(accounts);
+    assert.equal(link.label, "For tests");
+    assert.equal(link.createdBy, creator.id);
+    assert.equal(link.useCount, 0);
+    assert.equal(link.revokedAt, null);
+    assert.equal("verifier" in link, false);
+
+    const found = await accounts.findSignupLink(link.id);
+    assert.deepEqual(found.link, link);
+    assert.ok(Buffer.from(found.verifier).equals(Buffer.alloc(32, 7)));
+    assert.equal(await accounts.findSignupLink(randomUUID()), null);
+
+    const listed = await accounts.listSignupLinks(50);
+    assert.ok(listed.some((l) => l.id === link.id));
+    assert.equal(
+      listed.some((l) => "verifier" in l),
+      false,
+    );
+
+    assert.equal(await accounts.revokeSignupLink(link.id, now), true);
+    assert.equal(
+      await accounts.revokeSignupLink(link.id, new Date(now.getTime() + 1)),
+      true,
+    );
+    assert.deepEqual(
+      (await accounts.findSignupLink(link.id)).link.revokedAt,
+      now,
+      "first wins",
+    );
+    assert.equal(await accounts.revokeSignupLink(randomUUID(), now), false);
+  }));
+
+test("signing up creates a user, uses one signup, and records the link", () =>
+  inRolledBackTransaction(async (client) => {
+    const accounts = new PostgresAccountRepository(client);
+    const { link } = await newLink(accounts, { maxUses: 2 });
+    const first = await accounts.signUp({
+      linkId: link.id,
+      username: `it-${randomUUID().slice(0, 8)}`,
+      passwordHash: "ph",
+      at: now,
+    });
+    assert.equal(first.status, "ok");
+    assert.equal(first.account.role, "user");
+    assert.equal((await accounts.findSignupLink(link.id)).link.useCount, 1);
+    const { rows } = await client.query(
+      "SELECT invited_via, password_hash FROM public.accounts WHERE id = $1",
+      [first.account.id],
+    );
+    assert.equal(rows[0].invited_via, link.id);
+    assert.equal(rows[0].password_hash, "ph");
+
+    const second = await accounts.signUp({
+      linkId: link.id,
+      username: `it-${randomUUID().slice(0, 8)}`,
+      passwordHash: "ph",
+      at: now,
+    });
+    assert.equal(second.status, "ok");
+    const third = await accounts.signUp({
+      linkId: link.id,
+      username: `it-${randomUUID().slice(0, 8)}`,
+      passwordHash: "ph",
+      at: now,
+    });
+    assert.deepEqual(third, { status: "link_invalid" }, "used up");
+    assert.equal((await accounts.findSignupLink(link.id)).link.useCount, 2);
+  }));
+
+test("an expired, revoked or unknown link creates nothing", () =>
+  inRolledBackTransaction(async (client) => {
+    const accounts = new PostgresAccountRepository(client);
+    const name = () => `it-${randomUUID().slice(0, 8)}`;
+    const { link: expiring } = await newLink(accounts, {
+      expiresAt: new Date(now.getTime() + 1000),
+    });
+    const late = new Date(now.getTime() + 1000);
+    const attempt = (linkId, at = now) =>
+      accounts.signUp({ linkId, username: name(), passwordHash: "ph", at });
+
+    assert.equal((await attempt(expiring.id)).status, "ok");
+    assert.deepEqual(
+      await attempt(expiring.id, late),
+      { status: "link_invalid" },
+      "expired at the instant",
+    );
+
+    const { link: revoked } = await newLink(accounts);
+    await accounts.revokeSignupLink(revoked.id, now);
+    assert.deepEqual(await attempt(revoked.id), { status: "link_invalid" });
+    assert.deepEqual(await attempt(randomUUID()), { status: "link_invalid" });
+    assert.equal((await accounts.findSignupLink(revoked.id)).link.useCount, 0);
+  }));
+
+test("a taken username never uses up an invitation,", () =>
+  inRolledBackTransaction(async (client) => {
+    const accounts = new PostgresAccountRepository(client);
+    const { link } = await newLink(accounts, { maxUses: 1 });
+    const taken = `it-${randomUUID().slice(0, 8)}`;
+    await accounts.createAccount(taken, "h", "user");
+
+    assert.deepEqual(
+      await accounts.signUp({
+        linkId: link.id,
+        username: taken,
+        passwordHash: "ph",
+        at: now,
+      }),
+      { status: "username_taken" },
+    );
+    assert.equal((await accounts.findSignupLink(link.id)).link.useCount, 0);
+
+    // The one remaining use still works with a free name.
+    const ok = await accounts.signUp({
+      linkId: link.id,
+      username: `it-${randomUUID().slice(0, 8)}`,
+      passwordHash: "ph",
+      at: now,
+    });
+    assert.equal(ok.status, "ok");
+  }));

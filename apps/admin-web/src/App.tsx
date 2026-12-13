@@ -20,6 +20,11 @@ import { DevicesPage } from "./pages/DevicesPage";
 import { LoginPage } from "./pages/LoginPage";
 import { MessagesPage } from "./pages/MessagesPage";
 import { OverviewPage } from "./pages/OverviewPage";
+import { PeoplePage } from "./pages/PeoplePage";
+import { JoinPage } from "./pages/JoinPage";
+import { StartPage } from "./pages/StartPage";
+import { ResetPage } from "./pages/ResetPage";
+import { SignupPage } from "./pages/SignupPage";
 import { OperationsPage } from "./pages/OperationsPage";
 import { SecurityPage } from "./pages/SecurityPage";
 
@@ -54,38 +59,54 @@ function Gate() {
 
   if (state.status === "anonymous") return <LoginPage notice={state.notice} />;
 
+  const isAdmin = state.account.role === "admin";
   return (
     <Routes>
       <Route element={<Layout />}>
         <Route path="overview" element={<OverviewPage />} />
+        <Route path="start" element={<StartPage />} />
         <Route path="devices" element={<DevicesPage />} />
         <Route path="credentials" element={<CredentialsPage />} />
         <Route path="channels" element={<ChannelsPage />} />
         <Route path="access" element={<AccessPage />} />
         <Route path="messages" element={<MessagesPage />} />
-        <Route path="security" element={<SecurityPage />} />
-        <Route path="operations" element={<OperationsPage />} />
+        {isAdmin ? (
+          <>
+            <Route path="people" element={<PeoplePage />} />
+            <Route path="security" element={<SecurityPage />} />
+            <Route path="operations" element={<OperationsPage />} />
+          </>
+        ) : null}
         <Route path="*" element={<Navigate to="/overview" replace />} />
       </Route>
     </Routes>
   );
 }
 
-/** The public chat page sits outside the admin session: no /admin/me call. */
+/** Public pages (chat, docs) sit outside the session: no /auth/me call. */
 function Root({ api }: { api: HubApi }) {
   const { pathname } = useLocation();
-  // /commut-chat signs in as a device; /commut-chat/new takes a token and a
+  // /linkwell-chat signs in as a device; /linkwell-chat/new takes a token and a
   // chat ID with no sign-in. Both are public and skip the admin session.
   const chatPath = pathname.replace(/\/$/, "");
-  if (chatPath === "/commut-chat") return <ChatApp mode="device" />;
-  if (chatPath === "/commut-chat/new") return <ChatApp mode="token" />;
+  if (chatPath === "/linkwell-chat") return <ChatApp mode="device" />;
+  if (chatPath === "/linkwell-chat/new") return <ChatApp mode="token" />;
   // Public documentation, also outside the admin session.
   if (chatPath === "") return <LandingPage />;
   if (chatPath === "/docs" || chatPath.startsWith("/docs/")) return <DocsApp />;
   return (
     <AuthProvider api={api}>
       <ToastProvider>
-        <Gate />
+        {/* Signup is public but signs the person in, so it shares the provider. */}
+        {chatPath === "/signup" ? (
+          <SignupPage />
+        ) : chatPath === "/join" ? (
+          <JoinPage />
+        ) : chatPath === "/reset" ? (
+          <ResetPage />
+        ) : (
+          <Gate />
+        )}
       </ToastProvider>
     </AuthProvider>
   );

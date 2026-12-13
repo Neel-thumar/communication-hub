@@ -81,7 +81,7 @@ test("recording fills every field, clips labels, and sanitizes details", async (
   const { service, state } = setup();
   await service.record({
     action: "credential.issued",
-    actorType: "admin",
+    actorType: "account",
     actorId: "a1",
     actorLabel: "n".repeat(300),
     targetType: "credential",
@@ -95,9 +95,9 @@ test("recording fills every field, clips labels, and sanitizes details", async (
   assert.equal(event.targetLabel, null);
   assert.deepEqual(event.details, { scopes: ["x"] });
 
-  await service.record({ action: "admin.logout", actorType: "operator" });
+  await service.record({ action: "account.logout", actorType: "operator" });
   assert.deepEqual(state.recorded[1], {
-    action: "admin.logout",
+    action: "account.logout",
     actorType: "operator",
     actorId: null,
     actorLabel: null,
@@ -112,14 +112,14 @@ test("recording fills every field, clips labels, and sanitizes details", async (
 test("recording never throws: a failed write or an unknown action is only logged", async () => {
   const down = setup({ failRecord: true });
   await assert.doesNotReject(
-    down.service.record({ action: "admin.logout", actorType: "admin" }),
+    down.service.record({ action: "account.logout", actorType: "account" }),
   );
   assert.equal(down.state.warnings.length, 1);
-  assert.equal(down.state.warnings[0][0].action, "admin.logout");
+  assert.equal(down.state.warnings[0][0].action, "account.logout");
 
   const unknown = setup();
   await assert.doesNotReject(
-    unknown.service.record({ action: "made.up", actorType: "admin" }),
+    unknown.service.record({ action: "made.up", actorType: "account" }),
   );
   assert.equal(unknown.state.recorded.length, 0);
   assert.equal(unknown.state.warnings.length, 1);
@@ -150,14 +150,18 @@ test("listing validates its inputs and reports the next cursor exactly", async (
   const page = await service.list({
     limit: 2,
     before: "99",
-    filter: { actionPrefix: "admin.login" },
+    filter: { actionPrefix: "account.login" },
   });
   assert.deepEqual(
     page.events.map((e) => e.cursor),
     ["50", "49"],
   );
   assert.equal(page.nextCursor, "49");
-  assert.deepEqual(state.listArgs, [{ actionPrefix: "admin.login" }, 3, "99"]);
+  assert.deepEqual(state.listArgs, [
+    { actionPrefix: "account.login" },
+    3,
+    "99",
+  ]);
 
   const last = await service.list({ limit: 10 });
   assert.equal(last.nextCursor, null);

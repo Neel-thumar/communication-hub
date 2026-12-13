@@ -53,7 +53,7 @@ export function SiteHeader({ below }: { below?: ReactNode }) {
         </nav>
         <div className="ml-auto hidden items-center gap-2 md:flex">
           <a
-            href="/commut-chat"
+            href="/linkwell-chat"
             className="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
           >
             Open chat
@@ -92,7 +92,7 @@ export function SiteHeader({ below }: { below?: ReactNode }) {
         <div className="border-t border-slate-200 bg-white px-4 pb-4 md:hidden">
           {[
             ...nav,
-            { href: "/commut-chat", label: "Open chat" },
+            { href: "/linkwell-chat", label: "Open chat" },
             { href: "/overview", label: "Admin console" },
           ].map((l) => (
             <a
@@ -119,7 +119,7 @@ export function SiteFooter() {
         ["Features", "/#features"],
         ["How it works", "/#how"],
         ["Security", "/#security"],
-        ["Open chat", "/commut-chat"],
+        ["Open chat", "/linkwell-chat"],
       ],
     ],
     [
@@ -136,8 +136,8 @@ export function SiteFooter() {
       "Access",
       [
         ["Admin console", "/overview"],
-        ["Device chat", "/commut-chat"],
-        ["Token chat", "/commut-chat/new"],
+        ["Device chat", "/linkwell-chat"],
+        ["Token chat", "/linkwell-chat/new"],
       ],
     ],
   ] as const;

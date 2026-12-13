@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { NavLink, Outlet } from "react-router";
 import { useAuth } from "../lib/auth";
 import {
@@ -9,21 +10,63 @@ import {
   MessagesIcon,
   OperationsIcon,
   OverviewIcon,
+  PeopleIcon,
+  PlusIcon,
   ShieldIcon,
 } from "./icons";
 
 // Docs are a separate public page: a plain link in a new tab, not a route.
 const docsLink = { href: "/docs", label: "Docs" };
 
-const navigation = [
-  { to: "/overview", label: "Overview", icon: OverviewIcon },
-  { to: "/devices", label: "Devices", icon: DevicesIcon },
-  { to: "/credentials", label: "Credentials", icon: KeyIcon },
-  { to: "/channels", label: "Channels", icon: ChannelsIcon },
-  { to: "/access", label: "Access", icon: AccessIcon },
-  { to: "/messages", label: "Messages", icon: MessagesIcon },
-  { to: "/security", label: "Security", icon: ShieldIcon },
-  { to: "/operations", label: "Operations", icon: OperationsIcon },
+interface NavItem {
+  to: string;
+  label: string;
+  icon: typeof OverviewIcon;
+  adminOnly?: boolean;
+  /** Plain pages first; raw tokens, the grid and the API are "Advanced". */
+  group: "main" | "advanced" | "admin";
+}
+
+const groupTitle = {
+  main: null,
+  advanced: "Advanced",
+  admin: "Administration",
+} as const;
+
+const navigation: NavItem[] = [
+  { to: "/overview", label: "Overview", icon: OverviewIcon, group: "main" },
+  { to: "/start", label: "Set up a device", icon: PlusIcon, group: "main" },
+  { to: "/devices", label: "Devices", icon: DevicesIcon, group: "main" },
+  { to: "/channels", label: "Channels", icon: ChannelsIcon, group: "main" },
+  {
+    to: "/credentials",
+    label: "Credentials",
+    icon: KeyIcon,
+    group: "advanced",
+  },
+  { to: "/access", label: "Access", icon: AccessIcon, group: "advanced" },
+  { to: "/messages", label: "Messages", icon: MessagesIcon, group: "advanced" },
+  {
+    to: "/people",
+    label: "People",
+    icon: PeopleIcon,
+    adminOnly: true,
+    group: "admin",
+  },
+  {
+    to: "/security",
+    label: "Security",
+    icon: ShieldIcon,
+    adminOnly: true,
+    group: "admin",
+  },
+  {
+    to: "/operations",
+    label: "Operations",
+    icon: OperationsIcon,
+    adminOnly: true,
+    group: "admin",
+  },
 ];
 
 function Brand() {
@@ -32,7 +75,7 @@ function Brand() {
       <img src="/favicon.svg" alt="" className="size-9 rounded-lg" />
       <div className="leading-tight">
         <div className="text-sm font-semibold text-white">Linkwell</div>
-        <div className="text-xs text-slate-400">Admin console</div>
+        <div className="text-xs text-slate-400">Linkwell console</div>
       </div>
     </div>
   );
@@ -40,7 +83,9 @@ function Brand() {
 
 export function Layout() {
   const { state, logout } = useAuth();
-  const username = state.status === "authenticated" ? state.admin.username : "";
+  const account = state.status === "authenticated" ? state.account : null;
+  const username = account?.username ?? "";
+  const isAdmin = account?.role === "admin";
 
   return (
     <div className="min-h-screen md:pl-64">
@@ -62,22 +107,30 @@ export function Layout() {
           aria-label="Main"
           className="flex gap-1 overflow-x-auto px-3 pb-3 [scrollbar-width:none] md:flex-1 md:flex-col md:overflow-visible md:pb-0 [&::-webkit-scrollbar]:hidden"
         >
-          {navigation.map(({ to, label, icon: NavIcon }) => (
-            <NavLink
-              key={to}
-              to={to}
-              className={({ isActive }) =>
-                `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors ${
-                  isActive
-                    ? "bg-slate-800 text-white"
-                    : "text-slate-300 hover:bg-slate-800/60 hover:text-white"
-                }`
-              }
-            >
-              <NavIcon />
-              {label}
-            </NavLink>
-          ))}
+          {navigation
+            .filter((item) => !item.adminOnly || isAdmin)
+            .map(({ to, label, icon: NavIcon, group }, index, shown) => (
+              <Fragment key={to}>
+                {groupTitle[group] && shown[index - 1]?.group !== group && (
+                  <p className="hidden px-3 pt-4 pb-1 text-xs font-semibold tracking-wide text-slate-500 uppercase md:block">
+                    {groupTitle[group]}
+                  </p>
+                )}
+                <NavLink
+                  to={to}
+                  className={({ isActive }) =>
+                    `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors ${
+                      isActive
+                        ? "bg-slate-800 text-white"
+                        : "text-slate-300 hover:bg-slate-800/60 hover:text-white"
+                    }`
+                  }
+                >
+                  <NavIcon />
+                  {label}
+                </NavLink>
+              </Fragment>
+            ))}
           <a
             href={docsLink.href}
             target="_blank"
@@ -101,7 +154,9 @@ export function Layout() {
               <div className="truncate text-sm font-medium text-white">
                 {username}
               </div>
-              <div className="text-xs text-slate-400">Administrator</div>
+              <div className="text-xs text-slate-400">
+                {isAdmin ? "Administrator" : "Member"}
+              </div>
             </div>
           </div>
           <button

@@ -40,6 +40,7 @@ function blankChat(input: NewChatInput): Chat {
     myDeviceId: input.myDeviceId,
     myDeviceName: input.myDeviceName,
     canSend: input.canSend,
+    encrypted: false,
     lastSeen: null,
     preview: null,
     createdAt: new Date().toISOString(),
@@ -117,6 +118,7 @@ export function useChatStore(storageKey: string) {
                 canSend,
               }),
               serverName: channel.name,
+              encrypted: channel.encrypted === true,
             };
           }
           // Follow a server-side rename unless the person named it themselves.
@@ -129,6 +131,8 @@ export function useChatStore(storageKey: string) {
             myDeviceId: session.deviceId,
             myDeviceName: session.deviceName,
             canSend,
+            // The server flag is authoritative for assigned channels.
+            encrypted: channel.encrypted === true,
             serverName: channel.name,
             ...(followsServer && { name: channel.name }),
           };

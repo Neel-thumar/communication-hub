@@ -8,7 +8,7 @@ const channelId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const deviceId = "11111111-1111-4111-8111-111111111111";
 const credentialId = "33333333-3333-4333-8333-333333333333";
 const csrf = "csrf-value";
-const adminCookie = "hub_admin_session=hubs_token";
+const adminCookie = "hub_session=hubs_token";
 
 const device = { id: deviceId, name: "Laptop", status: "active", createdAt };
 const channel = {
@@ -50,6 +50,7 @@ function limiter(capacity, now = () => 0) {
 function setup(t, { overrides = {}, ...rest } = {}) {
   const spies = {
     login: t.mock.fn(async () => null),
+    signUp: t.mock.fn(async () => null),
     authenticate: t.mock.fn(async (token) =>
       token === "hubt_good" ? principal() : null,
     ),
@@ -60,13 +61,13 @@ function setup(t, { overrides = {}, ...rest } = {}) {
     credentials: {
       authenticate: spies.authenticate,
       issue: async () => null,
-      revoke: async (id) => id === credentialId,
+      revoke: async (_owner, id) => id === credentialId,
       list: async () => [],
     },
     devices: {
       register: async () => device,
       list: async () => [],
-      disable: async (id) => (id === deviceId ? device : null),
+      disable: async (_owner, id) => (id === deviceId ? device : null),
     },
     channels: {
       create: async () => channel,
@@ -76,18 +77,29 @@ function setup(t, { overrides = {}, ...rest } = {}) {
     messages: {
       publish: spies.publish,
       readAsDevice: async () => ({ messages: [], nextCursor: null }),
-      readAsAdmin: async () => ({ messages: [], nextCursor: null }),
+      readAsMember: async () => ({ messages: [], nextCursor: null }),
     },
-    admin: {
+    accounts: {
       login: spies.login,
       authenticate: async (token) =>
         token === "hubs_token"
           ? {
-              admin: { id: "a1", username: "root" },
+              account: {
+                id: "a1",
+                username: "root",
+                role: "user",
+                status: "active",
+                createdAt,
+              },
               session: { id: "s1", csrfToken: csrf },
             }
           : null,
       logout: async () => {},
+      signUp: spies.signUp,
+      list: async () => [],
+      createSignupLink: async () => null,
+      listSignupLinks: async () => [],
+      revokeSignupLink: async () => false,
     },
     cookieSecure: false,
     ...rest,
@@ -100,13 +112,13 @@ function setup(t, { overrides = {}, ...rest } = {}) {
 const login = (api, remoteAddress = "10.0.0.1", headers = {}) =>
   api.inject({
     method: "POST",
-    url: "/api/v1/admin/login",
+    url: "/api/v1/auth/login",
     remoteAddress,
     headers,
     payload: { username: "root", password: "wrong password" },
   });
 
-test("admin login is limited per client address and says when to retry", async (t) => {
+test("login is limited per client address and says when to retry", async (t) => {
   const { api, spies } = setup(t, {
     limits: {
       login: limiter(3),
@@ -229,7 +241,7 @@ test("repeated failed authentication blocks an address before any lookup, succes
   );
 });
 
-test("the same failure budget protects admin routes", async (t) => {
+test("the same failure budget protects session routes", async (t) => {
   const { api } = setup(t, {
     limits: {
       login: limiter(100),
@@ -239,8 +251,8 @@ test("the same failure budget protects admin routes", async (t) => {
   });
   const me = () =>
     api.inject({
-      url: "/api/v1/admin/me",
-      headers: { cookie: "hub_admin_session=bogus" },
+      url: "/api/v1/auth/me",
+      headers: { cookie: "hub_session=bogus" },
     });
   assert.equal((await me()).statusCode, 401);
   assert.equal((await me()).statusCode, 429);
@@ -301,33 +313,33 @@ test("revoking, disabling a device, and disabling a channel notify live connecti
       channelDisabled: (id) => events.push(["channel", id]),
     },
   });
-  const admin = { cookie: adminCookie, "x-csrf-token": csrf };
+  const session = { cookie: adminCookie, "x-csrf-token": csrf };
 
   const revoked = await api.inject({
     method: "DELETE",
     url: `/api/v1/credentials/${credentialId.toUpperCase()}`,
-    headers: admin,
+    headers: session,
   });
   assert.equal(revoked.statusCode, 204);
   await api.inject({
     method: "DELETE",
     url: "/api/v1/credentials/44444444-4444-4444-8444-444444444444",
-    headers: admin,
+    headers: session,
   });
   await api.inject({
     method: "POST",
     url: `/api/v1/devices/${deviceId}/disable`,
-    headers: admin,
+    headers: session,
   });
   await api.inject({
     method: "POST",
     url: "/api/v1/devices/55555555-5555-4555-8555-555555555555/disable",
-    headers: admin,
+    headers: session,
   });
   await api.inject({
     method: "POST",
     url: `/api/v1/channels/${channelId}/disable`,
-    headers: admin,
+    headers: session,
   });
 
   assert.deepEqual(events, [

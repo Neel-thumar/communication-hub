@@ -6,9 +6,13 @@ Purpose: Shared state and helpers used by pages and components.
 
 ## Files
 
+### invites.ts
+
+- Does: `inviteLinkStatus` (active, used up, expired, revoked; handles unlimited uses) and role labels.
+
 ### auth.tsx
 
-- Exposes: `AuthProvider({ api })`, `useAuth()`, `useApi()`.
+- Exposes: `AuthProvider({ api })`, `useAuth()` (holds `account {id, username, role}`; `login`, `signup`, `logout`), `useApi()`.
 - How: States are loading, unavailable (server unreachable), anonymous (with an optional notice), and authenticated. Restores the session with `api.me()`, keeps the CSRF token inside the api object, and subscribes to `onUnauthorized` to return to sign-in with a notice.
 - Careful: `logout` clears local state even if the server call fails.
 
@@ -42,3 +46,8 @@ Purpose: Shared state and helpers used by pages and components.
 
 - Exposes: `describeAuditEvent` (readable title and badge tone; unknown actions show their raw name; covers device enable/rename/assign/unassign, credential update and channel update/enable), `auditActor`, `auditSubject` (target, readable failure reason, scopes), and `auditFilters` for the Security page.
 - Careful: Keep titles in step with `auditActions` in `@hub/domain`.
+
+### crypto.ts, keystore.ts
+
+- Does: `crypto.ts` is the `enc1` envelope (AES-256-GCM via Web Crypto; `generateKey`, `keyIdOf`, `encryptText`/`decryptText`, `encryptJson`/`decryptJson`, `envelopeKeyId`); spec and test vector in `/docs/api#encryption`. `keystore.ts` keeps channel keys in this browser only (`localStorage` key `linkwell:keys:v1` when remembered, in memory otherwise) with `useChannelKey`.
+- Careful: Keys must never reach the server, logs or saved chat state. Keep `crypto.ts` byte-compatible with the docs example (`crypto.test.ts` pins the key-id vector `630dcd29`).

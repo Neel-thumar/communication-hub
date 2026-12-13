@@ -4,6 +4,8 @@ import type { MessageDto } from "@hub/contracts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatApp } from "./ChatApp";
 import { ChatApiError, type ChatApi } from "./chatApi";
+import { encryptText, generateKey } from "../lib/crypto";
+import { forgetKey, setKey } from "../lib/keystore";
 
 const channelId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const other = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -18,6 +20,7 @@ const message = (cursor: string, sender: string, text: string): MessageDto => ({
   payload: { text },
   createdAt: new Date().toISOString(),
   cursor,
+  replyTo: null,
 });
 
 function fakeApi(overrides: Partial<ChatApi> = {}): ChatApi {
@@ -44,6 +47,28 @@ function fakeApi(overrides: Partial<ChatApi> = {}): ChatApi {
     })) as unknown as ChatApi["me"],
     deviceLogin: vi.fn(async () => session()),
     channels: vi.fn(async () => session()),
+    pair: vi.fn(async () => ({
+      deviceName: "My phone",
+      token: "hubt_paired.secret",
+      scopes: ["channel:read", "channel:publish"],
+      expiresAt: "2099-01-01T00:00:00Z",
+    })),
+    members: vi.fn(async () => ({
+      members: [
+        {
+          accountId: "a1",
+          username: "owen",
+          role: "owner" as const,
+          joinedAt: "",
+        },
+        {
+          accountId: "a2",
+          username: "mia",
+          role: "readonly" as const,
+          joinedAt: "",
+        },
+      ],
+    })),
     renameDevice: vi.fn(async (_t, name) => ({
       id: me,
       name,
@@ -61,6 +86,7 @@ const channelDto = (id: string, name: string) => ({
   status: "active" as const,
   retentionCount: 30,
   maxPayloadBytes: 65536,
+  encrypted: false,
   createdAt: "",
 });
 
@@ -104,7 +130,12 @@ describe("Linkwell Chat", () => {
 
     await user.type(screen.getByLabelText("Message"), "hello{Enter}");
     await waitFor(() =>
-      expect(api.send).toHaveBeenCalledWith("hubt_abc.def", channelId, "hello"),
+      expect(api.send).toHaveBeenCalledWith(
+        "hubt_abc.def",
+        channelId,
+        "hello",
+        undefined,
+      ),
     );
     expect(await screen.findByText("hello")).toBeInTheDocument();
     expect(
@@ -258,5 +289,149 @@ describe("Linkwell Chat device sign-in", () => {
     await user.type(screen.getByLabelText("Search messages"), "hi");
     expect(screen.getByText("1 match")).toBeInTheDocument();
     expect(screen.queryByText("mine")).toBeNull();
+  });
+});
+
+describe("Linkwell Chat replies and encryption", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    forgetKey(channelId);
+  });
+
+  async function openChat(
+    user: ReturnType<typeof userEvent.setup>,
+    api: ChatApi,
+  ) {
+    render(<ChatApp api={api} />);
+    await user.click(screen.getByRole("button", { name: "Start a chat" }));
+    await user.type(screen.getByLabelText(/^Token/), "hubt_abc.def");
+    await user.type(screen.getByLabelText("Chat ID"), channelId);
+    await user.click(screen.getByRole("button", { name: "Start chatting" }));
+  }
+
+  it("quotes the original, sends replyTo, and says when the original is gone", async () => {
+    const reply = { ...message("3", them, "answer"), replyTo: "m1" };
+    const orphan = { ...message("4", them, "late"), replyTo: "gone-id" };
+    const api = fakeApi({
+      list: vi.fn(async () => ({
+        messages: [orphan, reply, message("1", me, "question")],
+        nextCursor: null,
+      })),
+    });
+    const user = userEvent.setup();
+    await openChat(user, api);
+
+    expect(
+      await screen.findByRole("button", {
+        name: "Jump to the original message",
+      }),
+    ).toHaveTextContent("question");
+    expect(screen.getByText("Original message removed")).toBeInTheDocument();
+
+    await user.click(screen.getAllByRole("button", { name: "Reply" })[0]!);
+    expect(screen.getByText(/Replying to/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Message"), "thanks{Enter}");
+    await waitFor(() =>
+      expect(api.send).toHaveBeenCalledWith(
+        "hubt_abc.def",
+        channelId,
+        "thanks",
+        "m1",
+      ),
+    );
+  });
+
+  it("shows a placeholder without the key, then decrypts after Add key", async () => {
+    const key = generateKey();
+    const sealed = await encryptText(key, "the secret plan");
+    const api = fakeApi({
+      list: vi.fn(async () => ({
+        messages: [message("1", them, sealed)],
+        nextCursor: null,
+      })),
+    });
+    const user = userEvent.setup();
+    await openChat(user, api);
+
+    expect(await screen.findByText("Encrypted message")).toBeInTheDocument();
+    expect(screen.queryByText("the secret plan")).toBeNull();
+    // A saved preview must never hold plaintext or ciphertext.
+    expect(localStorage.getItem("commut-chat:v1")).not.toContain("enc1.");
+
+    await user.click(screen.getAllByRole("button", { name: "Add key" })[0]!);
+    await user.type(screen.getByLabelText("Paste the chat key"), key);
+    await user.click(screen.getByRole("button", { name: "Use this key" }));
+    expect(await screen.findByText("the secret plan")).toBeInTheDocument();
+  });
+
+  it("encrypts what you send in an encrypted chat", async () => {
+    const key = generateKey();
+    setKey(channelId, key, false);
+    const sealed = await encryptText(key, "earlier");
+    const api = fakeApi({
+      list: vi.fn(async () => ({
+        messages: [message("1", them, sealed)],
+        nextCursor: null,
+      })),
+    });
+    const user = userEvent.setup();
+    await openChat(user, api);
+    expect(await screen.findByText("earlier")).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText("Message"), "top secret{Enter}");
+    await waitFor(() => expect(api.send).toHaveBeenCalled());
+    const sent = vi.mocked(api.send).mock.calls[0]![2];
+    expect(sent).toMatch(/^enc1\.[0-9a-f]{8}\.[A-Za-z0-9_-]+$/);
+    expect(sent).not.toContain("top secret");
+  });
+
+  it("wrong key shows a notice, not garbage", async () => {
+    const sealed = await encryptText(generateKey(), "hidden");
+    setKey(channelId, generateKey(), false);
+    const api = fakeApi({
+      list: vi.fn(async () => ({
+        messages: [message("1", them, sealed)],
+        nextCursor: null,
+      })),
+    });
+    const user = userEvent.setup();
+    await openChat(user, api);
+    expect(
+      await screen.findByText("Can't decrypt with this key"),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("Linkwell Chat members", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("lists who is in the chat with their roles", async () => {
+    const api = fakeApi();
+    const user = userEvent.setup();
+    render(<ChatApp api={api} />);
+    await user.click(screen.getByRole("button", { name: "Start a chat" }));
+    await user.type(screen.getByLabelText(/^Token/), "hubt_abc.def");
+    await user.type(screen.getByLabelText("Chat ID"), channelId);
+    await user.click(screen.getByRole("button", { name: "Start chatting" }));
+    await user.click(await screen.findByRole("button", { name: "Members" }));
+    expect(await screen.findByText("owen")).toBeInTheDocument();
+    expect(screen.getByText("Read-only")).toBeInTheDocument();
+    expect(api.members).toHaveBeenCalledWith("hubt_abc.def", channelId);
+  });
+});
+
+describe("Linkwell Chat guest handoff", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("prefills the sign-in from the URL fragment and clears it", async () => {
+    window.history.replaceState(
+      null,
+      "",
+      "/linkwell-chat#name=Bo&token=tok123",
+    );
+    render(<ChatApp api={fakeApi()} mode="device" />);
+    expect(await screen.findByLabelText(/Device name/i)).toHaveValue("Bo");
+    expect(window.location.hash).toBe("");
+    window.history.replaceState(null, "", "/");
   });
 });

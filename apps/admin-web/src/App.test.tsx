@@ -11,14 +11,17 @@ import { ApiError } from "./api/client";
 import { App } from "./App";
 import { fakeApi } from "./test/fakeApi";
 
-const session = { admin: { id: "a1", username: "neel" }, csrfToken: "csrf-1" };
+const session = {
+  account: { id: "a1", username: "neel", role: "admin" as const },
+  csrfToken: "csrf-1",
+};
 
 beforeEach(() => {
   window.history.pushState({}, "", "/overview");
 });
 
 describe("signing in", () => {
-  it("shows the sign-in page when there is no session and welcomes the admin after login", async () => {
+  it("shows the sign-in page when there is no session and welcomes the person after login", async () => {
     const api = fakeApi({
       me: vi.fn(() =>
         Promise.reject(new ApiError(401, "Authentication required.")),
@@ -102,7 +105,7 @@ describe("while signed in", () => {
         channels: [
           {
             id: "1",
-            name: "Readings",
+            owner: "alice",
             status: "active" as const,
             retentionCount: 30,
             retainedMessages: 18,
@@ -129,6 +132,7 @@ describe("while signed in", () => {
       />,
     );
     expect(await screen.findByText("Sensor")).toBeVisible();
+    expect(screen.getByText("owner: alice")).toBeVisible();
     expect(screen.getByText("18 / 30")).toBeVisible();
     expect(screen.getByText("30 days")).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
@@ -184,6 +188,7 @@ describe("while signed in", () => {
       status: "active" as const,
       retentionCount: 30,
       maxPayloadBytes: 65536,
+      encrypted: false,
       createdAt: "2026-12-01T00:00:00Z",
     });
     const message = (id: string, text: string) => ({
@@ -194,6 +199,7 @@ describe("while signed in", () => {
       payload: { text },
       createdAt: "2026-12-12T10:00:00Z",
       cursor: id,
+      replyTo: null,
     });
     let releaseB: (value: {
       messages: ReturnType<typeof message>[];
@@ -249,6 +255,7 @@ describe("while signed in", () => {
           status: "active",
           retentionCount: 30,
           maxPayloadBytes: 65536,
+          encrypted: false,
           createdAt: "2026-12-01T00:00:00Z",
         },
       ]),
@@ -296,6 +303,7 @@ describe("while signed in", () => {
     const audit = (id: string, action: string, ip: string) => ({
       id,
       cursor: id,
+      replyTo: null,
       occurredAt: "2026-12-12T10:00:00Z",
       action,
       actorType: "anonymous" as const,
@@ -312,11 +320,11 @@ describe("while signed in", () => {
         Promise.resolve(
           query?.before
             ? {
-                events: [audit("1", "admin.login.failed", "10.0.0.2")],
+                events: [audit("1", "account.login.failed", "10.0.0.2")],
                 nextCursor: null,
               }
             : {
-                events: [audit("2", "admin.login.failed", "10.0.0.1")],
+                events: [audit("2", "account.login.failed", "10.0.0.1")],
                 nextCursor: "2",
               },
         ),
@@ -345,7 +353,7 @@ describe("while signed in", () => {
     await userEvent.selectOptions(screen.getByLabelText("Show"), "failed");
     await waitFor(() =>
       expect(listAuditEvents).toHaveBeenLastCalledWith({
-        action: "admin.login.failed",
+        action: "account.login.failed",
         limit: 50,
       }),
     );
@@ -356,7 +364,7 @@ describe("while signed in", () => {
       id: occurredAt,
       cursor: "1",
       occurredAt,
-      action: "admin.login.failed",
+      action: "account.login.failed",
       actorType: "anonymous" as const,
       actorId: null,
       actorLabel: null,

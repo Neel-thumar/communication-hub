@@ -59,6 +59,9 @@ export function AccessPage() {
   // failed one is removed again, which rolls the cell back.
   const [overlay, setOverlay] = useState<Map<string, boolean>>(new Map());
   const [inFlight, setInFlight] = useState<Set<string>>(new Set());
+  // Drag a device name onto a channel heading to give it that channel.
+  const [dragging, setDragging] = useState<string | null>(null);
+  const [over, setOver] = useState<string | null>(null);
 
   const loadDevices = useCallback(() => api.listDevices(), [api]);
   const loadChannels = useCallback(() => api.listChannels(), [api]);
@@ -118,6 +121,16 @@ export function AccessPage() {
     }
   }
 
+  function drop(channelId: string, channelName: string, fallback: string) {
+    const device = devices.data?.find((d) => d.id === fallback);
+    setDragging(null);
+    setOver(null);
+    if (!device || device.status !== "active" || has(device.id, channelId)) {
+      return;
+    }
+    void toggle(device.id, device.name, channelId, channelName);
+  }
+
   const query = filter.trim().toLowerCase();
   const rows = devices.data?.filter(
     (d) => !query || d.name.toLowerCase().includes(query),
@@ -144,7 +157,7 @@ export function AccessPage() {
     <>
       <PageHeader
         title="Access"
-        description="Who can use what, on one screen. Each row is a device and each column a channel; a ticked box means that device may read and publish there (as far as its tokens allow)."
+        description="Who can use what, on one screen. Each row is a device and each column a channel; a ticked box means that device may read and publish there (as far as its tokens allow). Tip: drag a device name onto a channel heading to connect them."
       />
       <Explainer />
 
@@ -195,9 +208,25 @@ export function AccessPage() {
                       <th
                         key={channel.id}
                         scope="col"
+                        data-drop-channel={channel.id}
+                        onDragOver={(e) => {
+                          if (!dragging) return;
+                          e.preventDefault();
+                          setOver(channel.id);
+                        }}
+                        onDragLeave={() => setOver(null)}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          drop(
+                            channel.id,
+                            channel.name,
+                            e.dataTransfer.getData("text/plain") ||
+                              (dragging ?? ""),
+                          );
+                        }}
                         className={`sticky top-0 z-10 min-w-28 border-b border-slate-200 bg-white px-3 py-3 text-center align-bottom ${
                           channel.status === "active" ? "" : "opacity-50"
-                        }`}
+                        } ${over === channel.id ? "bg-indigo-50 ring-2 ring-indigo-500 ring-inset" : ""}`}
                       >
                         <div
                           className="mx-auto max-w-32 truncate text-xs font-semibold text-slate-800"
@@ -229,7 +258,19 @@ export function AccessPage() {
                     >
                       <th
                         scope="row"
-                        className="sticky left-0 z-10 border-b border-slate-100 bg-white px-4 py-3 text-left font-medium text-slate-900"
+                        draggable={device.status === "active"}
+                        onDragStart={(e) => {
+                          e.dataTransfer.setData("text/plain", device.id);
+                          e.dataTransfer.effectAllowed = "link";
+                          setDragging(device.id);
+                        }}
+                        onDragEnd={() => {
+                          setDragging(null);
+                          setOver(null);
+                        }}
+                        className={`sticky left-0 z-10 border-b border-slate-100 bg-white px-4 py-3 text-left font-medium text-slate-900 ${
+                          device.status === "active" ? "cursor-grab" : ""
+                        }`}
                       >
                         <div className="max-w-52 truncate" title={device.name}>
                           {device.name}

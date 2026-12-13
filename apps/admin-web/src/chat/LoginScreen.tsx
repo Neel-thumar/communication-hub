@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ChatApiError, type ChatApi } from "./chatApi";
 import type { DeviceSession } from "./model";
 import type { DeviceSessionResponse } from "@hub/contracts";
@@ -17,6 +17,26 @@ export function sessionFrom(
   };
 }
 
+/**
+ * A guest arrives from /join with `#name=..&token=..`. The fragment never
+ * reaches a server; read it once and clear it from the address bar and history.
+ */
+function takeHandoff(): { name: string; token: string; pair: string } {
+  const params = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+  const name = params.get("name") ?? "";
+  const token = params.get("token") ?? "";
+  // `#pair=ABCD-EFGH` comes from the console's "Connect" dialog.
+  const pair = params.get("pair") ?? "";
+  if (window.location.hash) {
+    window.history.replaceState(
+      null,
+      "",
+      window.location.pathname + window.location.search,
+    );
+  }
+  return { name, token, pair };
+}
+
 /** Device sign-in: the device's name plus one of its tokens. */
 export function LoginScreen({
   api,
@@ -27,11 +47,42 @@ export function LoginScreen({
   notice: string | null;
   onSignedIn: (session: DeviceSession, response: DeviceSessionResponse) => void;
 }) {
-  const [deviceName, setDeviceName] = useState("");
-  const [token, setToken] = useState("");
+  const [handoff] = useState(takeHandoff);
+  const [deviceName, setDeviceName] = useState(handoff.name);
+  const [token, setToken] = useState(handoff.token);
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const [code, setCode] = useState(handoff.pair);
+  const [pairing, setPairing] = useState(false);
+
+  async function connectWithCode(value: string) {
+    setPairing(true);
+    setError(null);
+    try {
+      const paired = await api.pair(value.trim());
+      const response = await api.deviceLogin(paired.deviceName, paired.token);
+      onSignedIn(sessionFrom(response, paired.token), response);
+    } catch (e) {
+      setPairing(false);
+      setError(
+        e instanceof ChatApiError && e.kind === "invalid"
+          ? e.message
+          : "Couldn't connect with that code. Check it and try again.",
+      );
+    }
+  }
+
+  // A link from the console connects at once.
+  const auto = useRef(false);
+  useEffect(() => {
+    if (handoff.pair && !auto.current) {
+      auto.current = true;
+      void connectWithCode(handoff.pair);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -81,6 +132,34 @@ export function LoginScreen({
           </p>
         )}
 
+        <div className="space-y-2 rounded-2xl bg-[var(--cc-panel-2)] p-4">
+          <Field label="Pairing code">
+            <input
+              className={`${inputClass} font-mono tracking-widest uppercase`}
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={9}
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              placeholder="ABCD-EFGH"
+            />
+          </Field>
+          <Button
+            type="button"
+            disabled={pairing || busy || code.trim().length < 8}
+            onClick={() => void connectWithCode(code)}
+            className="w-full py-2.5"
+          >
+            {pairing ? "Connecting…" : "Connect with code"}
+          </Button>
+          <p className="text-xs text-[var(--cc-muted)]">
+            Get a code from the console: Devices, then Connect.
+          </p>
+        </div>
+        <p className="text-center text-xs text-[var(--cc-muted)]">
+          or sign in with a device name and token
+        </p>
+
         <Field label="Device name">
           <input
             className={inputClass}
@@ -128,7 +207,7 @@ export function LoginScreen({
         <p className="text-center text-sm text-[var(--cc-muted)]">
           Only have a token and a chat ID?{" "}
           <a
-            href="/commut-chat/new"
+            href="/linkwell-chat/new"
             className="font-medium text-[var(--cc-accent)] hover:underline"
           >
             Join without signing in

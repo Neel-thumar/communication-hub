@@ -19,6 +19,18 @@ Purpose: Verify API behavior without a database.
 
 - Does: Real `ws` clients on an ephemeral port: REST-only rejection without authentication, upgrade failures (401/403/404/429, browser `Origin`), subscribe/publish/replay, instant close on REST revocation, revalidation, connection cap, clean shutdown.
 
+### server.test.mjs (accounts)
+
+- Also: Admin-role matrix (401 without a session, 403 for `user`, ok for `admin`) over every `/admin/*` route; owner scoping for 16 routes (services always receive the caller's own account id); signup and signup-link routes.
+
+### server.test.mjs (membership)
+
+- Also: Member routes (401, CSRF, caller id first, strict role body, audit, error mapping) and view-as-device routes (404 for a foreign device, forwarding of the principal, CSRF on POST, per-device publish limit, `readOnly` flags).
+
+### invites.test.mjs
+
+- Does: Invite routes with a mocked `invites` service: auth/CSRF matrix, caller id first, strict schemas, error mapping, DTOs without secrets, audits (no tokens), guest join statuses, `live.deviceDisabled` on guest removal, and the public routes' rate-limit and generic-400 behaviour.
+
 ### audit.test.mjs
 
 - Does: Every state-changing admin route records one event with the admin actor and client address and no token; rejected requests record nothing; the list route is admin-only and passes filters and cursor; malformed queries are 400.

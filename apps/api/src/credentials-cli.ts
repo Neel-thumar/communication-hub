@@ -2,6 +2,7 @@ import {
   AuditService,
   CredentialInputError,
   CredentialService,
+  InputError,
 } from "@hub/application";
 import { HmacCredentialSecrets } from "@hub/auth";
 import {
@@ -11,10 +12,11 @@ import {
 } from "@hub/persistence-postgres";
 import { parseArgs } from "node:util";
 import { loadCredentialPepper, loadDatabaseUrl } from "./config.js";
+import { resolveOwner } from "./owner.js";
 
 const usage = `Usage:
-  pnpm --silent credentials issue <device-uuid> --scopes a,b [--channels uuid,uuid] [--ttl-days N]
-  pnpm --silent credentials revoke <credential-uuid>`;
+  pnpm --silent credentials issue <device-uuid> --owner <username> --scopes a,b [--channels uuid,uuid] [--ttl-days N]
+  pnpm --silent credentials revoke <credential-uuid> --owner <username>`;
 
 class UsageError extends Error {}
 
@@ -34,6 +36,7 @@ async function main(argv: string[]) {
       args: argv,
       allowPositionals: true,
       options: {
+        owner: { type: "string" },
         scopes: { type: "string" },
         channels: { type: "string" },
         "ttl-days": { type: "string" },
@@ -45,6 +48,7 @@ async function main(argv: string[]) {
 
   const [command, id, ...rest] = parsed.positionals;
   const {
+    owner: ownerName,
     scopes,
     channels,
     "ttl-days": ttl,
@@ -69,8 +73,9 @@ async function main(argv: string[]) {
       new HmacCredentialSecrets(loadCredentialPepper(process.env)),
     );
     const audit = new AuditService(new PostgresAuditRepository(pool), console);
+    const owner = await resolveOwner(pool, ownerName);
     if (command === "revoke") {
-      if (!(await service.revoke(id))) {
+      if (!(await service.revoke(owner.id, id))) {
         console.error("Credential not found.");
         process.exitCode = 1;
         return;
@@ -86,6 +91,7 @@ async function main(argv: string[]) {
     }
 
     const { credential, token } = await service.issue({
+      ownerId: owner.id,
       deviceId: id,
       scopes: list(scopes) ?? [],
       ...(channels !== undefined && {
@@ -116,6 +122,7 @@ main(process.argv.slice(2)).catch((err: unknown) => {
   if (
     err instanceof UsageError ||
     err instanceof CredentialInputError ||
+    err instanceof InputError ||
     (err instanceof Error &&
       /^(DATABASE_URL|CREDENTIAL_PEPPER) /.test(err.message))
   ) {

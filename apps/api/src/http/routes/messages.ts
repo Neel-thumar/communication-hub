@@ -4,10 +4,19 @@ import { toMessageDto, toMessageList } from "../dto.js";
 import type { HttpContext } from "../context.js";
 
 export function registerMessageRoutes(ctx: HttpContext): void {
-  const { server, requireDevice, requireAdmin, messages, limits, rateLimited } =
-    ctx;
+  const {
+    server,
+    requireDevice,
+    requireAccount,
+    messages,
+    limits,
+    rateLimited,
+  } = ctx;
 
-  server.post<{ Params: { id: string }; Body: { payload: unknown } }>(
+  server.post<{
+    Params: { id: string };
+    Body: { payload: unknown; replyTo?: string };
+  }>(
     "/api/v1/channels/:id/messages",
     {
       // Room for the 64 KiB payload limit plus the JSON envelope.
@@ -18,7 +27,10 @@ export function registerMessageRoutes(ctx: HttpContext): void {
           type: "object",
           required: ["payload"],
           additionalProperties: false,
-          properties: { payload: {} },
+          properties: {
+            payload: {},
+            replyTo: { type: "string", format: "uuid" },
+          },
         },
       },
     },
@@ -33,13 +45,15 @@ export function registerMessageRoutes(ctx: HttpContext): void {
         auth,
         request.params.id,
         request.body.payload,
+        request.body.replyTo,
       );
       reply.header("Cache-Control", "no-store");
       return reply.code(201).send(toMessageDto(message));
     },
   );
 
-  // Devices authenticate with a bearer token; otherwise the admin session is used.
+  // Devices authenticate with a bearer token; otherwise the account session is
+  // used, and only the channels that account belongs to can be read.
   server.get<{
     Params: { id: string };
     Querystring: {
@@ -80,10 +94,13 @@ export function registerMessageRoutes(ctx: HttpContext): void {
         if (!auth) return reply;
         page = await messages.readAsDevice(auth, request.params.id, options);
       } else {
-        if (!(await requireAdmin(request, reply, { csrf: false }))) {
-          return reply;
-        }
-        page = await messages.readAsAdmin(request.params.id, options);
+        const auth = await requireAccount(request, reply, { csrf: false });
+        if (!auth) return reply;
+        page = await messages.readAsMember(
+          auth.account.id,
+          request.params.id,
+          options,
+        );
       }
       reply.header("Cache-Control", "no-store");
       return toMessageList(page);

@@ -1,14 +1,18 @@
 import {
-  type AdminLogin,
+  type AccountService,
   type AuditService,
   type NewAuditEvent,
-  type AuthenticatedAdmin,
+  type AuthenticatedAccount,
   type AuthenticatedDevice,
   type ChannelService,
   type CredentialService,
   type DeviceRegistry,
   type AccessService,
+  type InviteService,
+  type MemberService,
   type MessageService,
+  type PairingService,
+  type PlatformService,
   type TokenBucketLimiter,
 } from "@hub/application";
 import type { ErrorResponse, OperationsResponse } from "@hub/contracts";
@@ -28,19 +32,62 @@ export interface ServerOptions {
     DeviceRegistry,
     "register" | "list" | "disable" | "update" | "get"
   >;
-  access: Pick<AccessService, "assign" | "unassign" | "list" | "channelsFor">;
+  access: Pick<
+    AccessService,
+    "assign" | "unassign" | "list" | "channelsFor" | "viewAsDevice"
+  >;
+  members: Pick<
+    MemberService,
+    "list" | "listForChannel" | "setRole" | "remove" | "leave"
+  >;
+  invites: Pick<
+    InviteService,
+    | "create"
+    | "list"
+    | "revoke"
+    | "preview"
+    | "accept"
+    | "joinAsGuest"
+    | "guestStatus"
+    | "listRequests"
+    | "decide"
+    | "listGuests"
+    | "removeGuest"
+    | "block"
+    | "unblock"
+    | "listBlocks"
+  >;
   channels: Pick<ChannelService, "create" | "list" | "disable" | "update">;
-  messages: Pick<MessageService, "publish" | "readAsDevice" | "readAsAdmin">;
-  admin: {
-    login: (
-      username: string,
-      password: string,
-      context?: { ip?: string },
-    ) => Promise<AdminLogin | null>;
-    authenticate: (token: string) => Promise<AuthenticatedAdmin | null>;
-    logout: (sessionId: string) => Promise<void>;
-  };
-  /** Adds the Secure attribute to the admin cookie; required behind TLS. */
+  messages: Pick<
+    MessageService,
+    "publish" | "readAsDevice" | "readAsMember" | "authorizeChannel"
+  >;
+  accounts: Pick<
+    AccountService,
+    | "login"
+    | "authenticate"
+    | "logout"
+    | "signUp"
+    | "list"
+    | "createSignupLink"
+    | "listSignupLinks"
+    | "revokeSignupLink"
+    | "createResetLink"
+    | "resetPassword"
+  >;
+  pairing: Pick<PairingService, "create" | "redeem">;
+  platform: Pick<
+    PlatformService,
+    | "list"
+    | "setStatus"
+    | "setQuotas"
+    | "deleteAccount"
+    | "stats"
+    | "report"
+    | "listReports"
+    | "resolveReport"
+  >;
+  /** Adds the Secure attribute to the session cookie; required behind TLS. */
   cookieSecure: boolean;
   /** Without it nothing is audited and the audit list is empty. */
   audit?: Pick<AuditService, "record" | "list">;
@@ -61,7 +108,7 @@ export interface LiveNotifier {
 }
 
 export interface RateLimits {
-  /** Admin login attempts, per client address. */
+  /** Login and signup attempts, per client address. */
   login: TokenBucketLimiter;
   /** Failed authentications, per client address; blocks while exhausted. */
   authFailures: TokenBucketLimiter;
@@ -69,9 +116,9 @@ export interface RateLimits {
   publish: TokenBucketLimiter;
 }
 
-export const adminCookieName = "hub_admin_session";
-export const adminCookiePath = "/api/v1";
-export const adminCookieMaxAgeSeconds = 8 * 60 * 60;
+export const sessionCookieName = "hub_session";
+export const sessionCookiePath = "/api/v1";
+export const sessionCookieMaxAgeSeconds = 8 * 60 * 60;
 export const bearerPattern = /^Bearer ([^\s]+)$/i;
 
 export const idParams = {
@@ -115,9 +162,13 @@ export interface HttpContext {
   credentials: ServerOptions["credentials"];
   devices: ServerOptions["devices"];
   access: ServerOptions["access"];
+  members: ServerOptions["members"];
+  invites: ServerOptions["invites"];
   channels: ServerOptions["channels"];
   messages: ServerOptions["messages"];
-  admin: ServerOptions["admin"];
+  accounts: ServerOptions["accounts"];
+  platform: ServerOptions["platform"];
+  pairing: ServerOptions["pairing"];
   auditLog: ServerOptions["audit"];
   clientIp(request: FastifyRequest): string;
   /** Records an event with this request's client address. Never throws. */
@@ -154,12 +205,22 @@ export interface HttpContext {
     token: string,
     deviceName: string,
   ): Promise<AuthenticatedDevice | null>;
-  /** State-changing admin requests must also echo the session's CSRF token. */
+  /**
+   * A signed-in account of any role. State-changing requests must also echo
+   * the session's CSRF token. Everything an account touches is scoped to
+   * `auth.account.id`.
+   */
+  requireAccount(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    options: { csrf: boolean },
+  ): Promise<AuthenticatedAccount | null>;
+  /** Like `requireAccount`, but 403 unless the account's role is admin. */
   requireAdmin(
     request: FastifyRequest,
     reply: FastifyReply,
     options: { csrf: boolean },
-  ): Promise<AuthenticatedAdmin | null>;
+  ): Promise<AuthenticatedAccount | null>;
   sessionCookie(value: string, maxAgeSeconds: number): string;
 }
 
@@ -176,7 +237,7 @@ export function createHttpContext(
   server: FastifyInstance,
   options: ServerOptions,
 ): HttpContext {
-  const { credentials, admin, cookieSecure, limits } = options;
+  const { credentials, accounts, cookieSecure, limits } = options;
   const clientIp = (request: FastifyRequest) =>
     clientAddress(request.raw, options.trustedProxyHops);
 
@@ -274,14 +335,14 @@ export function createHttpContext(
     return auth;
   }
 
-  async function requireAdmin(
+  async function requireAccount(
     request: FastifyRequest,
     reply: FastifyReply,
     { csrf }: { csrf: boolean },
-  ): Promise<AuthenticatedAdmin | null> {
+  ): Promise<AuthenticatedAccount | null> {
     if (authBlocked(request, reply)) return null;
-    const token = readCookie(request.headers.cookie, adminCookieName);
-    const auth = token ? await admin.authenticate(token) : null;
+    const token = readCookie(request.headers.cookie, sessionCookieName);
+    const auth = token ? await accounts.authenticate(token) : null;
     if (!auth) {
       authFailed(request, reply);
       return null;
@@ -300,10 +361,24 @@ export function createHttpContext(
     return auth;
   }
 
+  async function requireAdmin(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    options: { csrf: boolean },
+  ): Promise<AuthenticatedAccount | null> {
+    const auth = await requireAccount(request, reply, options);
+    if (!auth) return null;
+    if (auth.account.role !== "admin") {
+      sendError(request, reply, 403, "Administrator access required.");
+      return null;
+    }
+    return auth;
+  }
+
   function sessionCookie(value: string, maxAgeSeconds: number): string {
     return [
-      `${adminCookieName}=${value}`,
-      `Path=${adminCookiePath}`,
+      `${sessionCookieName}=${value}`,
+      `Path=${sessionCookiePath}`,
       `Max-Age=${maxAgeSeconds}`,
       "HttpOnly",
       "SameSite=Strict",
@@ -317,9 +392,13 @@ export function createHttpContext(
     credentials,
     devices: options.devices,
     access: options.access,
+    members: options.members,
+    invites: options.invites,
     channels: options.channels,
     messages: options.messages,
-    admin,
+    accounts,
+    platform: options.platform,
+    pairing: options.pairing,
     auditLog: options.audit,
     clientIp,
     audit,
@@ -329,17 +408,18 @@ export function createHttpContext(
     sendError,
     requireDevice,
     requireDeviceLogin,
+    requireAccount,
     requireAdmin,
     sessionCookie,
   };
 }
 
-/** The audit actor for a signed-in administrator. */
-export function adminActor(auth: AuthenticatedAdmin) {
+/** The audit actor for a signed-in account (user or admin). */
+export function accountActor(auth: AuthenticatedAccount) {
   return {
-    actorType: "admin",
-    actorId: auth.admin.id,
-    actorLabel: auth.admin.username,
+    actorType: "account",
+    actorId: auth.account.id,
+    actorLabel: auth.account.username,
   } as const;
 }
 

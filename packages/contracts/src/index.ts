@@ -87,9 +87,109 @@ export interface CredentialListResponse {
   credentials: CredentialDto[];
 }
 
-export interface AdminSessionResponse {
-  admin: { id: string; username: string };
+export type AccountRole = "user" | "admin";
+
+export interface AccountDto {
+  id: string;
+  username: string;
+  role: AccountRole;
+  status: "active" | "disabled";
+  createdAt: string;
+}
+
+/** Reply of login, signup and `GET /auth/me`; `role` decides which pages open. */
+export interface AccountSessionResponse {
+  account: { id: string; username: string; role: AccountRole };
   csrfToken: string;
+}
+
+/** An account with its limits (null = platform default) and usage counts. */
+export interface AdminAccountDto extends AccountDto {
+  maxDevices: number | null;
+  maxChannels: number | null;
+  deviceCount: number;
+  channelCount: number;
+}
+
+export interface AccountListResponse {
+  accounts: AdminAccountDto[];
+  /** What an account may own when it has no limit of its own. */
+  defaults: { maxDevices: number; maxChannels: number };
+}
+
+/** A short one-time code that connects a device without pasting a token. */
+export interface PairingCodeResponse {
+  code: string;
+  expiresAt: string;
+}
+
+/** What a device gets for a valid code; the token is shown only here. */
+export interface PairResponse {
+  deviceName: string;
+  token: string;
+  scopes: string[];
+  expiresAt: string;
+}
+
+/** A one-time link for a user to choose a new password; shown once. */
+export interface ResetLinkResponse {
+  token: string;
+  expiresAt: string;
+  username: string;
+}
+
+export interface PlatformStatsResponse {
+  accounts: {
+    total: number;
+    active: number;
+    suspended: number;
+    admins: number;
+    signupsLast7Days: number;
+  };
+  devices: { total: number; active: number };
+  channels: { total: number; active: number; encrypted: number };
+  guests: number;
+  messages: number;
+  openReports: number;
+  events24h: { action: string; count: number }[];
+}
+
+/** Metadata only: never the channel's name, members' words or messages. */
+export interface ReportDto {
+  id: string;
+  channelId: string;
+  ownerUsername: string;
+  memberCount: number;
+  messageCount: number;
+  reporterUsername: string;
+  reason: string;
+  status: "open" | "dismissed" | "actioned";
+  createdAt: string;
+  resolvedAt: string | null;
+}
+
+export interface ReportListResponse {
+  reports: ReportDto[];
+}
+
+export interface SignupLinkDto {
+  id: string;
+  label: string | null;
+  maxUses: number;
+  useCount: number;
+  createdAt: string;
+  expiresAt: string;
+  revokedAt: string | null;
+}
+
+/** The token is shown once; the signup page is `/signup#<token>`. */
+export interface CreateSignupLinkResponse {
+  link: SignupLinkDto;
+  token: string;
+}
+
+export interface SignupLinkListResponse {
+  links: SignupLinkDto[];
 }
 
 export interface ChannelDto {
@@ -99,7 +199,121 @@ export interface ChannelDto {
   status: "active" | "disabled";
   retentionCount: number;
   maxPayloadBytes: number;
+  /** True when payloads must be client-side encrypted envelopes. */
+  encrypted: boolean;
   createdAt: string;
+  /** In an account's own list: that account's role in the channel. */
+  role?: MemberRole;
+  /** In a device's list: true when the device may read but not publish. */
+  readOnly?: boolean;
+}
+
+export type MemberRole = "owner" | "member" | "readonly";
+
+export interface MemberDto {
+  accountId: string;
+  username: string;
+  role: MemberRole;
+  joinedAt: string;
+}
+
+/** Owner first, then by join time. */
+export interface MemberListResponse {
+  members: MemberDto[];
+}
+
+export type InviteAudience = "account" | "anyone";
+export type HistoryMode = "all" | "from_join";
+
+export interface InviteDto {
+  id: string;
+  label: string | null;
+  createdBy: string;
+  audience: InviteAudience;
+  role: "member" | "readonly";
+  /** Null means unlimited. */
+  maxUses: number | null;
+  useCount: number;
+  requireApproval: boolean;
+  history: HistoryMode;
+  createdAt: string;
+  expiresAt: string;
+  revokedAt: string | null;
+}
+
+/** The token is shown once; the page to open is `/join#<token>`. */
+export interface CreateInviteResponse {
+  invite: InviteDto;
+  token: string;
+}
+
+export interface InviteListResponse {
+  invites: InviteDto[];
+}
+
+export interface InvitePreviewResponse {
+  channelName: string;
+  channelType: "chat" | "json";
+  audience: InviteAudience;
+  role: "member" | "readonly";
+  requireApproval: boolean;
+  history: HistoryMode;
+  invitedBy: string;
+}
+
+export interface AcceptInviteResponse {
+  status: "joined" | "pending" | "already_member";
+  channelId: string;
+}
+
+/**
+ * Reply of a guest joining. `joined` carries the guest's channel-scoped token
+ * (shown once; use it as a bearer token, with `displayName` as the device
+ * name). `pending` carries a `requestToken` to poll with.
+ */
+export type GuestJoinResponse =
+  | {
+      status: "joined";
+      channelId: string;
+      guestId: string;
+      deviceId: string;
+      displayName: string;
+      token: string;
+    }
+  /** `requestToken` is present on the first reply, absent when polling. */
+  | { status: "pending"; requestToken?: string }
+  | { status: "denied" | "gone" };
+
+export interface JoinRequestDto {
+  id: string;
+  kind: "account" | "guest";
+  displayName: string;
+  createdAt: string;
+}
+
+export interface JoinRequestListResponse {
+  requests: JoinRequestDto[];
+}
+
+export interface GuestDto {
+  id: string;
+  displayName: string;
+  role: "member" | "readonly";
+  createdAt: string;
+}
+
+export interface GuestListResponse {
+  guests: GuestDto[];
+}
+
+export interface BlockDto {
+  accountId: string;
+  username: string;
+  blockedAt: string;
+}
+
+export interface BlockListResponse {
+  blocks: BlockDto[];
 }
 
 export interface ChannelListResponse {
@@ -114,6 +328,8 @@ export interface MessageDto {
   payload: unknown;
   createdAt: string;
   cursor: string;
+  /** Id of the message this answers, or null. May point at a trimmed message. */
+  replyTo: string | null;
 }
 
 /** How far a device has fetched a channel; the basis of read receipts. */
@@ -147,6 +363,7 @@ export interface MessageSource {
   readonly payload: unknown;
   readonly createdAt: Date;
   readonly cursor: string;
+  readonly replyTo: string | null;
 }
 
 /** The one place a stored message becomes its public shape (REST and live). */
@@ -159,6 +376,7 @@ export function toMessageDto(message: MessageSource): MessageDto {
     payload: message.payload,
     createdAt: message.createdAt.toISOString(),
     cursor: message.cursor,
+    replyTo: message.replyTo,
   };
 }
 
@@ -195,6 +413,8 @@ export type LiveClientFrame =
       requestId: string;
       channelId: string;
       payload: unknown;
+      /** Optional id of a message in the same channel being answered. */
+      replyTo?: string;
     }
   | { version: 1; type: "ping"; requestId: string };
 
@@ -255,7 +475,7 @@ export interface AuditEventDto {
   cursor: string;
   occurredAt: string;
   action: string;
-  actorType: "admin" | "device" | "operator" | "anonymous";
+  actorType: "account" | "device" | "operator" | "anonymous";
   actorId: string | null;
   actorLabel: string | null;
   targetType: string | null;
@@ -288,9 +508,10 @@ export interface OperationsResponse {
     auditBytes: number;
     auditRetentionDays: number;
     moreChannels: boolean;
+    /** Per-channel sizes only: no names or messages, just the owner. */
     channels: {
       id: string;
-      name: string;
+      owner: string | null;
       status: "active" | "disabled";
       retainedMessages: number;
       retentionCount: number;

@@ -8,6 +8,7 @@ import {
   NotFoundError,
 } from "../dist/index.js";
 
+const ownerId = "99999999-9999-4999-8999-999999999999";
 const channelId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const otherId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const deviceId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
@@ -20,6 +21,7 @@ const channel = (overrides = {}) => ({
   status: "active",
   retentionCount: 30,
   maxPayloadBytes: 65536,
+  encrypted: false,
   createdAt: now,
   ...overrides,
 });
@@ -36,20 +38,33 @@ function messageSetup(channelOverrides = {}, events) {
       state.lookups += 1;
       return id === channelId ? channel(channelOverrides) : null;
     },
+    findForMember: async (account, id) => {
+      state.member = [account, id];
+      return account === ownerId && id === channelId
+        ? {
+            channel: channel(channelOverrides),
+            role: "owner",
+            historyFrom: state.historyFrom ?? null,
+          }
+        : null;
+    },
   };
   const messages = {
     append: async (input) => {
       state.appended.push(input);
       return { id: "m", cursor: "1", ...input };
     },
-    recent: async (id, limit, before) => {
+    recent: async (id, limit, before, floor) => {
       state.recentArgs = [id, limit, before];
+      state.recentFloor = floor;
       return state.stored.slice(0, limit);
     },
     after: async (id, after, limit) => {
       state.afterArgs = [id, after, limit];
       return state.stored.slice(0, limit);
     },
+    existsInChannel: async (id, messageId) =>
+      id === channelId && (state.knownIds ?? []).includes(messageId),
   };
   return {
     service: new MessageService(channels, messages, events),
@@ -79,21 +94,22 @@ test("channel creation validates input and applies defaults", async () => {
     { type: "json", name: "x", maxPayloadBytes: 0 },
   ]) {
     await assert.rejects(
-      service.create(input),
+      service.create(ownerId, input),
       InputError,
       JSON.stringify(input),
     );
   }
   assert.equal(created.length, 0);
 
-  await service.create({ type: "chat", name: "  Lobby  " });
+  await service.create(ownerId, { type: "chat", name: "  Lobby  " });
   assert.deepEqual(created[0], {
+    ownerId,
     type: "chat",
     name: "Lobby",
     retentionCount: 30,
     maxPayloadBytes: 65536,
   });
-  await service.create({
+  await service.create(ownerId, {
     type: "json",
     name: "sensors",
     retentionCount: 1000,
@@ -101,22 +117,24 @@ test("channel creation validates input and applies defaults", async () => {
   });
   assert.equal(created[1].retentionCount, 1000);
   await assert.rejects(
-    service.create({ type: "chat", name: "taken" }),
+    service.create(ownerId, { type: "chat", name: "taken" }),
     /already exists/,
   );
 });
 
 test("disabling an unknown or malformed channel is a not-found error", async () => {
   const service = new ChannelService({
-    disable: async (id) =>
-      id === channelId ? channel({ status: "disabled" }) : null,
+    disable: async (owner, id) =>
+      owner === ownerId && id === channelId
+        ? channel({ status: "disabled" })
+        : null,
   });
   assert.equal(
-    (await service.disable(channelId.toUpperCase())).status,
+    (await service.disable(ownerId, channelId.toUpperCase())).status,
     "disabled",
   );
-  await assert.rejects(service.disable(otherId), NotFoundError);
-  await assert.rejects(service.disable("nope"), NotFoundError);
+  await assert.rejects(service.disable(ownerId, otherId), NotFoundError);
+  await assert.rejects(service.disable(ownerId, "nope"), NotFoundError);
 });
 
 test("a device needs the scope and an allowed, active channel; anything else looks missing", async () => {
@@ -301,13 +319,64 @@ test("reading pages newest-first, reports the next cursor, and validates options
   }
 });
 
-test("admins read any channel, including disabled ones, but not unknown ones", async () => {
+test("members read their channels, including disabled ones, but not unknown or foreign ones", async () => {
   const disabled = messageSetup({ status: "disabled" });
   disabled.state.stored = [{ id: "m", cursor: "9" }];
-  const page = await disabled.service.readAsAdmin(channelId);
+  const page = await disabled.service.readAsMember(
+    ownerId.toUpperCase(),
+    channelId,
+  );
   assert.equal(page.messages.length, 1);
-  await assert.rejects(disabled.service.readAsAdmin(otherId), NotFoundError);
-  await assert.rejects(disabled.service.readAsAdmin("nope"), NotFoundError);
+  assert.deepEqual(disabled.state.member, [ownerId, channelId]);
+  await assert.rejects(
+    disabled.service.readAsMember(ownerId, otherId),
+    NotFoundError,
+  );
+  await assert.rejects(
+    disabled.service.readAsMember(ownerId, "nope"),
+    NotFoundError,
+  );
+  // Another account's id: findForMember returns null, so it looks missing.
+  await assert.rejects(
+    disabled.service.readAsMember(otherId, channelId),
+    NotFoundError,
+  );
+  await assert.rejects(
+    disabled.service.readAsMember("nope", channelId),
+    InputError,
+  );
+});
+
+test("every channel owner argument must be a UUID and is forwarded to storage", async () => {
+  const seen = [];
+  const record = (name) => async (arg) => {
+    seen.push([name, name === "create" ? arg.ownerId : arg]);
+    return name === "list" ? [] : channel();
+  };
+  // list is called with (accountId, limit); the first argument is what matters.
+  const service = new ChannelService({
+    create: record("create"),
+    listForMember: record("list"),
+    update: record("update"),
+    disable: record("disable"),
+  });
+  const calls = {
+    create: (o) => service.create(o, { type: "chat", name: "x" }),
+    list: (o) => service.list(o),
+    update: (o) => service.update(o, channelId, { name: "y" }),
+    disable: (o) => service.disable(o, channelId),
+  };
+  for (const [name, call] of Object.entries(calls)) {
+    for (const bad of ["", "nope"]) {
+      await assert.rejects(call(bad), InputError, `${name} ${bad}`);
+    }
+  }
+  assert.deepEqual(seen, []);
+  for (const call of Object.values(calls)) await call(ownerId.toUpperCase());
+  assert.deepEqual(
+    seen.map(([, owner]) => owner),
+    [ownerId, ownerId, ownerId, ownerId],
+  );
 });
 
 test("a stored message is announced to live listeners, and a failing listener can't fail the publish", async () => {
@@ -490,4 +559,154 @@ test("a failing receipt store never fails the read", async () => {
   );
   assert.equal(page.messages.length, 1);
   assert.equal(page.readers, undefined);
+});
+
+test("a read-only channel refuses publishing but still allows reads", async () => {
+  const { service, state } = messageSetup();
+  state.stored = [{ id: "m", cursor: "3" }];
+  const auth = {
+    ...principal(["channel:publish", "channel:read"]),
+    readOnlyChannelIds: [channelId],
+  };
+  await assert.rejects(
+    service.publish(auth, channelId, { text: "hi" }),
+    ForbiddenError,
+  );
+  assert.equal(state.appended.length, 0);
+  const page = await service.readAsDevice(auth, channelId);
+  assert.equal(page.messages.length, 1);
+
+  // Read-only on another channel doesn't block this one.
+  const elsewhere = { ...auth, readOnlyChannelIds: [otherId] };
+  await service.publish(elsewhere, channelId, { text: "hi" });
+  assert.equal(state.appended.length, 1);
+});
+
+test("history floors: members and devices read only above their floor", async () => {
+  const { service, state } = messageSetup();
+  state.stored = [{ id: "m", cursor: "9" }];
+
+  // No floor: unchanged behaviour.
+  await service.readAsMember(ownerId, channelId);
+  assert.equal(state.recentFloor, undefined);
+  await service.readAsDevice(principal(["channel:read"]), channelId);
+  assert.equal(state.recentFloor, undefined);
+
+  // A member's floor goes to the repository as the floor.
+  state.historyFrom = "40";
+  await service.readAsMember(ownerId, channelId, { limit: 3, before: "90" });
+  assert.equal(state.recentFloor, "40");
+  assert.deepEqual(state.recentArgs, [channelId, 4, "90"]);
+
+  // A device uses the floor for the channel it reads, not another's.
+  const auth = {
+    ...principal(["channel:read"]),
+    historyFloors: { [channelId]: "25", [otherId]: "99" },
+  };
+  await service.readAsDevice(auth, channelId);
+  assert.equal(state.recentFloor, "25");
+  const unfloored = {
+    ...principal(["channel:read"]),
+    historyFloors: { [otherId]: "99" },
+  };
+  await service.readAsDevice(unfloored, channelId);
+  assert.equal(state.recentFloor, undefined);
+});
+
+test("history floors: after cursors and replay use the later of cursor and floor", async () => {
+  const { service, state } = messageSetup();
+  state.historyFrom = "40";
+  const auth = (floor) => ({
+    ...principal(["channel:read"]),
+    historyFloors: floor === undefined ? {} : { [channelId]: floor },
+  });
+
+  // Cursor below the floor is lifted to it; above the floor it is kept.
+  await service.readAsMember(ownerId, channelId, { after: "10" });
+  assert.equal(state.afterArgs[1], "40");
+  await service.readAsMember(ownerId, channelId, { after: "55" });
+  assert.equal(state.afterArgs[1], "55");
+  await service.readAsDevice(auth("30"), channelId, { after: "5" });
+  assert.equal(state.afterArgs[1], "30");
+  await service.readAsDevice(auth("30"), channelId, { after: "31" });
+  assert.equal(state.afterArgs[1], "31");
+  // Numeric, not lexical, comparison.
+  await service.readAsDevice(auth("100"), channelId, { after: "9" });
+  assert.equal(state.afterArgs[1], "100");
+
+  await service.replayAsDevice(auth("30"), channelId, "5");
+  assert.deepEqual(state.afterArgs, [channelId, "30", 101]);
+  await service.replayAsDevice(auth("30"), channelId, "50");
+  assert.equal(state.afterArgs[1], "50");
+  await service.replayAsDevice(auth(), channelId, "5");
+  assert.equal(state.afterArgs[1], "5", "no floor leaves the cursor alone");
+  // A floor on another channel does not apply here.
+  await service.replayAsDevice(
+    { ...principal(["channel:read"]), historyFloors: { [otherId]: "99" } },
+    channelId,
+    "5",
+  );
+  assert.equal(state.afterArgs[1], "5");
+});
+
+test("a reply must point at a message that exists in the same channel", async () => {
+  const { service, state } = messageSetup();
+  state.knownIds = ["known"];
+  const auth = principal(["channel:publish"]);
+
+  await assert.rejects(
+    service.publish(auth, channelId, { text: "re" }, "missing"),
+    InputError,
+  );
+  assert.equal(state.appended.length, 0);
+
+  await service.publish(auth, channelId, { text: "re" }, "known");
+  assert.equal(state.appended[0].replyTo, "known");
+});
+
+test("an encrypted chat channel only accepts the enc1 envelope", async () => {
+  const { service, state } = messageSetup({ encrypted: true });
+  const auth = principal(["channel:publish"]);
+  for (const text of [
+    "plain hello",
+    "enc1.zzzzzzzz.abc",
+    "enc1.0123abcd.",
+    "enc1.0123abcd.has space",
+    "enc1.0123abcd." + "a".repeat(11_000),
+  ]) {
+    await assert.rejects(
+      service.publish(auth, channelId, { text }),
+      InputError,
+      text.slice(0, 30),
+    );
+  }
+  assert.equal(state.appended.length, 0);
+  const ok = "enc1.0123abcd.AAAA_-bb";
+  await service.publish(auth, channelId, { text: ok });
+  assert.equal(state.appended[0].payload.text, ok);
+});
+
+test("an encrypted json channel only accepts {enc, kid, ct}", async () => {
+  const { service, state } = messageSetup({ encrypted: true, type: "json" });
+  const auth = principal(["channel:publish"]);
+  for (const payload of [
+    { a: 1 },
+    [1],
+    { enc: "2", kid: "0123abcd", ct: "AAAA" },
+    { enc: "1", kid: "short", ct: "AAAA" },
+    { enc: "1", kid: "0123abcd", ct: "no spaces" },
+    { enc: "1", kid: "0123abcd", ct: "AAAA", extra: 1 },
+  ]) {
+    await assert.rejects(
+      service.publish(auth, channelId, payload),
+      InputError,
+      JSON.stringify(payload),
+    );
+  }
+  await service.publish(auth, channelId, {
+    enc: "1",
+    kid: "0123abcd",
+    ct: "AAAA",
+  });
+  assert.equal(state.appended.length, 1);
 });

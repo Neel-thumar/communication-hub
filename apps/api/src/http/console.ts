@@ -39,9 +39,14 @@ export async function registerConsole(server: FastifyInstance, root: string) {
     "/messages",
     "/security",
     "/operations",
-    "/commut-chat",
-    "/commut-chat/new",
+    "/linkwell-chat",
+    "/linkwell-chat/new",
     "/access",
+    "/people",
+    "/signup",
+    "/join",
+    "/reset",
+    "/start",
     "/docs",
     "/docs/guide",
     "/docs/api",
@@ -57,6 +62,13 @@ export async function registerConsole(server: FastifyInstance, root: string) {
       server.get(`${path}/`, (_request, reply) => reply.redirect(path, 308));
     }
   }
+  // Old chat addresses (before the Linkwell rename) keep working.
+  server.get("/commut-chat", (_request, reply) =>
+    reply.redirect("/linkwell-chat", 308),
+  );
+  server.get("/commut-chat/new", (_request, reply) =>
+    reply.redirect("/linkwell-chat/new", 308),
+  );
   server.get("/favicon.svg", (_request, reply) =>
     reply.sendFile("favicon.svg"),
   );

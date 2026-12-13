@@ -6,15 +6,33 @@ Purpose: One component per screen of the console.
 
 ## Files
 
+### ResetPage.tsx
+
+- Does: Public `/reset#<token>`: new password form for an admin-issued one-time link; reads and clears the fragment; does not sign in.
+
+### JoinPage.tsx
+
+- Does: Public `/join`. Reads the token from `location.hash` and clears it, previews the channel (name, who invited, role, approval, history), then: signed in -> Join (joined/pending/already member); signed out with an account link -> inline sign-in; signed out with an `anyone` link -> guest name form, token shown once (use as a bearer token, or sign in at `/linkwell-chat`), polling `guestStatus` every 5 s while approval is pending.
+- Careful: The guest request token is kept in `sessionStorage` (`linkwell.guestRequest`) only so a reload keeps waiting.
+
+### PeoplePage.tsx
+
+- Does: Admin-only. Invitations (create with label, uses, days; the link `/signup#<token>` is shown once with a copy box; list with status and Revoke after confirmation) and the accounts table.
+- Careful: The token is never kept after the dialog is closed; the server cannot show it again.
+
+### SignupPage.tsx
+
+- Does: Public `/signup`. Reads the invitation from `location.hash` and clears it from the address bar, checks username/password rules client-side, shows the server's error, signs in and goes to `/overview`.
+
 ### LoginPage.tsx
 
 - Does: Sign-in form. Clears the password after a failure and shows a generic message (never which part was wrong).
 
 ### OverviewPage.tsx
 
-- Careful: Routed at `/overview` (`/` is the public landing page).
+- Careful: Admin-only calls (audit events for the failed-sign-ins card) are skipped for non-admins. Routed at `/overview` (`/` is the public landing page).
 
-- Does: Service status, counts, relationship stats (active devices without channels, active channels without devices, both link to Access), quick links (Access, the public `/commut-chat` device sign-in and `/commut-chat/new` token page, opened in a new tab), credentials expiring within 14 days, a failed-sign-ins card, and a getting-started checklist (register, create channel, give a device a channel, issue a credential). Counts show "N+" at the list caps.
+- Does: Service status, counts, relationship stats (active devices without channels, active channels without devices, both link to Access), quick links (Access, the public `/linkwell-chat` device sign-in and `/linkwell-chat/new` token page, opened in a new tab), credentials expiring within 14 days, a failed-sign-ins card, and a getting-started checklist (register, create channel, give a device a channel, issue a credential). Counts show "N+" at the list caps.
 
 ### DevicesPage.tsx
 
@@ -28,7 +46,7 @@ Purpose: One component per screen of the console.
 
 ### ChannelsPage.tsx
 
-- Does: Channel table (search, status filter, device count), create dialog (type is permanent; KiB converted to bytes for JSON channels), "Manage" (opens `ChannelDetailModal`: edit, enable/disable, member devices), and a link to the channel's messages.
+- Does: Channel table with a role badge (non-owners get "Members" instead of "Manage"; search, status filter, device count), create dialog (type is permanent; KiB converted to bytes for JSON channels), "Manage" (opens `ChannelDetailModal`: edit, enable/disable, member devices), and a link to the channel's messages.
 
 ### AccessPage.tsx
 
@@ -47,7 +65,7 @@ Purpose: One component per screen of the console.
 
 ### OperationsPage.tsx
 
-- Does: Reads a snapshot on navigation and manual refresh: WebSocket availability, connected devices/subscriptions, relation sizes, audit retention and retained message counts against channel limits.
+- Does: Admin-only. Shows each channel by owner, never name. Reads a snapshot on navigation and manual refresh: WebSocket availability, connected devices/subscriptions, relation sizes, audit retention and retained message counts against channel limits.
 - Careful: Not a provider quota view; no polling, so it does not keep the database awake.
 
 ## Decisions
@@ -57,3 +75,8 @@ Purpose: One component per screen of the console.
 ### pages.test.tsx
 
 - Does: Page-level tests with a fake API: matrix toggle, rollback and filter; device rename, disable, enable and channel edits; channel edit and members; credential edit (changed fields only, `label: null`).
+
+### StartPage.tsx
+
+- Does: Guided setup at `/start`: pick a kind and name, pick or create a chat, then make a pairing code. Creates the device, the chat and the assignment on "Set it up"; kept in state so a retry after a failure makes no duplicates. Linked from the Overview "Get started" card and the nav.
+- Also: `AccessPage` lets you drag a device name (row header) onto a channel heading to assign it (active devices only; no-op if already assigned); checkboxes remain the keyboard path. `DevicesPage` register dialog has the preset cards and goes straight to Connect.

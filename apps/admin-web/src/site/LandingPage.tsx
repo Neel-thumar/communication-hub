@@ -199,7 +199,7 @@ export function LandingPage() {
                 </span>
               </a>
               <a
-                href="/commut-chat"
+                href="/linkwell-chat"
                 className="rounded-xl bg-white px-5 py-3 text-sm font-semibold text-slate-800 shadow-sm ring-1 ring-slate-300 transition hover:-translate-y-0.5 hover:ring-slate-400"
               >
                 Open chat
@@ -474,7 +474,7 @@ export function LandingPage() {
               Admin console
             </a>
             <a
-              href="/commut-chat"
+              href="/linkwell-chat"
               className="rounded-xl bg-white/10 px-6 py-3 text-sm font-semibold text-white ring-1 ring-white/30 transition hover:-translate-y-0.5 hover:bg-white/20"
             >
               Open chat

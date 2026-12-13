@@ -8,6 +8,7 @@ import { InputError, NotFoundError } from "./errors.js";
 import { normalizeUuid } from "./uuid.js";
 
 export interface NewCredential {
+  readonly ownerId: string;
   readonly deviceId: string;
   readonly verifier: Uint8Array;
   readonly scopes: readonly CredentialScope[];
@@ -28,22 +29,41 @@ export interface AuthenticationRecord {
   readonly credential: Credential;
   readonly verifier: Uint8Array;
   readonly device: Device;
-  /** Channels the device is assigned (before any per-token narrowing). */
+  /**
+   * Channels the device is assigned AND whose membership still includes the
+   * device's owner (before any per-token narrowing).
+   */
   readonly assignedChannelIds: readonly string[];
+  /** Subset of the above where the owner is only a read-only member. */
+  readonly readOnlyChannelIds: readonly string[];
+  /** Per channel, the cursor at or before which history is hidden. */
+  readonly historyFloors: Readonly<Record<string, string>>;
 }
 
+/**
+ * Management methods take the owner: a token on another account's device is
+ * "not found". Authentication (`findForAuthentication`) is by token alone.
+ */
 export interface CredentialRepository {
-  /** Returns null unless the device exists and is active. */
+  /** Returns null unless the owner's device exists and is active. */
   create(input: NewCredential): Promise<Credential | null>;
   findForAuthentication(id: string): Promise<AuthenticationRecord | null>;
   /** Returns false when the credential does not exist; repeats are no-ops. */
-  revoke(id: string, at: Date): Promise<boolean>;
+  revoke(ownerId: string, id: string, at: Date): Promise<boolean>;
   /** May skip the write when the last recorded use is recent. */
   recordUse(id: string, at: Date): Promise<void>;
   /** Changes a token that isn't revoked; null when missing or revoked. */
-  update(id: string, patch: CredentialPatch): Promise<Credential | null>;
+  update(
+    ownerId: string,
+    id: string,
+    patch: CredentialPatch,
+  ): Promise<Credential | null>;
   /** Newest first; never exposes verifiers. */
-  list(filter: { deviceId?: string }, limit: number): Promise<Credential[]>;
+  list(
+    ownerId: string,
+    filter: { deviceId?: string },
+    limit: number,
+  ): Promise<Credential[]>;
 }
 
 export interface CredentialSecrets {
@@ -53,6 +73,7 @@ export interface CredentialSecrets {
 }
 
 export interface IssueCredentialInput {
+  readonly ownerId: string;
   readonly deviceId: string;
   readonly scopes: readonly string[];
   readonly allowedChannelIds?: readonly string[];
@@ -72,6 +93,10 @@ export interface UpdateCredentialInput {
 export interface AuthenticatedDevice {
   readonly device: Device;
   readonly credential: Credential;
+  /** Effective channels where the device may read but not publish. */
+  readonly readOnlyChannelIds?: readonly string[];
+  /** Per channel, history at or before this cursor is hidden from the device. */
+  readonly historyFloors?: Readonly<Record<string, string>>;
 }
 
 export class CredentialInputError extends InputError {}
@@ -111,6 +136,7 @@ export class CredentialService {
     if (!deviceId) {
       throw new CredentialInputError("Device ID must be a UUID.");
     }
+    const ownerId = this.validateOwner(input.ownerId);
 
     const scopes = this.validateScopes(input.scopes);
     const channelIds = this.validateChannelIds(input.allowedChannelIds ?? []);
@@ -119,6 +145,7 @@ export class CredentialService {
 
     const secret = this.secrets.generateSecret();
     const credential = await this.credentials.create({
+      ownerId,
       deviceId,
       verifier: this.secrets.createVerifier(secret),
       scopes,
@@ -135,7 +162,18 @@ export class CredentialService {
     };
   }
 
-  async update(id: string, input: UpdateCredentialInput): Promise<Credential> {
+  private validateOwner(ownerId: string): string {
+    const owner = normalizeUuid(ownerId);
+    if (!owner) throw new CredentialInputError("Owner ID must be a UUID.");
+    return owner;
+  }
+
+  async update(
+    ownerId: string,
+    id: string,
+    input: UpdateCredentialInput,
+  ): Promise<Credential> {
+    const owner = this.validateOwner(ownerId);
     const credentialId = normalizeUuid(id);
     if (!credentialId) {
       throw new CredentialInputError("Credential ID must be a UUID.");
@@ -162,7 +200,11 @@ export class CredentialService {
     if (Object.keys(patch).length === 0) {
       throw new CredentialInputError("Nothing to change.");
     }
-    const credential = await this.credentials.update(credentialId, patch);
+    const credential = await this.credentials.update(
+      owner,
+      credentialId,
+      patch,
+    );
     if (!credential) {
       throw new NotFoundError("Credential not found or already revoked.");
     }
@@ -219,8 +261,10 @@ export class CredentialService {
   }
 
   async list(
+    ownerId: string,
     options: { deviceId?: string; limit?: number } = {},
   ): Promise<Credential[]> {
+    const owner = this.validateOwner(ownerId);
     const limit = options.limit ?? defaultCredentialListLimit;
     if (
       !Number.isInteger(limit) ||
@@ -240,17 +284,19 @@ export class CredentialService {
       deviceId = normalized;
     }
     return this.credentials.list(
+      owner,
       deviceId === undefined ? {} : { deviceId },
       limit,
     );
   }
 
-  async revoke(id: string): Promise<boolean> {
+  async revoke(ownerId: string, id: string): Promise<boolean> {
+    const owner = this.validateOwner(ownerId);
     const credentialId = normalizeUuid(id);
     if (!credentialId) {
       throw new CredentialInputError("Credential ID must be a UUID.");
     }
-    return this.credentials.revoke(credentialId, this.now());
+    return this.credentials.revoke(owner, credentialId, this.now());
   }
 
   /** Returns null for every kind of failure so callers cannot tell them apart. */
@@ -288,6 +334,10 @@ export class CredentialService {
     return {
       device,
       credential: { ...credential, allowedChannelIds: effective },
+      readOnlyChannelIds: record.readOnlyChannelIds.filter((id) =>
+        effective.includes(id),
+      ),
+      historyFloors: record.historyFloors,
     };
   }
 }

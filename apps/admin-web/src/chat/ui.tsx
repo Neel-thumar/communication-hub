@@ -32,6 +32,25 @@ export const SendIcon = (p: P) => (
     <path d="m12 13.5 3-3" />
   </Svg>
 );
+export const LockIcon = (p: P) => (
+  <Svg {...p}>
+    <rect x="5" y="11" width="14" height="9" rx="2" />
+    <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+  </Svg>
+);
+export const ReplyIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="m9 7-5 5 5 5" />
+    <path d="M4 12h9a7 7 0 0 1 7 7v0" />
+  </Svg>
+);
+export const PeopleIcon = (p: P) => (
+  <Svg {...p}>
+    <circle cx="9" cy="8" r="3" />
+    <path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6" />
+    <path d="M16 5.2a3 3 0 0 1 0 5.6M18 14.4c1.8.8 3 2.6 3 5.6" />
+  </Svg>
+);
 export const PlusIcon = (p: P) => (
   <Svg {...p}>
     <path d="M12 5v14M5 12h14" />

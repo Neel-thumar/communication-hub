@@ -5,7 +5,10 @@ import process from "node:process";
 import { test } from "node:test";
 import {
   createPostgresPool,
+  PostgresAccountRepository,
+  PostgresAssignmentRepository,
   PostgresChannelRepository,
+  PostgresCredentialRepository,
   PostgresDeviceRepository,
   PostgresMessageRepository,
   PostgresReceiptRepository,
@@ -37,12 +40,27 @@ async function inRolledBackTransaction(run) {
 
 const unique = () => `it-${randomUUID().slice(0, 8)}`;
 
+async function makeOwner(client) {
+  const account = await new PostgresAccountRepository(client).createAccount(
+    unique(),
+    "hash",
+    "user",
+  );
+  assert.ok(account);
+  return account.id;
+}
+
 test("the storage snapshot reports retained messages and limits for disabled channels", () =>
   inRolledBackTransaction(async (client) => {
+    const owner = await makeOwner(client);
     const channels = new PostgresChannelRepository(client);
     const messages = new PostgresMessageRepository(client);
-    const device = await new PostgresDeviceRepository(client).create(unique());
+    const device = await new PostgresDeviceRepository(client).create(
+      owner,
+      unique(),
+    );
     const channel = await channels.create({
+      ownerId: owner,
       name: unique(),
       type: "chat",
       retentionCount: 1,
@@ -57,7 +75,13 @@ test("the storage snapshot reports retained messages and limits for disabled cha
         retentionCount: 1,
       });
     }
-    await channels.disable(channel.id);
+    await channels.disable(owner, channel.id);
+    const {
+      rows: [{ username }],
+    } = await client.query(
+      "SELECT username FROM public.accounts WHERE id = $1",
+      [owner],
+    );
     const storage = await readPostgresStorage(client);
     assert.ok(storage.messagesBytes > 0);
     assert.ok(storage.auditBytes > 0);
@@ -65,7 +89,7 @@ test("the storage snapshot reports retained messages and limits for disabled cha
       storage.channels.find(({ id }) => id === channel.id),
       {
         id: channel.id,
-        name: channel.name,
+        owner: username,
         status: "disabled",
         retainedMessages: 1,
         retentionCount: 1,
@@ -76,9 +100,11 @@ test("the storage snapshot reports retained messages and limits for disabled cha
 
 test("channels enforce unique names case-insensitively and can be disabled", () =>
   inRolledBackTransaction(async (client) => {
+    const owner = await makeOwner(client);
     const channels = new PostgresChannelRepository(client);
     const name = unique();
     const input = {
+      ownerId: owner,
       type: "chat",
       name,
       retentionCount: 5,
@@ -96,24 +122,35 @@ test("channels enforce unique names case-insensitively and can be disabled", () 
       "duplicate ignoring case",
     );
     assert.deepEqual(await channels.findById(created.id), created);
+    assert.deepEqual(await channels.findForMember(owner, created.id), {
+      channel: created,
+      role: "owner",
+      historyFrom: null,
+    });
+    assert.equal(created.ownerId, owner);
     assert.equal(await channels.findById(randomUUID()), null);
 
-    const listed = await channels.list(100);
-    assert.ok(listed.some((c) => c.id === created.id));
-    assert.equal((await channels.list(1)).length, 1);
+    const listed = await channels.listForMember(owner, 100);
+    assert.ok(listed.some((c) => c.channel.id === created.id));
+    assert.equal((await channels.listForMember(owner, 1)).length, 1);
 
-    const disabled = await channels.disable(created.id);
+    const disabled = await channels.disable(owner, created.id);
     assert.equal(disabled.status, "disabled");
-    assert.equal((await channels.disable(created.id)).status, "disabled");
-    assert.equal(await channels.disable(randomUUID()), null);
+    assert.equal(
+      (await channels.disable(owner, created.id)).status,
+      "disabled",
+    );
+    assert.equal(await channels.disable(owner, randomUUID()), null);
   }));
 
 test("channel constraints reject out-of-range settings at the database", async () => {
   await inRolledBackTransaction(async (client) => {
+    const owner = await makeOwner(client);
     const channels = new PostgresChannelRepository(client);
     await client.query("SAVEPOINT s");
     await assert.rejects(
       channels.create({
+        ownerId: owner,
         type: "chat",
         name: unique(),
         retentionCount: 1001,
@@ -124,6 +161,7 @@ test("channel constraints reject out-of-range settings at the database", async (
     await client.query("ROLLBACK TO SAVEPOINT s");
     await assert.rejects(
       channels.create({
+        ownerId: owner,
         type: "video",
         name: unique(),
         retentionCount: 5,
@@ -136,17 +174,20 @@ test("channel constraints reject out-of-range settings at the database", async (
 
 test("appending trims to the retention count and paging walks newest to oldest", () =>
   inRolledBackTransaction(async (client) => {
+    const owner = await makeOwner(client);
     const devices = new PostgresDeviceRepository(client);
     const channels = new PostgresChannelRepository(client);
     const messages = new PostgresMessageRepository(client);
-    const device = await devices.create("Message test device");
+    const device = await devices.create(owner, "Message test device");
     const chat = await channels.create({
+      ownerId: owner,
       type: "chat",
       name: unique(),
       retentionCount: 3,
       maxPayloadBytes: 65536,
     });
     const other = await channels.create({
+      ownerId: owner,
       type: "chat",
       name: unique(),
       retentionCount: 3,
@@ -210,11 +251,13 @@ test("appending trims to the retention count and paging walks newest to oldest",
 
 test("JSON payloads of every kind round-trip through jsonb", () =>
   inRolledBackTransaction(async (client) => {
+    const owner = await makeOwner(client);
     const devices = new PostgresDeviceRepository(client);
     const channels = new PostgresChannelRepository(client);
     const messages = new PostgresMessageRepository(client);
-    const device = await devices.create("Payload test device");
+    const device = await devices.create(owner, "Payload test device");
     const channel = await channels.create({
+      ownerId: owner,
       type: "json",
       name: unique(),
       retentionCount: 50,
@@ -238,6 +281,7 @@ test("JSON payloads of every kind round-trip through jsonb", () =>
         retentionCount: 50,
       });
       assert.deepEqual(stored.payload, payload);
+      assert.equal(stored.replyTo, null);
     }
     const listed = await messages.recent(channel.id, 50);
     assert.deepEqual(listed.map((m) => m.payload).reverse(), payloads);
@@ -245,12 +289,14 @@ test("JSON payloads of every kind round-trip through jsonb", () =>
 
 test("after() returns only newer messages, oldest first, for one channel", () =>
   inRolledBackTransaction(async (client) => {
+    const owner = await makeOwner(client);
     const devices = new PostgresDeviceRepository(client);
     const channels = new PostgresChannelRepository(client);
     const messages = new PostgresMessageRepository(client);
-    const device = await devices.create("Replay test device");
+    const device = await devices.create(owner, "Replay test device");
     const make = () =>
       channels.create({
+        ownerId: owner,
         type: "chat",
         name: unique(),
         retentionCount: 50,
@@ -291,9 +337,11 @@ test("read positions only move forward and are listed with device names", () =>
     const messages = new PostgresMessageRepository(client);
     const receipts = new PostgresReceiptRepository(client);
     const devices = new PostgresDeviceRepository(client);
-    const sender = await devices.create(unique());
-    const reader = await devices.create(unique());
+    const owner = await makeOwner(client);
+    const sender = await devices.create(owner, unique());
+    const reader = await devices.create(owner, unique());
     const channel = await channels.create({
+      ownerId: owner,
       name: unique(),
       type: "chat",
       retentionCount: 10,
@@ -324,39 +372,50 @@ test("read positions only move forward and are listed with device names", () =>
 
 test("assignments drive a token's channels; channels, devices and tokens can be edited", () =>
   inRolledBackTransaction(async (client) => {
-    const { PostgresAssignmentRepository, PostgresCredentialRepository } =
-      await import("../dist/index.js");
+    const owner = await makeOwner(client);
     const channels = new PostgresChannelRepository(client);
     const assignments = new PostgresAssignmentRepository(client);
     const devices = new PostgresDeviceRepository(client);
     const credentials = new PostgresCredentialRepository(client);
-    const device = await devices.create(unique());
+    const device = await devices.create(owner, unique());
     const a = await channels.create({
+      ownerId: owner,
       name: unique(),
       type: "chat",
       retentionCount: 5,
       maxPayloadBytes: 1024,
     });
     const b = await channels.create({
+      ownerId: owner,
       name: unique(),
       type: "chat",
       retentionCount: 5,
       maxPayloadBytes: 1024,
     });
 
-    assert.equal(await assignments.assign(device.id, a.id), true);
+    assert.equal(await assignments.assign(owner, device.id, a.id), true);
     assert.equal(
-      await assignments.assign(device.id, a.id),
+      await assignments.assign(owner, device.id, a.id),
       true,
       "repeat is a no-op",
     );
-    assert.equal(await assignments.assign(device.id, randomUUID()), false);
-    assert.equal(await assignments.assign(randomUUID(), a.id), false);
-    await assignments.assign(device.id, b.id);
-    assert.equal((await assignments.list({ deviceId: device.id })).length, 2);
-    assert.equal((await assignments.list({ channelId: a.id })).length, 1);
+    assert.equal(
+      await assignments.assign(owner, device.id, randomUUID()),
+      false,
+    );
+    assert.equal(await assignments.assign(owner, randomUUID(), a.id), false);
+    await assignments.assign(owner, device.id, b.id);
+    assert.equal(
+      (await assignments.list(owner, { deviceId: device.id })).length,
+      2,
+    );
+    assert.equal(
+      (await assignments.list(owner, { channelId: a.id })).length,
+      1,
+    );
 
     const token = await credentials.create({
+      ownerId: owner,
       deviceId: device.id,
       verifier: Buffer.alloc(32, 1),
       scopes: ["channel:read"],
@@ -370,45 +429,245 @@ test("assignments drive a token's channels; channels, devices and tokens can be 
       [...record.assignedChannelIds].sort(),
       [a.id, b.id].sort(),
     );
-    assert.equal(await assignments.unassign(device.id, b.id), true);
-    assert.equal(await assignments.unassign(device.id, b.id), false);
+    assert.equal(await assignments.unassign(owner, device.id, b.id), true);
+    assert.equal(await assignments.unassign(owner, device.id, b.id), false);
     record = await credentials.findForAuthentication(token.id);
     assert.deepEqual(record.assignedChannelIds, [a.id]);
 
-    const edited = await credentials.update(token.id, {
+    const edited = await credentials.update(owner, token.id, {
       label: null,
       scopes: ["channel:read", "channel:publish"],
     });
     assert.equal(edited.label, null);
     assert.deepEqual(edited.scopes, ["channel:read", "channel:publish"]);
-    await credentials.revoke(token.id, new Date());
-    assert.equal(await credentials.update(token.id, { label: "x" }), null);
+    await credentials.revoke(owner, token.id, new Date());
+    assert.equal(
+      await credentials.update(owner, token.id, { label: "x" }),
+      null,
+    );
 
     assert.equal(
-      (await channels.update(a.id, { name: "Renamed", retentionCount: 9 }))
-        .retentionCount,
+      (
+        await channels.update(owner, a.id, {
+          name: "Renamed",
+          retentionCount: 9,
+        })
+      ).retentionCount,
       9,
     );
     // A unique violation aborts a transaction, so isolate it in a savepoint.
     await client.query("SAVEPOINT conflict");
     assert.equal(
-      await channels.update(a.id, { name: b.name.toUpperCase() }),
+      await channels.update(owner, a.id, { name: b.name.toUpperCase() }),
       "name_taken",
     );
     await client.query("ROLLBACK TO SAVEPOINT conflict");
-    assert.equal(await channels.update(randomUUID(), { name: "x" }), null);
     assert.equal(
-      (await channels.update(a.id, { status: "disabled" })).status,
+      await channels.update(owner, randomUUID(), { name: "x" }),
+      null,
+    );
+    assert.equal(
+      (await channels.update(owner, a.id, { status: "disabled" })).status,
       "disabled",
     );
     assert.deepEqual((await channels.findByIds([a.id, b.id])).length, 2);
     assert.equal(
       (
-        await devices.update(device.id, {
+        await devices.update(owner, device.id, {
           name: "New name",
           status: "disabled",
         })
       ).status,
       "disabled",
     );
+  }));
+
+const newChannel = (ownerId, name = unique()) => ({
+  ownerId,
+  name,
+  type: "chat",
+  retentionCount: 5,
+  maxPayloadBytes: 1024,
+});
+
+test("another owner cannot see, rename, update, or disable a channel", () =>
+  inRolledBackTransaction(async (client) => {
+    const a = await makeOwner(client);
+    const b = await makeOwner(client);
+    const channels = new PostgresChannelRepository(client);
+    const mine = await channels.create(newChannel(a));
+    const theirs = await channels.create(newChannel(b));
+
+    assert.equal(await channels.findForMember(b, mine.id), null);
+    assert.deepEqual(await channels.findForMember(a, mine.id), {
+      channel: mine,
+      role: "owner",
+      historyFrom: null,
+    });
+    // findById is unscoped on purpose (device access path).
+    assert.deepEqual(await channels.findById(mine.id), mine);
+    assert.deepEqual(
+      (await channels.listForMember(b, 100)).map((c) => c.channel.id),
+      [theirs.id],
+    );
+    assert.deepEqual(
+      (await channels.listForMember(a, 100)).map((c) => c.channel.id),
+      [mine.id],
+    );
+    assert.equal(await channels.update(b, mine.id, { name: "Hijack" }), null);
+    assert.equal(
+      await channels.update(b, mine.id, { status: "disabled" }),
+      null,
+    );
+    assert.equal(await channels.disable(b, mine.id), null);
+    assert.deepEqual((await channels.findForMember(a, mine.id)).channel, mine);
+  }));
+
+test("a channel name is unique per owner, not across owners", () =>
+  inRolledBackTransaction(async (client) => {
+    const a = await makeOwner(client);
+    const b = await makeOwner(client);
+    const channels = new PostgresChannelRepository(client);
+    const name = unique();
+    assert.ok(await channels.create(newChannel(a, name)));
+    assert.ok(
+      await channels.create(newChannel(b, name.toUpperCase())),
+      "same name under another owner is fine",
+    );
+    assert.equal(
+      await channels.create(newChannel(a, name.toUpperCase())),
+      null,
+      "twice under one owner is not",
+    );
+
+    // Renaming into the other owner's name is allowed; into your own is not.
+    const other = await channels.create(newChannel(a));
+    await client.query("SAVEPOINT conflict");
+    assert.equal(
+      await channels.update(a, other.id, { name: name.toUpperCase() }),
+      "name_taken",
+    );
+    await client.query("ROLLBACK TO SAVEPOINT conflict");
+    const bOwn = await channels.create(newChannel(b));
+    assert.equal(
+      (await channels.update(b, bOwn.id, { name: `${name}-2` }))?.name,
+      `${name}-2`,
+    );
+  }));
+
+test("assignment needs the device and the channel to share the owner", () =>
+  inRolledBackTransaction(async (client) => {
+    const a = await makeOwner(client);
+    const b = await makeOwner(client);
+    const devices = new PostgresDeviceRepository(client);
+    const channels = new PostgresChannelRepository(client);
+    const assignments = new PostgresAssignmentRepository(client);
+    const deviceA = await devices.create(a, unique());
+    const deviceB = await devices.create(b, unique());
+    const channelA = await channels.create(newChannel(a));
+    const channelB = await channels.create(newChannel(b));
+
+    // Mixed owners fail in both directions, whoever asks.
+    for (const owner of [a, b]) {
+      assert.equal(
+        await assignments.assign(owner, deviceA.id, channelB.id),
+        false,
+      );
+      assert.equal(
+        await assignments.assign(owner, deviceB.id, channelA.id),
+        false,
+      );
+    }
+    // Owner B cannot assign A's pair even though both belong to A.
+    assert.equal(await assignments.assign(b, deviceA.id, channelA.id), false);
+    assert.deepEqual(await assignments.list(a, {}), []);
+    assert.deepEqual(await assignments.list(b, {}), []);
+
+    assert.equal(await assignments.assign(a, deviceA.id, channelA.id), true);
+    assert.equal(await assignments.assign(b, deviceB.id, channelB.id), true);
+    assert.deepEqual(
+      (await assignments.list(a, {})).map((x) => [x.deviceId, x.channelId]),
+      [[deviceA.id, channelA.id]],
+    );
+    assert.deepEqual(
+      (await assignments.list(b, {})).map((x) => [x.deviceId, x.channelId]),
+      [[deviceB.id, channelB.id]],
+    );
+    assert.deepEqual(
+      await assignments.list(b, { deviceId: deviceA.id }),
+      [],
+      "filtering by another owner's device reveals nothing",
+    );
+    assert.deepEqual(await assignments.list(b, { channelId: channelA.id }), []);
+
+    // A repeat by the wrong owner is not a "no-op success", and they
+    // cannot remove it either.
+    assert.equal(await assignments.assign(b, deviceA.id, channelA.id), false);
+    assert.equal(await assignments.unassign(b, deviceA.id, channelA.id), false);
+    assert.equal((await assignments.list(a, {})).length, 1);
+    assert.equal(await assignments.unassign(a, deviceA.id, channelA.id), true);
+  }));
+
+test("a reply keeps its target id, is checked per channel, and outlives trimming", () =>
+  inRolledBackTransaction(async (client) => {
+    const owner = await makeOwner(client);
+    const devices = new PostgresDeviceRepository(client);
+    const channels = new PostgresChannelRepository(client);
+    const messages = new PostgresMessageRepository(client);
+    const device = await devices.create(owner, "Reply test device");
+    const make = () =>
+      channels.create({
+        ownerId: owner,
+        type: "chat",
+        name: unique(),
+        retentionCount: 2,
+        maxPayloadBytes: 65536,
+      });
+    const chat = await make();
+    const other = await make();
+    const append = (channelId, text, replyTo) =>
+      messages.append({
+        channelId,
+        senderDeviceId: device.id,
+        type: "chat.message",
+        payload: { text },
+        replyTo,
+        retentionCount: 2,
+      });
+
+    const original = await append(chat.id, "original");
+    const reply = await append(chat.id, "reply", original.id);
+    assert.equal(reply.replyTo, original.id);
+    assert.equal(original.replyTo, null);
+    assert.equal(await messages.existsInChannel(chat.id, original.id), true);
+    assert.equal(await messages.existsInChannel(other.id, original.id), false);
+
+    // Retention (2) trims the original; the reply keeps pointing at it.
+    await append(chat.id, "newest");
+    assert.equal(await messages.existsInChannel(chat.id, original.id), false);
+    const [kept] = (await messages.recent(chat.id, 10)).reverse();
+    assert.equal(kept.replyTo, original.id);
+  }));
+
+test("the encrypted flag defaults to false and only the owner can change it", () =>
+  inRolledBackTransaction(async (client) => {
+    const owner = await makeOwner(client);
+    const stranger = await makeOwner(client);
+    const channels = new PostgresChannelRepository(client);
+    const channel = await channels.create({
+      ownerId: owner,
+      type: "chat",
+      name: unique(),
+      retentionCount: 5,
+      maxPayloadBytes: 65536,
+    });
+    assert.equal(channel.encrypted, false);
+    assert.equal(
+      await channels.update(stranger, channel.id, { encrypted: true }),
+      null,
+    );
+    const on = await channels.update(owner, channel.id, { encrypted: true });
+    assert.equal(on.encrypted, true);
+    const off = await channels.update(owner, channel.id, { name: unique() });
+    assert.equal(off.encrypted, true, "other edits leave it alone");
   }));

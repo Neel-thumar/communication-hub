@@ -118,16 +118,27 @@ async function start(
       disable: async () => null,
     },
     messages,
-    admin: {
+    accounts: {
       login: async () => null,
       authenticate: async (token) =>
         token === "hubs_token"
           ? {
-              admin: { id: "a", username: "root" },
+              account: {
+                id: "a",
+                username: "root",
+                role: "user",
+                status: "active",
+                createdAt,
+              },
               session: { id: "s", csrfToken: "csrf" },
             }
           : null,
       logout: async () => {},
+      signUp: async () => null,
+      list: async () => [],
+      createSignupLink: async () => null,
+      listSignupLinks: async () => [],
+      revokeSignupLink: async () => false,
     },
     cookieSecure: false,
     trustedProxyHops,
@@ -312,7 +323,7 @@ test("WebSocket and REST share the address budget behind one trusted proxy", asy
   const { api, url } = await start(t, { authFailures, trustedProxyHops: 1 });
   const headers = { "x-forwarded-for": "1.1.1.1, 10.1.2.3" };
   assert.equal(
-    (await api.inject({ url: "/api/v1/admin/me", headers })).statusCode,
+    (await api.inject({ url: "/api/v1/auth/me", headers })).statusCode,
     401,
   );
   assert.equal(
@@ -486,7 +497,7 @@ test("revoking a credential over REST cuts its live connection at once", async (
   const response = await api.inject({
     method: "DELETE",
     url: `/api/v1/credentials/${credA}`,
-    headers: { cookie: "hub_admin_session=hubs_token", "x-csrf-token": "csrf" },
+    headers: { cookie: "hub_session=hubs_token", "x-csrf-token": "csrf" },
   });
   assert.equal(response.statusCode, 204);
 

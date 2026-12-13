@@ -105,3 +105,11 @@ export const ShieldIcon = (p: IconProps) => (
     <path d="M9 12l2.2 2.2L15.5 10" />
   </Icon>
 );
+
+export const PeopleIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <circle cx="9" cy="8" r="3.2" />
+    <path d="M3 19c.6-3.2 3-5 6-5s5.4 1.8 6 5" />
+    <path d="M16 5.2a3 3 0 010 5.6M18 14.4c1.6.6 2.7 2.2 3 4.6" />
+  </Icon>
+);

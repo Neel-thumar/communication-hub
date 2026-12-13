@@ -8,17 +8,21 @@
 ## Concepts
 - Device: named client identity. Credential/token: bearer secret for one device
   (scopes: channel:read, channel:publish, device:read, device:write). Created
-  by a human admin, shown once. You cannot create your own.
+  by the account that owns the device, shown once. You cannot create your own.
 - Channel: type "chat" (payload exactly {"text": 1-2000 chars}) or "json" (any
   non-null JSON up to maxPayloadBytes, max 65536 bytes, depth 32). Only the
   newest retentionCount messages are kept (default 30, max 1000).
-- Assignment: an admin grants a device channels. A token reaches only its
+- Account: a person (role "user" or "admin"); owns devices, channels and tokens and
+  sees only its own. Signup is invite-only (admins create signup links).
+- Assignment: an account grants one of its devices one of its channels. A token reaches only its
   device's channels, optionally narrowed by allowedChannelIds (empty = all).
 
 ## Auth
 - Device: header `Authorization: Bearer <token>`.
-- Admin: POST /api/v1/admin/login {"username","password"} sets an HttpOnly
-  cookie and returns csrfToken; state changes need header `X-CSRF-Token`.
+- Account: POST /api/v1/auth/login {"username","password"} sets an HttpOnly
+  cookie and returns {account:{id,username,role},csrfToken}; state changes need
+  header `X-CSRF-Token`. POST /api/v1/auth/signup {"invite","username","password"}
+  makes a user from an admin's signup link (the invite token comes from /signup#<token>).
 
 ## Errors
 Body: {"error":{"code","message","requestId"}}
@@ -34,34 +38,75 @@ Body: {"error":{"code","message","requestId"}}
 - GET /api/v1/devices/me/channels         [channel:read]  {device, scopes, expiresAt, channels[]} = channels usable now
 - PATCH /api/v1/devices/me {"name"}       [device:write]  rename self
 - POST /api/v1/device/login {"deviceName","token"}  no auth; same reply as /devices/me/channels
-- POST /api/v1/channels/{id}/messages {"payload": ...}  [channel:publish]  201 message
+- POST /api/v1/channels/{id}/messages {"payload": ..., "replyTo"?: "<message id>"}  [channel:publish]  201 message
+    replyTo must be a message in the same channel (else 400); it is returned as `replyTo` (id or null).
 - GET  /api/v1/channels/{id}/messages?limit=&before=&after=&peek=  [channel:read]
     limit 1-100 (default 30). Default order newest first; {"messages":[],"nextCursor":string|null,"readers":[],"devices":[]}.
     before=<nextCursor> pages to older. after=<cursor> returns messages newer than
     cursor, OLDEST first (use for polling). A token GET marks messages read for
     this device unless peek=true. Cursors are numeric strings, increasing.
 
-Message: {id, channelId, senderDeviceId, type, payload, createdAt, cursor}
-Channel: {id, type, name, status, retentionCount, maxPayloadBytes, createdAt}
+Message: {id, channelId, senderDeviceId, type, payload, createdAt, cursor, replyTo}
+replyTo: id of the message this answers, or null. Retention may delete the original; the reply
+keeps the id, so show "original removed" when that id is not among your messages.
+
+## Optional encryption (enc1), when channel.encrypted is true
+Server never has keys; it only checks the payload looks like the envelope (else 400).
+- Key: 32 random bytes as base64url. keyId = first 8 hex chars of SHA-256(key bytes).
+  Test vector: bytes 00..1f (base64url AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8) -> keyId 630dcd29.
+- Cipher AES-256-GCM, fresh 12-byte IV per message, no AAD; output = base64url(iv + ciphertext + tag).
+- chat channel payload: {"text":"enc1.<keyId>.<output>"} (plaintext up to 2000 chars; envelope up to 11000).
+- json channel payload: {"enc":"1","kid":"<keyId>","ct":"<output>"} (plaintext = JSON.stringify(value)).
+- Without the key, show "Encrypted message"; if keyId differs from yours, the key is wrong.
+- Pre-encryption messages stay plain. Metadata (sender, time, size, channel) is still visible to the server.
+Full JavaScript example: /docs/api#encryption
+
+## Sync recipe (fetch only what is new)
+1. First load: GET .../messages?limit=100 (newest first). Store the highest cursor as SYNC.
+   Page older history only on demand with before=<nextCursor>.
+2. Then: GET .../messages?after=$SYNC&peek=true -> only newer messages, oldest first (empty = tiny
+   reply). Set SYNC to the last cursor returned; repeat while a full page comes back.
+3. WebSocket: subscribe with after=$SYNC to replay what you missed; if truncated=true finish over REST.
+4. Dedupe by id; keep SYNC and messages per channel; retention deletes old messages on the server.
+Channel: {id, type, name, status, retentionCount, maxPayloadBytes, encrypted, createdAt}
 
 ## Health
 - GET /api/v1/health -> {"status":"ok"}; GET /api/v1/ready -> 200 ready / 503 (touches the database).
 
-## Admin endpoints (session cookie; CSRF = X-CSRF-Token required)
-- GET /admin/me, POST /admin/logout (CSRF), GET /admin/operations
+## Account endpoints (session cookie; CSRF = X-CSRF-Token required)
+Everything here is scoped to the signed-in account: another account's resource is 404.
+- GET /auth/me, POST /auth/logout (CSRF)
 - GET /devices?limit=, POST /devices {"name"} (CSRF), PATCH /devices/{id} {name,status} (CSRF), POST /devices/{id}/disable (CSRF)
+- POST /devices/{id}/pairing-code {scopes?,ttlDays?} (CSRF, own device) -> {code:"ABCD-EFGH", expiresAt}; shown once, 10 minutes, one use. POST /pair {code} (public, rate limited) -> {deviceName, token, scopes, expiresAt}; bad/used/expired = same 400. The chat page also takes the link /linkwell-chat#pair=ABCD-EFGH.
 - GET /credentials?limit=&deviceId=, POST /credentials {deviceId,scopes,allowedChannelIds?,ttlDays?(default 90,max 365),label?} (CSRF; returns token once),
   PATCH /credentials/{id} {label|null,scopes,allowedChannelIds,ttlDays} (CSRF), DELETE /credentials/{id} (CSRF, 204)
-- GET /channels?limit=, POST /channels {type,name,retentionCount?,maxPayloadBytes?} (CSRF), PATCH /channels/{id} {name,retentionCount,maxPayloadBytes,status} (CSRF; type is permanent), POST /channels/{id}/disable (CSRF)
+- GET /channels?limit= (channels you belong to, each with your "role": owner|member|readonly), GET /channels/{id}/members (also with a device bearer token that has channel:read: accounts only, no guests), PATCH /channels/{id}/members/{accountId} {role: member|readonly} (CSRF, owner only), DELETE /channels/{id}/members/{accountId} (CSRF, owner only, 204), POST /channels/{id}/leave (CSRF, 204)
+- Sharing (members create invitations; the owner sees all, a member only their own; read-only members cannot invite):
+  POST /channels/{id}/invites (CSRF) {audience: "account"|"anyone", role: "member"|"readonly", ttlDays 1-90 (default 7), maxUses 1-10000|null=unlimited (default 1), requireApproval, history: "all"|"from_join" (default from_join: newcomers only see messages sent after they join; "all" shows what is still stored), label?} -> 201 {invite, token}; the token is shown once. Share the link <origin>/join#<token> (the token stays in the URL fragment).
+  GET /channels/{id}/invites, DELETE /channels/{id}/invites/{inviteId} (CSRF, 204)
+- Joining (public, no session): POST /invites/preview {token}; POST /invites/accept {token} (signed in, CSRF) -> {status: joined|pending|already_member, channelId};
+  POST /invites/guest {token, displayName 1-40 chars} (only "anyone" links) -> {status:"joined", token, deviceId, displayName, channelId} or {status:"pending", requestToken}.
+  Use the guest token as a normal bearer token (Authorization: Bearer <token>); it is channel-scoped. Poll POST /invites/guest/status {requestToken} -> pending | denied | gone | joined (with the token, delivered once). A bad link is always a generic 400.
+- Owner only: GET /channels/{id}/requests, POST /channels/{id}/requests/{requestId}/approve|deny (CSRF, 204), GET /channels/{id}/guests, DELETE /channels/{id}/guests/{guestId} (CSRF), GET /channels/{id}/blocks, POST /channels/{id}/blocks {accountId} (CSRF; removes and bars a member), DELETE /channels/{id}/blocks/{accountId} (CSRF)
+- View as device (cookie, your own devices; reads are recorded as that device): GET /devices/{id}/session, GET /devices/{id}/channels/{channelId}/messages?limit=&before=&after=&peek=, POST /devices/{id}/channels/{channelId}/messages {"payload"} (CSRF, 201; 403 on a read-only channel)
+- POST /channels {type,name,retentionCount?,maxPayloadBytes?} (CSRF), PATCH /channels/{id} {name,retentionCount,maxPayloadBytes,status,encrypted} (CSRF, owner only; type is permanent), POST /channels/{id}/disable (CSRF)
 - GET /assignments?deviceId=&channelId=, PUT|DELETE /devices/{id}/channels/{channelId} (CSRF, 204)
-- GET /channels/{id}/messages as admin (read only; admins cannot publish)
-- GET /audit-events?limit=&before=&action=&prefix=
+- GET /channels/{id}/messages with the cookie (channels you own; read only, cannot publish)
+
+## Admin-role endpoints (cookie of an account with role "admin"; others get 403)
+- GET /admin/operations, GET /admin/audit-events?limit=&before=&action=&prefix=
+- GET /admin/accounts (accounts + maxDevices/maxChannels (null = default) + deviceCount/channelCount + defaults), PATCH /admin/accounts/{id} {status?: active|disabled, maxDevices?, maxChannels?} (CSRF; users only, not yourself), DELETE /admin/accounts/{id} (CSRF, 204; removes the user's devices, channels, messages), POST /admin/accounts/{id}/reset-link (CSRF; {token, expiresAt, username}, shown once, 24 h; page /reset#<token>)
+- GET /admin/stats (counts and 24 h events), GET /admin/reports (metadata only), POST /admin/reports/{id}/resolve {action: dismiss|disable_channel} (CSRF)
+- Any account (not admin-only): POST /channels/{id}/report {reason} (CSRF, 204); POST /auth/reset {token,password} (public, 204)
+- Creating a device or channel past the account's limit is 403 ("You have reached your limit of N ...").
+- GET /admin/signup-links, POST /admin/signup-links {label?,maxUses?,ttlDays?} (CSRF; returns token once), DELETE /admin/signup-links/{id} (CSRF, 204)
+- Admins never see other accounts' devices, channels or messages.
 (all prefixed with /api/v1)
 
 ## WebSocket (optional; 404 on upgrade = disabled, use REST and do not retry)
 Connect to /api/v1/live with the Bearer header (browsers cannot; requests with an Origin header are refused).
 Frames are JSON with "version":1. Server sends hello first.
-- client: subscribe {requestId,channelId,after?}, unsubscribe {requestId,channelId}, publish {requestId,channelId,payload}, ping {requestId}
+- client: subscribe {requestId,channelId,after?}, unsubscribe {requestId,channelId}, publish {requestId,channelId,payload,replyTo?}, ping {requestId}
 - server: subscribed {replayed,truncated}, unsubscribed, published {messageId,cursor}, message {channelId,message}, subscription.ended {reason}, pong, error {code,message,retryAfterMs?}
 - Resume by passing last cursor as `after`; truncated=true means fetch the rest via REST.
 - Close 4401 = credential revoked/device disabled (stop); 1008 = too slow, reconnect and replay.

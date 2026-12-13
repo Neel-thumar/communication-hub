@@ -7,7 +7,7 @@ const deviceId = "11111111-1111-4111-8111-111111111111";
 const credentialId = "33333333-3333-4333-8333-333333333333";
 const channelId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const csrf = "csrf-value";
-const cookie = "hub_admin_session=hubs_token";
+const cookie = "hub_session=hubs_token";
 const adminHeaders = { cookie, "x-csrf-token": csrf };
 
 const device = {
@@ -44,7 +44,7 @@ function setup(t) {
         id: "e1",
         cursor: "7",
         occurredAt: at,
-        action: "admin.login.failed",
+        action: "account.login.failed",
         actorType: "anonymous",
         actorId: null,
         actorLabel: null,
@@ -78,18 +78,40 @@ function setup(t) {
     messages: {
       publish: async () => null,
       readAsDevice: async () => ({ messages: [], nextCursor: null }),
-      readAsAdmin: async () => ({ messages: [], nextCursor: null }),
+      readAsMember: async () => ({ messages: [], nextCursor: null }),
     },
-    admin: {
+    accounts: {
       login: async () => null,
       authenticate: async (token) =>
         token === "hubs_token"
           ? {
-              admin: { id: "a1", username: "root" },
+              account: {
+                id: "a1",
+                username: "root",
+                role: "admin",
+                status: "active",
+                createdAt: at,
+              },
               session: { id: "s1", csrfToken: csrf },
             }
-          : null,
+          : token === "hubs_user"
+            ? {
+                account: {
+                  id: "u1",
+                  username: "pat",
+                  role: "user",
+                  status: "active",
+                  createdAt: at,
+                },
+                session: { id: "s2", csrfToken: csrf },
+              }
+            : null,
       logout: async () => {},
+      signUp: async () => null,
+      list: async () => [],
+      createSignupLink: async () => null,
+      listSignupLinks: async () => [],
+      revokeSignupLink: async () => false,
     },
     audit: { record: async (event) => void recorded.push(event), list },
     cookieSecure: false,
@@ -98,7 +120,7 @@ function setup(t) {
   return { api, recorded, list };
 }
 
-test("state-changing admin actions are audited with the acting admin and client address", async (t) => {
+test("state-changing account actions are audited with the acting account and client address", async (t) => {
   const { api, recorded } = setup(t);
   const call = (method, url, payload) =>
     api.inject({
@@ -118,7 +140,7 @@ test("state-changing admin actions are audited with the acting admin and client 
   await call("DELETE", `/api/v1/credentials/${credentialId}`);
   await call("POST", "/api/v1/channels", { type: "chat", name: "general" });
   await call("POST", `/api/v1/channels/${channelId}/disable`);
-  await call("POST", "/api/v1/admin/logout");
+  await call("POST", "/api/v1/auth/logout");
 
   assert.deepEqual(
     recorded.map((event) => event.action),
@@ -129,11 +151,11 @@ test("state-changing admin actions are audited with the acting admin and client 
       "credential.revoked",
       "channel.created",
       "channel.disabled",
-      "admin.logout",
+      "account.logout",
     ],
   );
   for (const event of recorded) {
-    assert.equal(event.actorType, "admin");
+    assert.equal(event.actorType, "account");
     assert.equal(event.actorId, "a1");
     assert.equal(event.actorLabel, "root");
     assert.equal(event.ip, "10.0.0.5");
@@ -161,13 +183,13 @@ test("audit events are listed for admins only, with filters and a cursor", async
   const { api, list } = setup(t);
   const anonymous = await api.inject({
     method: "GET",
-    url: "/api/v1/audit-events",
+    url: "/api/v1/admin/audit-events",
   });
   assert.equal(anonymous.statusCode, 401);
 
   const res = await api.inject({
     method: "GET",
-    url: "/api/v1/audit-events?limit=5&before=9&prefix=admin.login",
+    url: "/api/v1/admin/audit-events?limit=5&before=9&prefix=account.login",
     headers: { cookie },
   });
   assert.equal(res.statusCode, 200);
@@ -178,7 +200,7 @@ test("audit events are listed for admins only, with filters and a cursor", async
         id: "e1",
         cursor: "7",
         occurredAt: "2026-12-01T00:00:00.000Z",
-        action: "admin.login.failed",
+        action: "account.login.failed",
         actorType: "anonymous",
         actorId: null,
         actorLabel: null,
@@ -192,7 +214,7 @@ test("audit events are listed for admins only, with filters and a cursor", async
     nextCursor: "7",
   });
   assert.deepEqual(list.mock.calls[0]?.arguments[0], {
-    filter: { actionPrefix: "admin.login" },
+    filter: { actionPrefix: "account.login" },
     limit: 5,
     before: "9",
   });
@@ -203,7 +225,7 @@ test("malformed audit queries are rejected", async (t) => {
   for (const query of ["limit=abc", "before=x", "action=A;B", "bogus=1"]) {
     const res = await api.inject({
       method: "GET",
-      url: `/api/v1/audit-events?${query}`,
+      url: `/api/v1/admin/audit-events?${query}`,
       headers: { cookie },
     });
     assert.equal(res.statusCode, 400, query);

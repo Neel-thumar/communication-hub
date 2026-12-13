@@ -6,15 +6,17 @@ Purpose: Map the implementation and point to its source notes.
 ## Project
 
 Private, API-first hub for trusted devices and scripts. The current slice
-provides health probes, a device registry, scoped device credentials, admin
-login (cookie session plus CSRF) with admin-only HTTP routes for devices,
-credentials, and channels, chat/JSON channels where devices publish and read
+provides health probes, invite-only accounts (one login; role `user` or
+`admin`; cookie session plus CSRF), per-account device registries, scoped device
+credentials and channels (each account sees only its own; admins add signup
+links, an account list, audit and operations but never see messages),
+chat/JSON channels where devices publish and read
 over REST or a WebSocket (`/api/v1/live`, with resume) with bounded retention,
-per-address and per-credential rate limits, an audit trail, plus a React admin
-console (`apps/admin-web`) for managing all of it. Access is device-centred: an admin assigns channels to a device, and the
+per-address and per-credential rate limits, an audit trail, plus a React
+console (`apps/admin-web`) for managing all of it. Access is device-centred: an account assigns its own channels to its own devices, and the
 device's tokens prove who it is. The same app serves public chat pages:
-`/commut-chat` (sign in with device name + token, sees all its channels) and
-`/commut-chat/new` (login-less: any token plus a chat ID). Read receipts come
+`/linkwell-chat` (sign in with device name + token, sees all its channels; supports replies and optional client-side encryption; old `/commut-chat` paths redirect with 308) and
+`/linkwell-chat/new` (login-less: any token plus a chat ID). Read receipts come
 from API fetches. The public home page is `/`; the admin console starts at `/overview`. Public docs live at `/docs`, `/docs/guide`, `/docs/api`,
 `/docs/agents`, plus plain-text `/llms.txt` for AI agents.
 
@@ -24,9 +26,9 @@ Node 24, pnpm 10, TypeScript project references, Fastify, PostgreSQL 16
 in Docker Compose, and dbmate; the console uses React, Vite, Tailwind, and
 vitest. Run `pnpm install --frozen-lockfile`,
 then `pnpm db:up` and `pnpm db:migrate` with a local `.env` (needs
-`CREDENTIAL_PEPPER`, 32+ chars; `ADMIN_COOKIE_SECURE=false` for plain HTTP).
+`CREDENTIAL_PEPPER`, 32+ chars; `ADMIN_COOKIE_SECURE=false` for plain HTTP). First admin: `pnpm --silent accounts create <name> --role admin`; operator `devices`/`credentials` commands need `--owner <username>`.
 Use `pnpm dev` for the API, `pnpm web:dev` for the console (port 5173), and
-`pnpm --silent devices|credentials|admin --help` after `pnpm build` for
+`pnpm --silent devices|credentials|accounts --help` after `pnpm build` for
 operator commands. Optional env: `TRUST_PROXY_HOPS`, `DATABASE_CONNECT_TIMEOUT_MS`,
 `LIVE_WEBSOCKET_ENABLED`, `AUDIT_RETENTION_DAYS`. `pnpm test`, `pnpm test:integration`, `pnpm web:test`, and
 `pnpm web:build` run the checks.
@@ -37,9 +39,9 @@ operator commands. Optional env: `TRUST_PROXY_HOPS`, `DATABASE_CONNECT_TIMEOUT_M
 - [apps/api/](./apps/api/_CONTEXT.md): Server and local command composition.
 - [apps/api/src/](./apps/api/src/_CONTEXT.md): Composition root, Fastify, WebSocket upgrade, configuration, and operator commands. Subfolders: [http/](./apps/api/src/http/_CONTEXT.md), [http/routes/](./apps/api/src/http/routes/_CONTEXT.md).
 - [apps/api/test/](./apps/api/test/_CONTEXT.md): Fastify and configuration tests.
-- [packages/domain/](./packages/domain/src/_CONTEXT.md): Framework-independent device, credential, admin, channel, and message model.
+- [packages/domain/](./packages/domain/src/_CONTEXT.md): Framework-independent account, device, credential, channel, and message model.
 - [packages/application/](./packages/application/_CONTEXT.md): Ports and use cases.
-- [packages/application/src/](./packages/application/src/_CONTEXT.md): Device registry, credential, admin auth, channel, message, audit services and the rate limiter.
+- [packages/application/src/](./packages/application/src/_CONTEXT.md): Device registry, credential, account (login, signup, roles), channel, message, audit services and the rate limiter.
 - [packages/application/test/](./packages/application/test/_CONTEXT.md): Storage-independent policy tests.
 - [packages/transport-websocket/](./packages/transport-websocket/_CONTEXT.md): Live protocol parsing and `LiveHub`. Subfolders: [src/](./packages/transport-websocket/src/_CONTEXT.md), [test/](./packages/transport-websocket/test/_CONTEXT.md).
 - [packages/auth/](./packages/auth/_CONTEXT.md): Secret HMAC and password scrypt adapters.
@@ -62,8 +64,10 @@ operator commands. Optional env: `TRUST_PROXY_HOPS`, `DATABASE_CONNECT_TIMEOUT_M
 - Work locally unless the user authorizes branches or pushes.
 - Never edit an applied migration or run migrations implicitly at startup.
 - Authentication failures must stay indistinguishable to the caller.
+- Tenancy: devices and channels have an owner; every repository management method takes `ownerId` and another owner's row is "not found". Admin pages return aggregates and account/invitation data only, never devices, channels or messages of others. Add a cross-tenant test for every new owner-scoped method.
+- Membership: `channel_members` is the source of truth for who is in a channel; a device reaches a channel only if it is attached AND its owner is a member (read-only members' devices can't publish). Owner-only actions (edit, disable, roles, removals) check the owner role or `channels.owner_id`.
 - Channel access = the device's assignments (`device_channels`) narrowed by the token's optional `allowedChannelIds` (empty = no narrowing). Deny by default: a device with no assignments reaches nothing. `CredentialService.authenticate` computes this, so `credential.allowedChannelIds` on a principal is the *effective* list.
-- Every state-changing admin route must call `requireAdmin` with `csrf: true` and then record an audit event; audit details must never hold secrets.
+- Every state-changing route must call `requireAccount` (or `requireAdmin` under `/admin/*`) with `csrf: true`, pass `auth.account.id` as the owner to the service (never an id from the request), and then record an audit event; audit details must never hold secrets.
 - New audit actions go in `auditActions` (`@hub/domain`) and `lib/audit.ts` in the console. New live frames go in `@hub/contracts` and `parseClientFrame`.
 - The console never imports backend packages (only `@hub/contracts` types) and renders message content as text, never HTML. New `HubApi` methods need a default in `apps/admin-web/src/test/fakeApi.ts`.
 - Run tool steps that write the same file one after another; parallel edits and appends can lose changes.
@@ -73,11 +77,11 @@ operator commands. Optional env: `TRUST_PROXY_HOPS`, `DATABASE_CONNECT_TIMEOUT_M
 
 ### README.md
 
-- Does: Documents local setup, probes, tests, operator commands, device credentials, the admin login and admin HTTP API, channels and messages, live delivery, rate limits, the audit trail, and the console.
+- Does: Documents local setup, probes, tests, operator commands, device credentials, accounts, signup links and the owner-scoped HTTP API, channels and messages, live delivery, rate limits, the audit trail, and the console.
 
 ### package.json, pnpm-workspace.yaml, pnpm-lock.yaml
 
-- Does: Define workspace, pinned tooling and entry points for checks, migrations, API, and `devices`/`credentials`/`admin` commands.
+- Does: Define workspace, pinned tooling and entry points for checks, migrations, API, and `devices`/`credentials`/`accounts` commands.
 
 ### tsconfig.json, tsconfig.base.json, eslint.config.js
 
@@ -99,6 +103,10 @@ operator commands. Optional env: `TRUST_PROXY_HOPS`, `DATABASE_CONNECT_TIMEOUT_M
 
 ## Decisions
 
+- 2026-12-13 Phases 1-3 of docs/adr/0010 are built: accounts and roles, invite-only signup, owner-scoped data, `/api/v1/auth/*` and `/api/v1/admin/*`, channel membership (owner/member/readonly), view-as-device, channel invite links (account or guest audience, approval, history limit), guests, blocks. Phase 4 added `replyTo` (REST and live) and the sync guide. Phase 5 added optional per-channel encryption (`channels.encrypted`, envelope check, browser-held keys) and replies, encryption and guest handoff in the chat page. The user app UX is still to come (phase 6).
+- 2026-12-13 A guest is a device owned by the channel owner with kind `guest`, a channel-scoped token and its own role/history floor in `channel_guests`, so the whole device API and WebSocket work for guests unchanged; they are hidden from owner device lists.
+
+
 - 2026-12-13 `/` is the public landing page; the admin Overview moved to `/overview` (Gate redirects unknown admin paths there).
 
 - 2026-12-13 Documentation is public static pages in the console plus `apps/admin-web/public/llms.txt`; keep both in step with API changes (see src/docs note).
@@ -115,16 +123,27 @@ operator commands. Optional env: `TRUST_PROXY_HOPS`, `DATABASE_CONNECT_TIMEOUT_M
 - 2026-12-13 Production defaults to REST-only (`LIVE_WEBSOCKET_ENABLED=true` opts in after restart); Messages auto-refresh is opt-in and visible-tab only, so idle clients need not keep serverless PostgreSQL awake.
 
 - 2026-12-13 Channel access moved from per-token lists to per-device assignments (migration backfilled existing allowlists), so admins grant a device chats once and every token follows; the device login page lists channels dynamically. Tokens with an empty list now mean "all assigned" instead of "none".
-- 2026-12-13 The public `/commut-chat` page keeps tokens and all personalisation (names, colours, nicknames) only in the visitor's browser. The server stores just read positions (`channel_reads`), so receipts need no per-message rows.
+- 2026-12-13 The public `/linkwell-chat` page keeps tokens and all personalisation (names, colours, nicknames) only in the visitor's browser. The server stores just read positions (`channel_reads`), so receipts need no per-message rows.
+
+- 2026-12-13 `messages.reply_to` is a plain uuid with no foreign key, because retention deletes rows and a reply must outlive its original; it is validated against the channel only when sending.
+
+- 2026-12-13 Encryption is client-side only (`enc1`, see ADR 0010 section 7): the server stores a flag and checks the envelope shape, never keys. Encrypted chat text may be up to 11,000 characters (ciphertext of 2000 characters).
+- 2026-12-13 Product rename: public chat routes are `/linkwell-chat` and `/linkwell-chat/new`; the old addresses redirect. Chat `localStorage` keys keep their `commut-chat` names on purpose.
+
+- 2026-12-13 Admin extras (phase 6, admin half): suspend/delete users, per-account limits, one-time reset links, platform stats, member reports. Admins act on accounts and read counts only; they never see devices, channels, names or messages of others.
+
+- 2026-12-13 Friendly user app (phase 6, user half): preset device cards, `/start` guided setup, pairing by short code or QR (`/pair`) instead of pasting tokens, drag a device onto a chat, a welcome chat at signup, and the raw pages (Credentials, Access, Messages) grouped under "Advanced" in the nav. Page names and routes are unchanged so existing links keep working.
 
 ## Open items
 
-- No MFA, and no password reset over HTTP (operator `admin set-password` only).
-- Expired admin sessions are never deleted; add a cleanup job.
+- No MFA. Admins reset their own password only with `accounts set-password`; users get an admin-issued reset link.
+- Only device and channel counts are limited per account (default 50 each); no message-storage or member quotas. Suspending an account does not drop an already open WebSocket until the hub's periodic revalidation.
+- Expired account sessions are never deleted; add a cleanup job.
 - Rate limits and live connections are per process; several API replicas need a shared fan-out (e.g. `LISTEN/NOTIFY`) and shared limits. A per-account lockout can still be triggered by guessing a username.
 - JSON channels have no JSON Schema validation (size and depth limits only); no message TTL or scheduled retention job.
 - Device activity (connect, publish) isn't audited; the audit trail isn't tamper-evident.
 - The console uses manual refresh or optional Messages polling, not a live feed (an admin feed needs a cookie plus `Origin` check against cross-site WebSocket hijacking).
 - Hosted follow-up: verify readiness after sleep, proxy behavior, and usage. Release status and owner-only settings live under `neel/`.
+- Guests are anonymous: removing one can't stop them rejoining through an open link (revoke the link). No quotas beyond per-channel caps yet.
 - Future features: Python client/CLI and JSON-schema or API-bridge channels.
 - Chat page: tokens sit in `localStorage` (readable by any script on the origin, which CSP restricts); no push notifications or typing indicators; read receipts only see REST fetches, not WebSocket-delivered messages.

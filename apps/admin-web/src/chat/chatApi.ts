@@ -3,7 +3,9 @@ import type {
   DeviceMeResponse,
   DeviceSessionResponse,
   MessageDto,
+  MemberListResponse,
   MessageListResponse,
+  PairResponse,
 } from "@hub/contracts";
 
 export type ChatErrorKind =
@@ -36,7 +38,12 @@ export interface ChatApi {
     channelId: string,
     options?: ListOptions,
   ): Promise<MessageListResponse>;
-  send(token: string, channelId: string, text: string): Promise<MessageDto>;
+  send(
+    token: string,
+    channelId: string,
+    text: string,
+    replyTo?: string,
+  ): Promise<MessageDto>;
   me(token: string): Promise<DeviceMeResponse | null>;
   /** Device sign-in: the token plus the device's name. */
   deviceLogin(
@@ -45,6 +52,10 @@ export interface ChatApi {
   ): Promise<DeviceSessionResponse>;
   /** The device's current channels (needs `channel:read`). */
   channels(token: string): Promise<DeviceSessionResponse>;
+  /** Trades a one-time pairing code for the device's token (no sign-in). */
+  pair(code: string): Promise<PairResponse>;
+  /** Who is in the channel (accounts only; needs `channel:read`). */
+  members(token: string, channelId: string): Promise<MemberListResponse>;
   /** Needs the `device:write` scope. */
   renameDevice(token: string, name: string): Promise<DeviceDto>;
 }
@@ -58,7 +69,7 @@ const messages: Record<number, [ChatErrorKind, string]> = {
 
 async function call<T>(
   fetcher: typeof fetch,
-  token: string,
+  token: string | null,
   path: string,
   init?: RequestInit,
 ): Promise<T> {
@@ -69,7 +80,7 @@ async function call<T>(
       cache: "no-store",
       headers: {
         ...init?.headers,
-        Authorization: `Bearer ${token}`,
+        ...(token !== null && { Authorization: `Bearer ${token}` }),
         ...(init?.body && { "Content-Type": "application/json" }),
       },
     });
@@ -106,10 +117,13 @@ export function createChatApi(fetcher: typeof fetch = fetch): ChatApi {
       const qs = query.size > 0 ? `?${query}` : "";
       return call(fetcher, token, `${base(channelId)}${qs}`);
     },
-    send(token, channelId, text) {
+    send(token, channelId, text, replyTo) {
       return call(fetcher, token, base(channelId), {
         method: "POST",
-        body: JSON.stringify({ payload: { text } }),
+        body: JSON.stringify({
+          payload: { text },
+          ...(replyTo && { replyTo }),
+        }),
       });
     },
     deviceLogin: (deviceName, token) =>
@@ -117,6 +131,17 @@ export function createChatApi(fetcher: typeof fetch = fetch): ChatApi {
         method: "POST",
         body: JSON.stringify({ deviceName, token }),
       }),
+    pair: (code) =>
+      call(fetcher, null, "/api/v1/pair", {
+        method: "POST",
+        body: JSON.stringify({ code }),
+      }),
+    members: (token, channelId) =>
+      call(
+        fetcher,
+        token,
+        `/api/v1/channels/${encodeURIComponent(channelId)}/members`,
+      ),
     channels: (token) => call(fetcher, token, "/api/v1/devices/me/channels"),
     renameDevice: (token, name) =>
       call(fetcher, token, "/api/v1/devices/me", {

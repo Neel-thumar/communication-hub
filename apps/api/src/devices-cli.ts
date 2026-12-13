@@ -8,16 +8,33 @@ import {
   PostgresAuditRepository,
   PostgresDeviceRepository,
 } from "@hub/persistence-postgres";
+import { InputError } from "@hub/application";
+import { parseArgs } from "node:util";
 import { loadDatabaseUrl } from "./config.js";
+import { resolveOwner } from "./owner.js";
 
 const usage =
-  'Usage: pnpm devices register "Device name" | get <uuid> | disable <uuid>';
+  'Usage: pnpm devices register "Device name" --owner <username> | get <uuid> --owner <username> | disable <uuid> --owner <username>';
 
-async function main([command, value, ...rest]: string[]) {
-  if (command === "--help" && value === undefined) {
+async function main(argv: string[]) {
+  if (argv[0] === "--help" && argv.length === 1) {
     console.log(usage);
     return;
   }
+  let parsed: ReturnType<typeof parseArgs>;
+  try {
+    parsed = parseArgs({
+      args: argv,
+      allowPositionals: true,
+      options: { owner: { type: "string" } },
+    });
+  } catch {
+    console.error(usage);
+    process.exitCode = 2;
+    return;
+  }
+  const [command, value, ...rest] = parsed.positionals;
+  const ownerName = parsed.values["owner"] as string | undefined;
   if (
     value === undefined ||
     rest.length !== 0 ||
@@ -40,8 +57,9 @@ async function main([command, value, ...rest]: string[]) {
 
   const pool = createPostgresPool(databaseUrl);
   try {
+    const owner = await resolveOwner(pool, ownerName);
     const registry = new DeviceRegistry(new PostgresDeviceRepository(pool));
-    const device = await registry[command](value);
+    const device = await registry[command](owner.id, value);
     if (!device) {
       console.error("Device not found.");
       process.exitCode = 1;
@@ -66,7 +84,7 @@ async function main([command, value, ...rest]: string[]) {
 }
 
 main(process.argv.slice(2)).catch((err: unknown) => {
-  if (err instanceof DeviceInputError) {
+  if (err instanceof DeviceInputError || err instanceof InputError) {
     console.error(err.message);
     process.exitCode = 2;
     return;

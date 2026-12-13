@@ -262,6 +262,7 @@ class Connection implements LiveConnection {
       this.auth,
       frame.channelId,
       frame.payload,
+      frame.replyTo,
     );
     this.send({
       version: liveProtocolVersion,

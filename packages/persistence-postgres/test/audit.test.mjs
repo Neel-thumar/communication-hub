@@ -28,7 +28,7 @@ async function inRolledBackTransaction(run) {
 
 const record = (action, extra = {}) => ({
   action,
-  actorType: "admin",
+  actorType: "account",
   actorId: null,
   actorLabel: "root",
   targetType: null,
@@ -42,7 +42,7 @@ const record = (action, extra = {}) => ({
 test("audit events are stored, listed newest first, filtered and paged by cursor", () =>
   inRolledBackTransaction(async (client) => {
     const audit = new PostgresAuditRepository(client);
-    await audit.record(record("admin.login.failed", { ip: null }));
+    await audit.record(record("account.login.failed", { ip: null }));
     await audit.record(
       record("device.registered", {
         targetType: "device",
@@ -50,27 +50,27 @@ test("audit events are stored, listed newest first, filtered and paged by cursor
         details: { note: "x" },
       }),
     );
-    await audit.record(record("admin.login.succeeded"));
+    await audit.record(record("account.login.succeeded"));
 
     const [newest, middle, oldest] = await audit.list({}, 3);
-    assert.equal(newest?.action, "admin.login.succeeded");
+    assert.equal(newest?.action, "account.login.succeeded");
     assert.equal(middle?.action, "device.registered");
     assert.deepEqual(middle?.details, { note: "x" });
     assert.equal(middle?.targetLabel, "Laptop");
-    assert.equal(oldest?.action, "admin.login.failed");
+    assert.equal(oldest?.action, "account.login.failed");
     assert.equal(oldest?.ip, null);
     assert.ok(newest?.occurredAt instanceof Date);
 
     const older = await audit.list({}, 2, newest?.cursor);
     assert.deepEqual(
       older.map((event) => event.action),
-      ["device.registered", "admin.login.failed"],
+      ["device.registered", "account.login.failed"],
     );
 
-    const logins = await audit.list({ actionPrefix: "admin.login" }, 2);
+    const logins = await audit.list({ actionPrefix: "account.login" }, 2);
     assert.deepEqual(
       logins.map((event) => event.action),
-      ["admin.login.succeeded", "admin.login.failed"],
+      ["account.login.succeeded", "account.login.failed"],
     );
     const exact = await audit.list({ action: "device.registered" }, 1);
     assert.equal(exact[0]?.id, middle?.id);
@@ -81,15 +81,15 @@ test("audit events are stored, listed newest first, filtered and paged by cursor
 test("old audit events are deleted in batches and recent ones are kept", () =>
   inRolledBackTransaction(async (client) => {
     const audit = new PostgresAuditRepository(client);
-    await audit.record(record("admin.logout"));
+    await audit.record(record("account.logout"));
     await client.query(
       `INSERT INTO public.audit_events (action, actor_type, occurred_at)
-       VALUES ('admin.logout', 'admin', '2000-01-01T00:00:00Z')`,
+       VALUES ('account.logout', 'account', '2000-01-01T00:00:00Z')`,
     );
 
     const cutoff = new Date("2001-01-01T00:00:00Z");
     assert.equal(await audit.deleteOlderThan(cutoff, 1000), 1);
     assert.equal(await audit.deleteOlderThan(cutoff, 1000), 0);
     const [kept] = await audit.list({}, 1);
-    assert.equal(kept?.action, "admin.logout");
+    assert.equal(kept?.action, "account.logout");
   }));

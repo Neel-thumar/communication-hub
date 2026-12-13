@@ -7,23 +7,35 @@ Purpose: Isolate PostgreSQL details from application operations.
 
 ### access.ts
 
-- Exposes: `PostgresAssignmentRepository` (`assign` is a guarded `INSERT ... SELECT` so unknown ids insert nothing; `unassign`; `list` capped at 5000).
+- Exposes: `PostgresAssignmentRepository` (`assign` is a guarded `INSERT ... SELECT` that inserts nothing unless the device AND channel belong to the owner; `unassign`; `list` capped at 5000; `forDevice` for view-as-device).
+
+### members.ts
+
+- Exposes: `PostgresMemberRepository` (`add` is idempotent and only for real channels and active accounts, `list` owner first, `setRole` never touches the owner, `remove` deletes the membership and that account's device attachments in one statement).
+
+### invites.ts
+
+- Exposes: `PostgresInviteRepository`.
+- How: `joinAsAccount` and `joinAsGuest` are single data-modifying statements: the link is used up only when the person (or flagged guest device + credential + guest row + attachment, or a pending request) is really created; blocked, full, duplicate, revoked, expired and used-up attempts change nothing. `collectGuest` turns an approved request into a guest once. `removeGuest` and `block` delete, detach, revoke and disable in one statement.
+- Careful: A from_join link stores the channel's newest `seq` as the person's history floor. Guest devices are excluded from device, credential and assignment lists (`kind = 'guest'`).
 
 ### operations.ts
 
-- Does: `readPostgresStorage` returns message/audit table plus index sizes and retained message counts for the newest 100 channels (including disabled). Reads only, on demand; reports if more channels exist.
+- Does: `readPostgresStorage` (channels appear with their owner's username, never their name) returns message/audit table plus index sizes and retained message counts for the newest 100 channels (including disabled). Reads only, on demand; reports if more channels exist.
 
 ### index.ts
 
-- Exposes: `createPostgresPool`, `checkPostgres`, `PostgresDeviceRepository` (create, find, list, disable), `PostgresCredentialRepository` (create, authenticate lookup, revoke, record use, list), and `PostgresAdminRepository`.
+- Exposes: `createPostgresPool`, `checkPostgres`, `PostgresDeviceRepository` (owner-scoped create, findOwned, list, disable, update), `PostgresCredentialRepository` (owner-scoped create, revoke, update, list; authenticate lookup is by token), and `PostgresAccountRepository` (accounts with role, sessions, signup links, atomic `signUp`).
 - How: Parameterized SQL maps rows to domain types. Credential creation is one `INSERT ... SELECT` that succeeds only for an active device. Login failure counting, lock start, and bulk session revocation (`setPassword`) are single statements.
-- Careful: Credential lookups also fetch the device's assigned channel ids. Readiness requires the devices, `device_channels`, credentials, admin accounts, sessions, channels, messages, and audit_events tables. `recordUse` and `touchSession` skip writes within 5 minutes and 1 minute of the last one. Unknown scopes in rows are dropped, never granted. Verifiers are returned only from the lookup methods.
+- Careful: `signUp` is one statement (a CTE) so a taken username never burns an invitation; a rare same-name race can still use one. Unknown roles read as `user`. Credential lookups fetch the device's assigned channels joined to the device OWNER's membership (so removing a member cuts their devices off) plus the read-only subset (a guest's own role wins) and per-channel history floors. Readiness requires the devices, `device_channels`, credentials, accounts, account sessions, signup links, channels, messages, and audit_events tables. `recordUse` and `touchSession` skip writes within 5 minutes and 1 minute of the last one. Unknown scopes in rows are dropped, never granted. Verifiers are returned only from the lookup methods.
 
 ### channels.ts
 
-- Exposes: `PostgresChannelRepository`, `PostgresMessageRepository` and `PostgresReceiptRepository` (re-exported from `index.ts`).
+- Exposes: `PostgresChannelRepository` (`create` also inserts the owner membership; `findForMember`/`listForMember` return the role), `PostgresMessageRepository` and `PostgresReceiptRepository` (re-exported from `index.ts`).
+- Replies: `append` stores optional `replyTo`; `existsInChannel(channelId, messageId)` backs the service check. Rows keep `reply_to` after the original is trimmed.
+- Channels carry the `encrypted` flag (`update` takes it; owner only).
 - Receipts: `markRead` upserts `channel_reads` and writes only when the position advances; `readers` lists up to 100 devices; `deviceNames` maps ids to names.
-- How: Channel names are unique on `lower(name)` (`ON CONFLICT` returns null). `append` is one statement: a data-modifying CTE inserts the message and deletes the channel's rows beyond `OFFSET retention - 1`. `recent` pages by the `seq` identity value (returned as the string `cursor`), newest first; `after` returns messages newer than a cursor, oldest first (live replay).
+- How: Channel names are unique per owner on `(owner_id, lower(name))` (`ON CONFLICT` returns null). `append` is one statement: a data-modifying CTE inserts the message and deletes the channel's rows beyond `OFFSET retention - 1`. `recent` pages by the `seq` identity value (returned as the string `cursor`), newest first; `after` returns messages newer than a cursor, oldest first (live replay).
 - Careful: Payloads are sent as `JSON.stringify(...)::jsonb` (a bare JS array would be read as a PostgreSQL array). Concurrent publishes can briefly exceed retention by one; the next publish trims.
 
 ### audit.ts
@@ -31,3 +43,13 @@ Purpose: Isolate PostgreSQL details from application operations.
 - Exposes: `PostgresAuditRepository` (`record`, `list`, `deleteOlderThan`), re-exported from `index.ts`.
 - How: `list` filters by exact action or action prefix (`LIKE` with escaped wildcards) and pages by the `seq` identity value; `deleteOlderThan` deletes at most `batchSize` rows through a `seq IN (subselect)`.
 - Careful: Details are sent as `JSON.stringify(...)::jsonb`. Inside one transaction `now()` is constant, so order by `seq`, never by time.
+
+### platform.ts
+
+- Exposes: `PostgresPlatformRepository`.
+- How: `deleteAccount` is ONE statement of chained data-modifying CTEs (foreign keys are checked at its end, so parents and children go together): the person's devices, tokens, channels, messages (including ones their devices sent into other people's channels), memberships, guests and sessions; invites they made in other people's channels are handed to that channel's owner and revoked. `setStatus` revokes sessions in the same statement; credential lookups join the owner and require `accounts.status = 'active'`, so a suspended owner's tokens stop at once. Limits: a flag/value pair per column so `null` can reset to the default.
+- Careful: Only `role = 'user'` can be deleted. Device counts exclude guest devices. Report listings select no channel name and no message content.
+
+### pairing.ts
+
+- Exposes: `PostgresPairingRepository`. `create` is one `INSERT ... SELECT` that only succeeds for the owner's own active, non-guest device with fewer than 3 open codes; `consume` is one `UPDATE ... RETURNING` (unused, unexpired, device and owner active).

@@ -1,4 +1,5 @@
 # apps/api/src
+
 > Context note. Follows the Context Notes Protocol: read `AGENTS.md` in the project root before editing this file or the code it describes.
 
 Purpose: Wire the HTTP/WebSocket server and trusted local operator commands to infrastructure.
@@ -35,16 +36,20 @@ Purpose: Wire the HTTP/WebSocket server and trusted local operator commands to i
 
 ### devices-cli.ts
 
-- Does: `register`, `get`, `disable` through `DeviceRegistry`; prints JSON or a nonzero exit status. Register/disable are audited as actor `operator`.
+- Does: `register`, `get`, `disable` (all need `--owner <username>`) through `DeviceRegistry`; prints JSON or a nonzero exit status. Register/disable are audited as actor `operator`.
 - Careful: Operator-only; database failures omit raw error text.
 
 ### credentials-cli.ts
 
-- Does: `issue` (scopes, optional channels and TTL) and `revoke` through `CredentialService`; both are audited as actor `operator`.
+- Does: `issue` (needs `--owner`; scopes, optional channels and TTL) and `revoke` (needs `--owner`) through `CredentialService`; both are audited as actor `operator`.
 - Careful: `issue` prints the token to stdout exactly once; run with `pnpm --silent`. Exit 2 means invalid input or config, 1 means not found or failure. A CLI revoke reaches open sockets only through the 30 s revalidation.
 
-### admin-cli.ts
+### accounts-cli.ts
 
-- Does: `create <username>` and `set-password <username>` through `AdminAuthService`; audited as `admin.created` / `admin.password_changed` by `operator`.
+- Does: `create <username> [--role user|admin]`, `set-password <username>` and `set-role <username> <user|admin>` through `AccountService`; audited as `account.created` / `account.password_changed` / `account.role_changed` by `operator`. Run as `pnpm --silent accounts ...`.
 - How: Password comes from a raw-mode hidden prompt on a TTY (asked twice for `create`), otherwise the first stdin line; never from argv.
-- Careful: `set-password` is the lockout recovery path and ends all of that admin's sessions.
+- Careful: This is the only way to make or remove an admin, and `set-password` is the lockout recovery path (ends all that account's sessions). The first admin: `accounts create <name> --role admin`.
+
+### owner.ts
+
+- Does: `resolveOwner(pool, username)` for operator commands that act for one account (`--owner <username>`); throws an input error for a missing or unknown owner.

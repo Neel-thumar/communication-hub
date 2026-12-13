@@ -1,0 +1,572 @@
+import type {
+  Account,
+  AccountRole,
+  AccountSession,
+  SignupLink,
+} from "@hub/domain";
+import { isAccountRole } from "@hub/domain";
+import { InputError } from "./errors.js";
+import type { AuditService } from "./audit.js";
+import type { CredentialSecrets } from "./credentials.js";
+import { normalizeUuid } from "./uuid.js";
+
+export interface PasswordHasher {
+  hash(password: string): Promise<string>;
+  verify(password: string, stored: string): Promise<boolean>;
+}
+
+export interface AccountLoginRecord {
+  readonly account: Account;
+  readonly passwordHash: string;
+  readonly lockedUntil: Date | null;
+}
+
+export interface NewAccountSession {
+  readonly accountId: string;
+  readonly verifier: Uint8Array;
+  readonly csrfToken: string;
+  readonly createdAt: Date;
+  readonly expiresAt: Date;
+}
+
+export interface AccountSessionRecord {
+  readonly session: AccountSession;
+  readonly verifier: Uint8Array;
+  readonly account: Account;
+}
+
+export interface LockoutPolicy {
+  readonly maxAttempts: number;
+  readonly lockMs: number;
+}
+
+export interface NewSignupLink {
+  readonly verifier: Uint8Array;
+  readonly label: string | null;
+  readonly createdBy: string;
+  readonly maxUses: number;
+  readonly expiresAt: Date;
+}
+
+export interface SignupLinkRecord {
+  readonly link: SignupLink;
+  readonly verifier: Uint8Array;
+}
+
+export type SignUpResult =
+  | { readonly status: "ok"; readonly account: Account }
+  | { readonly status: "link_invalid" }
+  | { readonly status: "username_taken" };
+
+export interface AccountRepository {
+  /** Returns null when the username is taken. */
+  createAccount(
+    username: string,
+    passwordHash: string,
+    role: AccountRole,
+  ): Promise<Account | null>;
+  findByUsername(username: string): Promise<Account | null>;
+  /** Newest first. */
+  list(limit: number): Promise<Account[]>;
+  /** Null when no such account. */
+  setRole(username: string, role: AccountRole): Promise<Account | null>;
+  findForLogin(username: string): Promise<AccountLoginRecord | null>;
+  /** Counts a failure unless the account is already locked; may start a lock. */
+  recordLoginFailure(
+    id: string,
+    at: Date,
+    policy: LockoutPolicy,
+  ): Promise<void>;
+  recordLoginSuccess(id: string): Promise<void>;
+  /** Replaces the password, clears the lockout, and revokes every session. */
+  setPassword(
+    username: string,
+    passwordHash: string,
+    at: Date,
+  ): Promise<boolean>;
+  findById(id: string): Promise<Account | null>;
+  createResetLink(input: {
+    accountId: string;
+    verifier: Uint8Array;
+    createdBy: string;
+    expiresAt: Date;
+  }): Promise<{ id: string; expiresAt: Date }>;
+  findResetLink(id: string): Promise<ResetLinkRecord | null>;
+  /**
+   * One statement: the link is spent only if the password really changes
+   * (link unused and unexpired, account active). Also clears any lockout and
+   * ends every session. Returns the account, or null when nothing changed.
+   */
+  useResetLink(input: {
+    linkId: string;
+    passwordHash: string;
+    at: Date;
+  }): Promise<Account | null>;
+  createSession(input: NewAccountSession): Promise<AccountSession>;
+  findSession(id: string): Promise<AccountSessionRecord | null>;
+  /** May skip the write when the last recorded activity is recent. */
+  touchSession(id: string, at: Date): Promise<void>;
+  revokeSession(id: string, at: Date): Promise<boolean>;
+  createSignupLink(input: NewSignupLink): Promise<SignupLink>;
+  /** Newest first; never exposes verifiers. */
+  listSignupLinks(limit: number): Promise<SignupLink[]>;
+  findSignupLink(id: string): Promise<SignupLinkRecord | null>;
+  /** False when the link doesn't exist; repeats are no-ops. */
+  revokeSignupLink(id: string, at: Date): Promise<boolean>;
+  /**
+   * Creates a user account and uses up one signup, in one statement, so a
+   * taken username never burns an invitation. The link must still be unused,
+   * unexpired and unrevoked at `at`.
+   */
+  signUp(input: {
+    linkId: string;
+    username: string;
+    passwordHash: string;
+    at: Date;
+  }): Promise<SignUpResult>;
+}
+
+export interface ResetLinkRecord {
+  readonly id: string;
+  readonly accountId: string;
+  readonly verifier: Uint8Array;
+  readonly expiresAt: Date;
+  readonly usedAt: Date | null;
+}
+
+export interface AccountLogin {
+  readonly account: Account;
+  readonly session: AccountSession;
+  readonly token: string;
+}
+
+export interface AuthenticatedAccount {
+  readonly account: Account;
+  readonly session: AccountSession;
+}
+
+export class AccountInputError extends InputError {}
+
+export const accountSessionTtlMs = 8 * 60 * 60 * 1000;
+export const accountIdleTimeoutMs = 30 * 60 * 1000;
+export const lockoutPolicy: LockoutPolicy = {
+  maxAttempts: 5,
+  lockMs: 15 * 60 * 1000,
+};
+export const minPasswordLength = 12;
+export const maxPasswordLength = 128;
+
+const usernamePattern = /^[a-z0-9][a-z0-9._-]{2,31}$/;
+const tokenPattern = /^hubs_([0-9a-f]{32})\.([A-Za-z0-9_-]{43})$/;
+
+export function normalizeUsername(value: string): string | null {
+  const username = value.trim().toLowerCase();
+  return usernamePattern.test(username) ? username : null;
+}
+
+function validatePassword(password: string): void {
+  const length = Array.from(password).length;
+  if (length < minPasswordLength || length > maxPasswordLength) {
+    throw new AccountInputError(
+      `Password must be ${minPasswordLength} to ${maxPasswordLength} characters.`,
+    );
+  }
+}
+
+export const defaultSignupTtlDays = 7;
+export const maxSignupTtlDays = 90;
+export const maxSignupUses = 1000;
+export const defaultAccountListLimit = 200;
+export const maxAccountListLimit = 500;
+const signupLinkListLimit = 200;
+
+// Same selector-plus-secret shape as device and session tokens.
+const inviteTokenPattern = /^hubi_([0-9a-f]{32})\.([A-Za-z0-9_-]{43})$/;
+const resetTokenPattern = /^hubr_([0-9a-f]{32})\.([A-Za-z0-9_-]{43})$/;
+export const resetLinkTtlHours = 24;
+const dayMs = 24 * 60 * 60 * 1000;
+
+function formatUuid(hex: string): string {
+  return [
+    hex.slice(0, 8),
+    hex.slice(8, 12),
+    hex.slice(12, 16),
+    hex.slice(16, 20),
+    hex.slice(20),
+  ].join("-");
+}
+
+export class AccountService {
+  private dummyHash: Promise<string> | undefined;
+
+  constructor(
+    private readonly accounts: AccountRepository,
+    private readonly hasher: PasswordHasher,
+    private readonly secrets: CredentialSecrets,
+    private readonly now: () => Date = () => new Date(),
+    private readonly audit?: Pick<AuditService, "record">,
+  ) {}
+
+  /** Operator path: any role. Self-service signup always makes a user. */
+  async createAccount(
+    username: string,
+    password: string,
+    role: AccountRole = "user",
+  ): Promise<Account> {
+    const name = this.validateUsername(username);
+    validatePassword(password);
+    if (!isAccountRole(role)) {
+      throw new AccountInputError("Role must be user or admin.");
+    }
+    const account = await this.accounts.createAccount(
+      name,
+      await this.hasher.hash(password),
+      role,
+    );
+    if (!account) throw new AccountInputError("Username is already taken.");
+    return account;
+  }
+
+  /** Operator path: the only way to grant or remove admin. Null if unknown. */
+  async setRole(username: string, role: string): Promise<Account | null> {
+    const name = normalizeUsername(username);
+    if (!name) throw new AccountInputError("Unknown or invalid username.");
+    if (!isAccountRole(role)) {
+      throw new AccountInputError("Role must be user or admin.");
+    }
+    return this.accounts.setRole(name, role);
+  }
+
+  /** Operator path: looks an account up by username. */
+  async findByUsername(username: string): Promise<Account | null> {
+    const name = normalizeUsername(username);
+    return name ? this.accounts.findByUsername(name) : null;
+  }
+
+  async list(limit = defaultAccountListLimit): Promise<Account[]> {
+    if (!Number.isInteger(limit) || limit < 1 || limit > maxAccountListLimit) {
+      throw new AccountInputError(`Limit must be 1 to ${maxAccountListLimit}.`);
+    }
+    return this.accounts.list(limit);
+  }
+
+  /** Revokes every session of that account and clears any lockout. */
+  async setPassword(username: string, password: string): Promise<boolean> {
+    const name = normalizeUsername(username);
+    if (!name) throw new AccountInputError("Unknown or invalid username.");
+    validatePassword(password);
+    return this.accounts.setPassword(
+      name,
+      await this.hasher.hash(password),
+      this.now(),
+    );
+  }
+
+  /** Returns null for every failure so callers cannot tell the causes apart. */
+  async login(
+    username: string,
+    password: string,
+    context: { ip?: string } = {},
+  ): Promise<AccountLogin | null> {
+    const name = normalizeUsername(username);
+    const record = name ? await this.accounts.findForLogin(name) : null;
+
+    // Always spend one hash verification so timing doesn't reveal usernames.
+    const tooLong = Array.from(password).length > maxPasswordLength;
+    const passwordOk =
+      !tooLong &&
+      (await this.hasher.verify(
+        password,
+        record?.passwordHash ?? (await this.getDummyHash()),
+      ));
+    // The username is only recorded for an existing account: a typo in the
+    // username field may really be a password, which must never be stored.
+    if (!record) {
+      await this.auditFailure("unknown_user", context.ip);
+      return null;
+    }
+
+    const now = this.now();
+    const locked = record.lockedUntil !== null && record.lockedUntil > now;
+    if (!passwordOk) {
+      if (!locked) {
+        await this.accounts.recordLoginFailure(
+          record.account.id,
+          now,
+          lockoutPolicy,
+        );
+      }
+      await this.auditFailure(
+        locked ? "account_locked" : "bad_password",
+        context.ip,
+        record.account,
+      );
+      return null;
+    }
+    if (locked || record.account.status !== "active") {
+      await this.auditFailure(
+        locked ? "account_locked" : "account_disabled",
+        context.ip,
+        record.account,
+      );
+      return null;
+    }
+
+    await this.accounts.recordLoginSuccess(record.account.id);
+    const login = await this.openSession(record.account, now);
+    await this.audit?.record({
+      action: "account.login.succeeded",
+      actorType: "account",
+      actorId: record.account.id,
+      actorLabel: record.account.username,
+      ip: context.ip ?? null,
+    });
+    return login;
+  }
+
+  private async openSession(
+    account: Account,
+    now: Date,
+  ): Promise<AccountLogin> {
+    const secret = this.secrets.generateSecret();
+    const session = await this.accounts.createSession({
+      accountId: account.id,
+      verifier: this.secrets.createVerifier(secret),
+      csrfToken: this.secrets.generateSecret(),
+      createdAt: now,
+      expiresAt: new Date(now.getTime() + accountSessionTtlMs),
+    });
+    return {
+      account,
+      session,
+      token: `hubs_${session.id.replaceAll("-", "")}.${secret}`,
+    };
+  }
+
+  private async auditFailure(
+    reason: string,
+    ip: string | undefined,
+    account?: Account,
+  ): Promise<void> {
+    await this.audit?.record({
+      action: "account.login.failed",
+      actorType: account ? "account" : "anonymous",
+      actorId: account?.id ?? null,
+      actorLabel: account?.username ?? null,
+      ip: ip ?? null,
+      details: { reason },
+    });
+  }
+
+  async authenticate(token: string): Promise<AuthenticatedAccount | null> {
+    const match = tokenPattern.exec(token);
+    if (!match?.[1] || !match[2]) return null;
+
+    const record = await this.accounts.findSession(formatUuid(match[1]));
+    if (!record || !this.secrets.verify(match[2], record.verifier)) return null;
+
+    const now = this.now();
+    const { session, account } = record;
+    if (
+      session.revokedAt !== null ||
+      session.expiresAt.getTime() <= now.getTime() ||
+      now.getTime() - session.lastSeenAt.getTime() > accountIdleTimeoutMs ||
+      account.status !== "active"
+    ) {
+      return null;
+    }
+    await this.accounts.touchSession(session.id, now);
+    return { account, session };
+  }
+
+  async logout(sessionId: string): Promise<void> {
+    await this.accounts.revokeSession(sessionId, this.now());
+  }
+
+  /**
+   * Self-service signup with an admin's invitation. Always a `user`. Returns
+   * null when the invitation is unknown, expired, revoked or used up (all
+   * look alike); a bad username or password is an input error. The new
+   * person is signed in straight away.
+   */
+  async signUp(
+    inviteToken: string,
+    username: string,
+    password: string,
+    context: { ip?: string } = {},
+  ): Promise<AccountLogin | null> {
+    const match = inviteTokenPattern.exec(inviteToken);
+    const name = this.validateUsername(username);
+    validatePassword(password);
+    const record = match?.[1]
+      ? await this.accounts.findSignupLink(formatUuid(match[1]))
+      : null;
+    const now = this.now();
+    if (
+      !match?.[2] ||
+      !record ||
+      !this.secrets.verify(match[2], record.verifier)
+    ) {
+      return null;
+    }
+    const result = await this.accounts.signUp({
+      linkId: record.link.id,
+      username: name,
+      passwordHash: await this.hasher.hash(password),
+      at: now,
+    });
+    if (result.status === "link_invalid") return null;
+    if (result.status === "username_taken") {
+      throw new AccountInputError("Username is already taken.");
+    }
+    await this.audit?.record({
+      action: "account.signed_up",
+      actorType: "account",
+      actorId: result.account.id,
+      actorLabel: result.account.username,
+      targetType: "signup_link",
+      targetId: record.link.id,
+      ip: context.ip ?? null,
+    });
+    return this.openSession(result.account, now);
+  }
+
+  /**
+   * Admin path: a one-time link for a user to choose a new password. The
+   * token is shown once. Admins are reset from the command line.
+   */
+  async createResetLink(
+    adminId: string,
+    accountId: string,
+  ): Promise<{ token: string; expiresAt: Date; username: string }> {
+    const creator = normalizeUuid(adminId);
+    const id = normalizeUuid(accountId);
+    const target = id ? await this.accounts.findById(id) : null;
+    if (!creator || !target) throw new AccountInputError("Account not found.");
+    if (target.role !== "user") {
+      throw new AccountInputError(
+        "Admin passwords are reset from the command line.",
+      );
+    }
+    const secret = this.secrets.generateSecret();
+    const link = await this.accounts.createResetLink({
+      accountId: target.id,
+      verifier: this.secrets.createVerifier(secret),
+      createdBy: creator,
+      expiresAt: new Date(this.now().getTime() + resetLinkTtlHours * 3_600_000),
+    });
+    return {
+      token: `hubr_${link.id.replaceAll("-", "")}.${secret}`,
+      expiresAt: link.expiresAt,
+      username: target.username,
+    };
+  }
+
+  /**
+   * Spends a reset link. Null for every bad, used or expired link (they look
+   * alike); a weak password is an input error and leaves the link usable.
+   */
+  async resetPassword(
+    token: string,
+    password: string,
+    context: { ip?: string } = {},
+  ): Promise<Account | null> {
+    const match = resetTokenPattern.exec(token);
+    validatePassword(password);
+    const record = match?.[1]
+      ? await this.accounts.findResetLink(formatUuid(match[1]))
+      : null;
+    const now = this.now();
+    if (
+      !match?.[2] ||
+      !record ||
+      record.usedAt !== null ||
+      record.expiresAt.getTime() <= now.getTime() ||
+      !this.secrets.verify(match[2], record.verifier)
+    ) {
+      return null;
+    }
+    const account = await this.accounts.useResetLink({
+      linkId: record.id,
+      passwordHash: await this.hasher.hash(password),
+      at: now,
+    });
+    if (!account) return null;
+    await this.audit?.record({
+      action: "account.password_reset",
+      actorType: "account",
+      actorId: account.id,
+      actorLabel: account.username,
+      targetType: "account",
+      targetId: account.id,
+      targetLabel: account.username,
+      ip: context.ip ?? null,
+    });
+    return account;
+  }
+
+  /** The returned token is the only time the invitation secret is available. */
+  async createSignupLink(
+    createdBy: string,
+    input: { label?: string; maxUses?: number; ttlDays?: number } = {},
+  ): Promise<{ link: SignupLink; token: string }> {
+    const creator = normalizeUuid(createdBy);
+    if (!creator) throw new AccountInputError("Account ID must be a UUID.");
+    const maxUses = input.maxUses ?? 1;
+    if (!Number.isInteger(maxUses) || maxUses < 1 || maxUses > maxSignupUses) {
+      throw new AccountInputError(
+        `Uses must be a whole number from 1 to ${maxSignupUses}.`,
+      );
+    }
+    const ttlDays = input.ttlDays ?? defaultSignupTtlDays;
+    if (
+      !Number.isInteger(ttlDays) ||
+      ttlDays < 1 ||
+      ttlDays > maxSignupTtlDays
+    ) {
+      throw new AccountInputError(
+        `Lifetime must be 1 to ${maxSignupTtlDays} days.`,
+      );
+    }
+    const label = input.label?.trim() ?? "";
+    if (Array.from(label).length > 60 || /\p{Cc}/u.test(label)) {
+      throw new AccountInputError(
+        "Label must be at most 60 characters without control characters.",
+      );
+    }
+    const secret = this.secrets.generateSecret();
+    const link = await this.accounts.createSignupLink({
+      verifier: this.secrets.createVerifier(secret),
+      label: label === "" ? null : label,
+      createdBy: creator,
+      maxUses,
+      expiresAt: new Date(this.now().getTime() + ttlDays * dayMs),
+    });
+    return { link, token: `hubi_${link.id.replaceAll("-", "")}.${secret}` };
+  }
+
+  async listSignupLinks(): Promise<SignupLink[]> {
+    return this.accounts.listSignupLinks(signupLinkListLimit);
+  }
+
+  /** False when the link doesn't exist. */
+  async revokeSignupLink(id: string): Promise<boolean> {
+    const linkId = normalizeUuid(id);
+    return linkId ? this.accounts.revokeSignupLink(linkId, this.now()) : false;
+  }
+
+  private validateUsername(username: string): string {
+    const name = normalizeUsername(username);
+    if (!name) {
+      throw new AccountInputError(
+        "Username must be 3 to 32 characters: lowercase letters, digits, '.', '_' or '-', starting with a letter or digit.",
+      );
+    }
+    return name;
+  }
+
+  private getDummyHash(): Promise<string> {
+    this.dummyHash ??= this.hasher.hash("dummy-password-for-timing");
+    return this.dummyHash;
+  }
+}

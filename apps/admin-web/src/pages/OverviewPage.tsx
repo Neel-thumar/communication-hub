@@ -63,9 +63,15 @@ export function OverviewPage() {
   const credentials = useResource(loadCredentials);
   const loadAssignments = useCallback(() => api.listAssignments(), [api]);
   const assignments = useResource(loadAssignments);
+  const isAdmin =
+    state.status === "authenticated" && state.account.role === "admin";
+  // The audit log is admin only: other people never trigger the call.
   const loadFailedSignIns = useCallback(
-    () => api.listAuditEvents({ action: "admin.login.failed", limit: 100 }),
-    [api],
+    () =>
+      isAdmin
+        ? api.listAuditEvents({ action: "account.login.failed", limit: 100 })
+        : Promise.resolve({ events: [], nextCursor: null }),
+    [api, isAdmin],
   );
   // Best effort: the dashboard stays useful if the audit log can't be read.
   const failedSignIns = useResource(loadFailedSignIns);
@@ -100,7 +106,8 @@ export function OverviewPage() {
       (c) => c.status === "active" && deviceIdsOf(links, c.id).length === 0,
     ) ?? [];
   const deviceName = new Map(devices.data?.map((d) => [d.id, d.name]));
-  const username = state.status === "authenticated" ? state.admin.username : "";
+  const username =
+    state.status === "authenticated" ? state.account.username : "";
 
   const service = status.data;
   const health = !service
@@ -260,7 +267,7 @@ export function OverviewPage() {
           </li>
           <li>
             <a
-              href="/commut-chat"
+              href="/linkwell-chat"
               target="_blank"
               rel="noopener noreferrer"
               className="font-medium text-indigo-600 hover:underline"
@@ -273,7 +280,7 @@ export function OverviewPage() {
           </li>
           <li>
             <a
-              href="/commut-chat/new"
+              href="/linkwell-chat/new"
               target="_blank"
               rel="noopener noreferrer"
               className="font-medium text-indigo-600 hover:underline"
@@ -312,7 +319,17 @@ export function OverviewPage() {
 
       {loaded && setupSteps.some((s) => !s.done) && (
         <Card className="mt-6 p-5">
-          <h2 className="text-sm font-semibold text-slate-900">Get started</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-slate-900">
+              Get started
+            </h2>
+            <Link
+              to="/start"
+              className="rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-500"
+            >
+              Guided setup
+            </Link>
+          </div>
           <ol className="mt-3 space-y-2">
             {setupSteps.map((step, index) => (
               <li key={step.label} className="flex items-center gap-3 text-sm">

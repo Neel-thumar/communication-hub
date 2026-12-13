@@ -7,8 +7,11 @@ Purpose: Define transport-independent business types.
 
 ### index.ts
 
-- Exposes: `Device`; `Credential` (metadata only, never a verifier or token); `credentialScopes`, `isCredentialScope`, and `hasScope`; `AdminAccount` and `AdminSession` (includes the readable `csrfToken`, never a token or verifier).
+- Exposes: `Device`; `Credential` (metadata only, never a verifier or token); `credentialScopes`, `isCredentialScope`, and `hasScope`; `Account` (role `user`|`admin`; `accountRoles`, `isAccountRole`) and `AccountSession` (includes the readable `csrfToken`, never a token or verifier); `SignupLink` (never the secret).
+- Also: `memberRoles`/`MemberRole` (`owner`|`member`|`readonly`, `isMemberRole`) and `ChannelMember`; audit actions `channel.member_*`.
+- Also: `ChannelInvite`, `ChannelGuest`, `JoinRequest`, `ChannelBlock`, `inviteAudiences`, `historyModes`; audit actions `channel.invite_*`, `channel.joined`, `channel.guest_*`, `channel.join_*`, `channel.member_blocked|unblocked`.
+- Careful: `Device.ownerId` and `Channel.ownerId` are the owning account; every management query is scoped to it. Audit actions are `account.*` / `signup_link.*`; actor type `account` replaced `admin`.
 - Also: scope `device:write` (rename own device); `Credential.label`; the extra device/credential/channel audit actions.
 - Careful: Adding a scope means editing `credentialScopes` here; rows with unknown scopes grant nothing.
-- Also exposes: `Channel` (type `chat`|`json`, retention count, payload byte limit), `channelTypes`/`isChannelType`, and `Message` (payload plus an opaque, increasing `cursor`).
+- Also exposes: `Channel` (type `chat`|`json`, retention count, payload byte limit, `encrypted`), `channelTypes`/`isChannelType`, and `Message` (payload, an opaque increasing `cursor`, and `replyTo`: id of the answered message or null).
 - Also exposes: `auditActions` / `AuditAction` (add new actions here), `AuditActorType` (`admin`, `device`, `operator`, `anonymous`), and `AuditEvent`.

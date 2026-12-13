@@ -12,13 +12,16 @@ import {
   deviceLabel,
   formatClock,
   formatFull,
-  messageText,
   readersOf,
   type Chat,
   type ChatSettings,
   type Row,
 } from "./model";
 import { accentColor } from "./theme";
+import type { ChatApi } from "./chatApi";
+import { KeyDialog } from "./KeyDialog";
+import { MembersDialog } from "./MembersDialog";
+import { useMessageTexts, type ShownText } from "./useMessageTexts";
 import type { Conv, Pending } from "./useConversations";
 import {
   AlertIcon,
@@ -33,9 +36,12 @@ import {
   DoubleCheckIcon,
   IconButton,
   InfoIcon,
+  LockIcon,
   Modal,
+  ReplyIcon,
   DownloadIcon,
   PaletteIcon,
+  PeopleIcon,
   SearchIcon,
   SendIcon,
 } from "./ui";
@@ -110,6 +116,7 @@ function Ticks({ read, label }: { read: boolean; label: string }) {
 }
 
 export function ConversationView({
+  api,
   chat,
   conv,
   settings,
@@ -123,6 +130,7 @@ export function ConversationView({
   onLoadOlder,
   onRetryLoad,
 }: {
+  api: ChatApi;
   chat: Chat;
   conv: Conv | undefined;
   settings: ChatSettings;
@@ -130,8 +138,8 @@ export function ConversationView({
   onDraft: (value: string) => void;
   onBack: () => void;
   onCustomize: () => void;
-  onSend: (text: string) => void;
-  onRetrySend: (localId: string, text: string) => void;
+  onSend: (text: string, replyTo?: string) => void;
+  onRetrySend: (localId: string, text: string, replyTo?: string) => void;
   onDiscard: (localId: string) => void;
   onLoadOlder: () => void;
   onRetryLoad: () => void;
@@ -142,14 +150,25 @@ export function ConversationView({
   const pending = conv?.pending ?? [];
   const [query, setQuery] = useState<string | null>(null);
   const needle = query?.trim() ?? "";
+  const { key: chatKey, show } = useMessageTexts(chat.channelId, messages);
+  const [keyOpen, setKeyOpen] = useState(false);
+  const [membersOpen, setMembersOpen] = useState(false);
+  // The message being answered, and the one just jumped to (briefly lit).
+  const [replyId, setReplyId] = useState<string | null>(null);
+  const [flash, setFlash] = useState<string | null>(null);
+  const byId = useMemo(
+    () => new Map(messages.map((m) => [m.id, m])),
+    [messages],
+  );
+  const replyTarget = replyId ? (byId.get(replyId) ?? null) : null;
   const shown = useMemo(
     () =>
       needle
         ? messages.filter((m) =>
-            messageText(m).toLowerCase().includes(needle.toLowerCase()),
+            show(m).text.toLowerCase().includes(needle.toLowerCase()),
           )
         : messages,
-    [messages, needle],
+    [messages, needle, show],
   );
   const rows = useMemo(
     () => buildRows(shown, chat.myDeviceId),
@@ -206,11 +225,20 @@ export function ConversationView({
 
   function submit() {
     const text = draft.trim();
-    if (!text || !chat.canSend) return;
+    if (!text || !chat.canSend || needsKey) return;
     stick.current = true;
-    onSend(text);
+    onSend(text, replyTarget?.id);
     onDraft("");
+    setReplyId(null);
   }
+  function jumpTo(id: string) {
+    const el = scroller.current?.querySelector(`[data-mid="${id}"]`);
+    if (!(el instanceof HTMLElement)) return;
+    el.scrollIntoView?.({ block: "center", behavior: "smooth" });
+    setFlash(id);
+    setTimeout(() => setFlash((f) => (f === id ? null : f)), 1500);
+  }
+  const needsKey = chat.encrypted && !chatKey;
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
     const send = settings.enterToSend ? !e.shiftKey : e.ctrlKey || e.metaKey;
@@ -258,6 +286,18 @@ export function ConversationView({
             </span>
           </span>
         </button>
+        {(chat.encrypted || chatKey) && (
+          <IconButton
+            label={chatKey ? "Chat key" : "Add chat key"}
+            onClick={() => setKeyOpen(true)}
+            className={chatKey ? "" : "text-amber-600"}
+          >
+            <LockIcon />
+          </IconButton>
+        )}
+        <IconButton label="Members" onClick={() => setMembersOpen(true)}>
+          <PeopleIcon />
+        </IconButton>
         <IconButton
           label="Search in chat"
           onClick={() => setQuery((q) => (q === null ? "" : null))}
@@ -266,7 +306,7 @@ export function ConversationView({
         </IconButton>
         <IconButton
           label="Export chat"
-          onClick={() => exportChat(chat, messages, label, settings)}
+          onClick={() => exportChat(chat, messages, label, settings, show)}
           disabled={messages.length === 0}
         >
           <DownloadIcon />
@@ -356,6 +396,16 @@ export function ConversationView({
                 read={(m) => readersOf(m, readers, chat.myDeviceId).length > 0}
                 onInfo={setInfo}
                 onRename={onCustomize}
+                show={show}
+                byId={byId}
+                myId={chat.myDeviceId}
+                canReply={chat.canSend && !needsKey}
+                onReply={setReplyId}
+                onJump={jumpTo}
+                flash={flash}
+                olderAvailable={Boolean(conv?.olderCursor)}
+                onLoadOlder={onLoadOlder}
+                onAddKey={() => setKeyOpen(true)}
               />
             ))}
 
@@ -364,7 +414,7 @@ export function ConversationView({
                 key={p.localId}
                 pending={p}
                 settings={settings}
-                onRetry={() => onRetrySend(p.localId, p.text)}
+                onRetry={() => onRetrySend(p.localId, p.text, p.replyTo)}
                 onDiscard={() => onDiscard(p.localId)}
               />
             ))}
@@ -407,7 +457,33 @@ export function ConversationView({
       )}
 
       <footer className="border-t border-[var(--cc-border)] bg-[var(--cc-panel)] px-3 py-3 sm:px-6">
-        {chat.canSend ? (
+        {replyTarget && chat.canSend && !needsKey && (
+          <div className="cc-fade-in mx-auto mb-2 flex max-w-3xl items-center gap-2 rounded-2xl bg-[var(--cc-panel-2)] px-3 py-2 text-sm">
+            <ReplyIcon className="size-4 shrink-0 text-[var(--cc-accent)]" />
+            <span className="min-w-0 flex-1 truncate">
+              Replying to{" "}
+              <b>
+                {replyTarget.senderDeviceId === chat.myDeviceId
+                  ? "yourself"
+                  : label(replyTarget.senderDeviceId)}
+              </b>
+              : {show(replyTarget).text}
+            </span>
+            <IconButton
+              label="Cancel reply"
+              onClick={() => setReplyId(null)}
+              className="size-7"
+            >
+              <CloseIcon className="size-4" />
+            </IconButton>
+          </div>
+        )}
+        {needsKey ? (
+          <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-center gap-3 text-sm text-[var(--cc-muted)]">
+            <span>This chat is encrypted. Add the key to read and write.</span>
+            <Button onClick={() => setKeyOpen(true)}>Add key</Button>
+          </div>
+        ) : chat.canSend ? (
           <div className="mx-auto flex max-w-3xl items-end gap-2">
             <div className="relative min-w-0 flex-1">
               <textarea
@@ -449,7 +525,7 @@ export function ConversationView({
       {infoMessage && (
         <Modal title="Message info" onClose={() => setInfo(null)}>
           <blockquote className="rounded-2xl bg-[var(--cc-panel-2)] p-3 text-sm whitespace-pre-wrap">
-            {messageText(infoMessage)}
+            {show(infoMessage).text}
           </blockquote>
           <dl className="space-y-3 text-sm">
             <div>
@@ -483,13 +559,29 @@ export function ConversationView({
           <Button
             variant="ghost"
             onClick={() =>
-              void navigator.clipboard?.writeText(messageText(infoMessage))
+              void navigator.clipboard?.writeText(show(infoMessage).text)
             }
           >
             <CopyIcon className="mr-1.5 inline size-4" />
             Copy text
           </Button>
         </Modal>
+      )}
+      {membersOpen && (
+        <MembersDialog
+          api={api}
+          token={chat.token}
+          channelId={chat.channelId}
+          chatName={chat.name}
+          onClose={() => setMembersOpen(false)}
+        />
+      )}
+      {keyOpen && (
+        <KeyDialog
+          channelId={chat.channelId}
+          chatName={chat.name}
+          onClose={() => setKeyOpen(false)}
+        />
       )}
     </section>
   );
@@ -503,6 +595,16 @@ function RowView({
   read,
   onInfo,
   onRename,
+  show,
+  byId,
+  myId,
+  canReply,
+  onReply,
+  onJump,
+  flash,
+  olderAvailable,
+  onLoadOlder,
+  onAddKey,
 }: {
   row: Row;
   settings: ChatSettings;
@@ -511,6 +613,16 @@ function RowView({
   read: (m: MessageDto) => boolean;
   onInfo: (id: string) => void;
   onRename: () => void;
+  show: (m: MessageDto) => ShownText;
+  byId: ReadonlyMap<string, MessageDto>;
+  myId: string | null;
+  canReply: boolean;
+  onReply: (id: string) => void;
+  onJump: (id: string) => void;
+  flash: string | null;
+  olderAvailable: boolean;
+  onLoadOlder: () => void;
+  onAddKey: () => void;
 }) {
   if (row.kind === "day") {
     return (
@@ -523,9 +635,12 @@ function RowView({
   }
   const { message, mine, first, last } = row;
   const isRead = mine && settings.showReceipts && read(message);
+  const shownText = show(message);
+  const original = message.replyTo ? byId.get(message.replyTo) : undefined;
   return (
     <div
-      className={`group flex flex-col ${mine ? "items-end" : "items-start"} ${first ? "mt-3" : "mt-0.5"}`}
+      data-mid={message.id}
+      className={`${flash === message.id ? "cc-flash " : ""}group flex flex-col ${mine ? "items-end" : "items-start"} ${first ? "mt-3" : "mt-0.5"}`}
     >
       {!mine && first && (
         <button
@@ -543,9 +658,58 @@ function RowView({
         <div
           className={`cc-bubble ${mine ? "cc-out" : "cc-in"} ${first ? "cc-first" : ""} ${last ? "cc-last" : ""} px-3.5 py-2`}
         >
-          <p className="whitespace-pre-wrap">
-            <Linkified text={messageText(message)} highlight={highlight} />
-          </p>
+          {message.replyTo && (
+            <button
+              type="button"
+              onClick={() =>
+                original
+                  ? onJump(original.id)
+                  : olderAvailable
+                    ? onLoadOlder()
+                    : undefined
+              }
+              aria-label={
+                original ? "Jump to the original message" : "Original message"
+              }
+              className="mb-1 block w-full rounded-lg border-l-4 border-current/50 bg-black/10 px-2 py-1 text-left text-xs"
+            >
+              {original ? (
+                <>
+                  <b className="block">
+                    {original.senderDeviceId === myId
+                      ? "You"
+                      : label(original.senderDeviceId)}
+                  </b>
+                  <span className="line-clamp-2">{show(original).text}</span>
+                </>
+              ) : olderAvailable ? (
+                <span className="italic">
+                  Earlier message. Tap to load earlier messages.
+                </span>
+              ) : (
+                <span className="italic">Original message removed</span>
+              )}
+            </button>
+          )}
+          {shownText.state === "locked" || shownText.state === "wrong" ? (
+            <p className="flex items-center gap-1.5 italic opacity-80">
+              <LockIcon className="size-4" />
+              {shownText.text}
+              {shownText.state === "locked" && (
+                <button
+                  type="button"
+                  onClick={onAddKey}
+                  className="ml-1 rounded-full bg-black/15 px-2 py-0.5 text-xs font-medium not-italic"
+                >
+                  Add key
+                </button>
+              )}
+            </p>
+          ) : (
+            <p className="whitespace-pre-wrap">
+              <Linkified text={shownText.text} highlight={highlight} />
+            </p>
+          )}
           <button
             type="button"
             onClick={() => onInfo(message.id)}
@@ -560,6 +724,15 @@ function RowView({
             )}
           </button>
         </div>
+        {canReply && (
+          <IconButton
+            label="Reply"
+            onClick={() => onReply(message.id)}
+            className="size-7 opacity-0 transition group-focus-within:opacity-100 group-hover:opacity-100 max-sm:hidden"
+          >
+            <ReplyIcon className="size-4" />
+          </IconButton>
+        )}
         <IconButton
           label="Message info"
           onClick={() => onInfo(message.id)}
@@ -642,11 +815,12 @@ function exportChat(
   messages: readonly MessageDto[],
   label: (id: string) => string,
   settings: ChatSettings,
+  show: (m: MessageDto) => ShownText,
 ) {
   const lines = messages.map((m) => {
     const who =
       m.senderDeviceId === chat.myDeviceId ? "You" : label(m.senderDeviceId);
-    return `[${formatFull(m.createdAt, settings.timeFormat)}] ${who}: ${messageText(m)}`;
+    return `[${formatFull(m.createdAt, settings.timeFormat)}] ${who}: ${show(m).text}`;
   });
   const url = URL.createObjectURL(
     new Blob([`${chat.name}\n\n${lines.join("\n")}\n`], {

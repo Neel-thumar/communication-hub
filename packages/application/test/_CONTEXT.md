@@ -7,15 +7,23 @@ Purpose: Verify application rules without PostgreSQL.
 
 ### device-registry.test.mjs
 
-- Does: Checks registry name boundaries, UUID normalization, and rejection before calling the port.
+- Does: Also checks that every owner-scoped method (devices, channels, credentials, assignments, `readAsOwner`) validates and forwards the owner. Checks registry name boundaries, UUID normalization, and rejection before calling the port.
 
 ### credential-service.test.mjs
 
 - Does: With in-memory fakes, checks issue validation, one-time token, authenticate rejecting bad, expired (at the boundary), revoked, and disabled-device tokens, and `list` validation and normalization.
 
-### admin-service.test.mjs
+### account-service.test.mjs
 
-- Does: With fakes, checks admin creation rules, login success and uniform failure (including hash spending), lockout and expiry, session secret, revocation, idle and absolute expiry, disabled admin, and `setPassword`.
+- Does: With fakes, checks account creation and roles, login success and uniform failure (including hash spending), lockout and expiry, session secret, revocation, idle and absolute expiry, disabled accounts, `setPassword`, signup links (validation, one-time secret), and signing up (users only, every bad invitation is `null`, input errors never use an invitation).
+
+### invite-service.test.mjs
+
+- Does: With fakes: who may create, list and revoke links, validation, one-time token formats, every bad link being `null`, guest vs account audience, approval and request-token flow, owner-only moderation (403/404), and history floors on reads and replay (also in channel-service tests).
+
+### member-service.test.mjs
+
+- Does: Roles for list/add/setRole/remove/leave (stranger 404, member 403 on owner actions, owner untouchable), plus id validation.
 
 ### channel-service.test.mjs
 

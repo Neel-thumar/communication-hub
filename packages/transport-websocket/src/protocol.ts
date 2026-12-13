@@ -10,12 +10,17 @@ export type ParsedFrame =
       requestId?: string;
     };
 
+const uuidPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const requestIdPattern = /^[A-Za-z0-9._:-]{1,64}$/;
 // A Map, not an object: "constructor" or "__proto__" as a type must not match.
 const allowedKeys = new Map<string, readonly string[]>([
   ["subscribe", ["version", "type", "requestId", "channelId", "after"]],
   ["unsubscribe", ["version", "type", "requestId", "channelId"]],
-  ["publish", ["version", "type", "requestId", "channelId", "payload"]],
+  [
+    "publish",
+    ["version", "type", "requestId", "channelId", "payload", "replyTo"],
+  ],
   ["ping", ["version", "type", "requestId"]],
 ]);
 
@@ -128,6 +133,13 @@ export function parseClientFrame(text: string): ParsedFrame {
   if (!("payload" in frame) || frame.payload === undefined) {
     return fail("bad_frame", "publish needs a payload.", requestId);
   }
+  const replyTo = frame.replyTo;
+  if (
+    replyTo !== undefined &&
+    !(typeof replyTo === "string" && uuidPattern.test(replyTo))
+  ) {
+    return fail("bad_frame", "replyTo must be a message id.", requestId);
+  }
   return {
     ok: true,
     frame: {
@@ -136,6 +148,7 @@ export function parseClientFrame(text: string): ParsedFrame {
       requestId,
       channelId,
       payload: frame.payload,
+      ...(replyTo !== undefined && { replyTo }),
     },
   };
 }

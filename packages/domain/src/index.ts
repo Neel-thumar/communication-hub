@@ -1,5 +1,7 @@
 export interface Device {
   readonly id: string;
+  /** The account that owns (and alone may manage) this device. */
+  readonly ownerId: string;
   readonly name: string;
   readonly status: "active" | "disabled";
   readonly createdAt: Date;
@@ -44,22 +46,43 @@ export function hasScope(
   return credential.scopes.includes(scope);
 }
 
-export interface AdminAccount {
+export const accountRoles = ["user", "admin"] as const;
+export type AccountRole = (typeof accountRoles)[number];
+
+export function isAccountRole(value: string): value is AccountRole {
+  return (accountRoles as readonly string[]).includes(value);
+}
+
+/** One login for everyone; `role` decides whether admin pages open. */
+export interface Account {
   readonly id: string;
   readonly username: string;
+  readonly role: AccountRole;
   readonly status: "active" | "disabled";
   readonly createdAt: Date;
 }
 
 // The session token and its verifier stay outside the domain; csrfToken is
 // deliberately readable by the page that owns the session.
-export interface AdminSession {
+export interface AccountSession {
   readonly id: string;
-  readonly adminId: string;
+  readonly accountId: string;
   readonly csrfToken: string;
   readonly createdAt: Date;
   readonly expiresAt: Date;
   readonly lastSeenAt: Date;
+  readonly revokedAt: Date | null;
+}
+
+/** An admin-issued invitation to sign up. Never carries the secret. */
+export interface SignupLink {
+  readonly id: string;
+  readonly label: string | null;
+  readonly createdBy: string;
+  readonly maxUses: number;
+  readonly useCount: number;
+  readonly createdAt: Date;
+  readonly expiresAt: Date;
   readonly revokedAt: Date | null;
 }
 
@@ -72,13 +95,84 @@ export function isChannelType(value: string): value is ChannelType {
 
 export interface Channel {
   readonly id: string;
+  /** The account that owns this channel. */
+  readonly ownerId: string;
   readonly type: ChannelType;
   readonly name: string;
   readonly status: "active" | "disabled";
   /** Only this many of the newest messages are kept. */
   readonly retentionCount: number;
   readonly maxPayloadBytes: number;
+  /** Clients encrypt; the server only checks that payloads look like the envelope. */
+  readonly encrypted: boolean;
   readonly createdAt: Date;
+}
+
+export const memberRoles = ["owner", "member", "readonly"] as const;
+export type MemberRole = (typeof memberRoles)[number];
+
+export function isMemberRole(value: string): value is MemberRole {
+  return (memberRoles as readonly string[]).includes(value);
+}
+
+/** An account that belongs to a channel. */
+export interface ChannelMember {
+  readonly channelId: string;
+  readonly accountId: string;
+  readonly username: string;
+  readonly role: MemberRole;
+  readonly joinedAt: Date;
+}
+
+export const inviteAudiences = ["account", "anyone"] as const;
+export type InviteAudience = (typeof inviteAudiences)[number];
+
+export const historyModes = ["all", "from_join"] as const;
+export type HistoryMode = (typeof historyModes)[number];
+
+/** A shareable link into a channel. Never carries the secret. */
+export interface ChannelInvite {
+  readonly id: string;
+  readonly channelId: string;
+  readonly label: string | null;
+  readonly createdBy: string;
+  readonly createdByName: string;
+  /** `account`: signed-in people only; `anyone`: guests may join too. */
+  readonly audience: InviteAudience;
+  readonly role: "member" | "readonly";
+  /** Null means unlimited. */
+  readonly maxUses: number | null;
+  readonly useCount: number;
+  readonly requireApproval: boolean;
+  readonly history: HistoryMode;
+  readonly createdAt: Date;
+  readonly expiresAt: Date;
+  readonly revokedAt: Date | null;
+}
+
+/** Someone without an account who joined through an `anyone` link. */
+export interface ChannelGuest {
+  readonly id: string;
+  readonly channelId: string;
+  readonly deviceId: string;
+  readonly displayName: string;
+  readonly role: "member" | "readonly";
+  readonly createdAt: Date;
+}
+
+export interface JoinRequest {
+  readonly id: string;
+  readonly channelId: string;
+  readonly kind: "account" | "guest";
+  readonly displayName: string;
+  readonly createdAt: Date;
+}
+
+export interface ChannelBlock {
+  readonly channelId: string;
+  readonly accountId: string;
+  readonly username: string;
+  readonly blockedAt: Date;
 }
 
 export interface Message {
@@ -90,15 +184,31 @@ export interface Message {
   readonly createdAt: Date;
   /** Opaque, strictly increasing position used for pagination. */
   readonly cursor: string;
+  /** Id of the message this one answers, or null. The original may be trimmed. */
+  readonly replyTo: string | null;
 }
 
 export const auditActions = [
-  "admin.login.succeeded",
-  "admin.login.failed",
-  "admin.logout",
-  "admin.created",
-  "admin.password_changed",
+  "account.login.succeeded",
+  "account.login.failed",
+  "account.logout",
+  "account.created",
+  "account.signed_up",
+  "account.password_changed",
+  "account.role_changed",
+  "account.suspended",
+  "account.reactivated",
+  "account.deleted",
+  "account.quota_changed",
+  "account.reset_link_created",
+  "account.password_reset",
+  "channel.reported",
+  "report.resolved",
+  "signup_link.created",
+  "signup_link.revoked",
   "device.registered",
+  "device.pairing_code_created",
+  "device.paired",
   "device.disabled",
   "device.enabled",
   "device.renamed",
@@ -111,11 +221,24 @@ export const auditActions = [
   "channel.updated",
   "channel.disabled",
   "channel.enabled",
+  "channel.member_role_changed",
+  "channel.member_removed",
+  "channel.member_left",
+  "channel.member_blocked",
+  "channel.member_unblocked",
+  "channel.invite_created",
+  "channel.invite_revoked",
+  "channel.joined",
+  "channel.guest_joined",
+  "channel.join_requested",
+  "channel.join_decided",
+  "channel.guest_removed",
 ] as const;
 
 export type AuditAction = (typeof auditActions)[number];
 
-export type AuditActorType = "admin" | "device" | "operator" | "anonymous";
+// "account" is any signed-in person (user or admin); the role is not recorded.
+export type AuditActorType = "account" | "device" | "operator" | "anonymous";
 
 /** One recorded security-relevant action. Never holds secrets. */
 export interface AuditEvent {

@@ -16,7 +16,7 @@
     "start": "node --env-file-if-exists=.env apps/api/dist/main.js",
     "devices": "node --env-file-if-exists=.env apps/api/dist/devices-cli.js",
     "credentials": "node --env-file-if-exists=.env apps/api/dist/credentials-cli.js",
-    "admin": "node --env-file-if-exists=.env apps/api/dist/admin-cli.js",
+    "accounts": "node --env-file-if-exists=.env apps/api/dist/accounts-cli.js",
     "db:up": "docker compose up --wait postgres",
     "db:migrate": "dbmate --migrations-dir database/migrations --no-dump-schema migrate",
     "db:status": "dbmate --migrations-dir database/migrations status",

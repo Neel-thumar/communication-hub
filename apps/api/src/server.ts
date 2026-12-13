@@ -4,16 +4,21 @@ import { registerConsole } from "./http/console.js";
 import { createHttpContext, type ServerOptions } from "./http/context.js";
 import { errorDiagnostic } from "./http/logging.js";
 import { registerAdminRoutes } from "./http/routes/admin.js";
+import { registerAuthRoutes } from "./http/routes/auth.js";
 import { registerAuditRoutes } from "./http/routes/audit.js";
 import { registerChannelRoutes } from "./http/routes/channels.js";
 import { registerCredentialRoutes } from "./http/routes/credentials.js";
 import { registerDeviceRoutes } from "./http/routes/devices.js";
 import { registerHealthRoutes } from "./http/routes/health.js";
 import { registerAccessRoutes } from "./http/routes/access.js";
+import { registerInviteRoutes } from "./http/routes/invites.js";
+import { registerMemberRoutes } from "./http/routes/members.js";
+import { registerPairingRoutes } from "./http/routes/pairing.js";
+import { registerViewRoutes } from "./http/routes/view.js";
 import { registerMessageRoutes } from "./http/routes/messages.js";
 import { registerOperationsRoutes } from "./http/routes/operations.js";
 
-export { adminCookieName, type ServerOptions } from "./http/context.js";
+export { sessionCookieName, type ServerOptions } from "./http/context.js";
 
 export function buildServer(options: ServerOptions) {
   const server = Fastify({
@@ -70,11 +75,16 @@ export function buildServer(options: ServerOptions) {
   registerHealthRoutes(ctx);
   registerDeviceRoutes(ctx);
   registerAccessRoutes(ctx);
+  registerAuthRoutes(ctx);
   registerAdminRoutes(ctx);
   registerAuditRoutes(ctx);
   registerCredentialRoutes(ctx);
   registerChannelRoutes(ctx);
   registerMessageRoutes(ctx);
+  registerMemberRoutes(ctx);
+  registerPairingRoutes(ctx);
+  registerInviteRoutes(ctx);
+  registerViewRoutes(ctx);
   if (options.readOperations)
     registerOperationsRoutes(ctx, options.readOperations);
   if (options.consoleRoot) {

@@ -1,11 +1,15 @@
 import type { MessageDto, ReaderDto } from "@hub/contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChatApiError, type ChatApi } from "./chatApi";
+import { encryptText, envelopeKeyId } from "../lib/crypto";
+import { getKey } from "../lib/keystore";
 import { cmpCursor, mergeMessages, messageText, type Chat } from "./model";
 
 export interface Pending {
   localId: string;
+  /** What the person typed (never the ciphertext). */
   text: string;
+  replyTo?: string;
   state: "sending" | "failed";
   at: string;
   error?: string;
@@ -221,9 +225,15 @@ export function useConversations({
       const newest = convs[chat.id]?.messages.at(-1);
       if (!newest) continue;
       const patch: Partial<Chat> = {};
+      const sealed = envelopeKeyId(messageText(newest)) !== null;
+      // A token-page chat has no server flag: an envelope means encrypted.
+      if (sealed && !chat.encrypted && chat.serverName === null) {
+        patch.encrypted = true;
+      }
       if (chat.preview?.at !== newest.createdAt) {
         patch.preview = {
-          text: messageText(newest),
+          // Never persist plaintext of an encrypted chat in saved previews.
+          text: sealed ? "🔒 Encrypted message" : messageText(newest),
           at: newest.createdAt,
           mine: newest.senderDeviceId === chat.myDeviceId,
         };
@@ -240,11 +250,12 @@ export function useConversations({
   }, [convs, chats, activeId, visible, patchChat]);
 
   const send = useCallback(
-    async (chat: Chat, text: string, retryId?: string) => {
+    async (chat: Chat, text: string, retryId?: string, replyTo?: string) => {
       const localId = retryId ?? crypto.randomUUID();
       const entry: Pending = {
         localId,
         text,
+        ...(replyTo && { replyTo }),
         state: "sending",
         at: new Date().toISOString(),
       };
@@ -256,7 +267,19 @@ export function useConversations({
           : [...conv.pending, entry],
       }));
       try {
-        const message = await api.send(chat.token, chat.channelId, text);
+        let wire = text;
+        if (chat.encrypted) {
+          const key = getKey(chat.channelId);
+          if (!key)
+            throw new ChatApiError("invalid", "Add the chat key first.");
+          wire = await encryptText(key, text);
+        }
+        const message = await api.send(
+          chat.token,
+          chat.channelId,
+          wire,
+          replyTo,
+        );
         patchConv(chat.id, (conv) => ({
           messages: mergeMessages(conv.messages, [message]),
           pending: conv.pending.filter((p) => p.localId !== localId),

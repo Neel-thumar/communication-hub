@@ -36,13 +36,13 @@ export function ApiDoc() {
               "Publishing, reading, WebSocket, device self-service.",
             ],
             [
-              "Admin session",
+              "Account session",
               <>
-                <Code>POST /admin/login</Code> sets an HttpOnly cookie. State
+                <Code>POST /auth/login</Code> sets an HttpOnly cookie. State
                 changes also need header <Code>X-CSRF-Token</Code> from login or{" "}
-                <Code>/admin/me</Code>.
+                <Code>/auth/me</Code>.
               </>,
-              "Management routes and the console.",
+              "Management routes and the console; everything is scoped to your account.",
             ],
           ]}
         />
@@ -130,14 +130,16 @@ export function ApiDoc() {
                 token, <Code key="p">channel:publish</Code>
               </>,
               <>
-                Body <Code>{'{"payload": …}'}</Code>. Returns 201 and the stored
+                Body <Code>{'{"payload": …, "replyTo": "message id"}'}</Code> (
+                <Code>replyTo</Code> optional). Returns 201 and the stored
                 message.
               </>,
             ],
             [
               ep("GET", "/channels/{id}/messages"),
               <>
-                token with <Code key="r">channel:read</Code>, or admin session
+                token with <Code key="r">channel:read</Code>, or the owner’s
+                session
               </>,
               <>
                 Newest first. Query: <Code>limit</Code> 1–100 (default 30),{" "}
@@ -167,9 +169,19 @@ export function ApiDoc() {
   "type": "chat",
   "payload": { "text": "hello" },
   "createdAt": "2026-12-13T10:00:00.000Z",
-  "cursor": "1234"
+  "cursor": "1234",
+  "replyTo": null            // or the id of the message this answers
 }
 `}</Pre>
+        <H3>Replies</H3>
+        <p>
+          Send <Code>replyTo</Code> with the id of a message in the{" "}
+          <b>same channel</b> (otherwise 400). It comes back as{" "}
+          <Code>replyTo</Code> on every message, over REST and live frames. The
+          original may later be removed by retention: the reply keeps its{" "}
+          <Code>replyTo</Code>, so when you cannot find that id among your
+          messages show “original removed”.
+        </p>
         <H3>List response and paging</H3>
         <Pre label="json">{`
 {
@@ -193,12 +205,39 @@ export function ApiDoc() {
             opaque except for comparing.
           </li>
         </ul>
+        <H3>Sync recipe: fetch only what is new</H3>
+        <ol className="list-decimal space-y-1 pl-5">
+          <li>
+            First load: <Code>GET …/messages?limit=100</Code> (newest first).
+            Keep the highest <Code>cursor</Code> as your <b>sync cursor</b>;
+            page older history with <Code>before=nextCursor</Code> only when the
+            user scrolls up.
+          </li>
+          <li>
+            Afterwards:{" "}
+            <Code>GET …/messages?after=SYNC_CURSOR&amp;peek=true</Code> returns
+            only newer messages, oldest first. An empty list is a tiny reply.
+            Advance the sync cursor to the last one returned. If you got a full
+            page, repeat until fewer than <Code>limit</Code> come back.
+          </li>
+          <li>
+            Over WebSocket: subscribe with <Code>after=SYNC_CURSOR</Code>; the
+            hub replays what you missed, then streams. If <Code>truncated</Code>{" "}
+            is true, finish with the REST call above.
+          </li>
+          <li>
+            Dedupe by <Code>id</Code> (a message can arrive over both REST and
+            live), and store the sync cursor and messages per channel. Retention
+            deletes old messages server-side; keep your local copy if you need
+            it.
+          </li>
+        </ol>
         <H3>Read receipts</H3>
         <p>
           A token <Code>GET</Code> counts as that device having read everything
           returned, unless <Code>peek=true</Code>. A message is “read” once
           another device's <Code>lastReadCursor</Code> reaches its{" "}
-          <Code>cursor</Code>. Admin reads never mark anything read.
+          <Code>cursor</Code>. Reads with a session never mark anything read.
         </p>
         <Pre label="shell">{`
 curl -sS -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \\
@@ -207,6 +246,89 @@ curl -sS -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
 curl -sS -H "Authorization: Bearer $TOKEN" \\
   "${origin}/api/v1/channels/$CHANNEL/messages?after=1234&peek=true"
 `}</Pre>
+      </Section>
+
+      <Section id="encryption" title="Optional encryption (enc1)">
+        <p>
+          Off by default. The channel owner can turn it on (
+          <Code>PATCH /channels/{"{id}"}</Code> with{" "}
+          <Code>{'{"encrypted": true}'}</Code>, or in the console). The server
+          never holds keys and cannot decrypt: it only checks that a published
+          payload <i>looks like</i> the envelope below, so plaintext is not sent
+          by accident. Any app can implement it.
+        </p>
+        <H3>Key and envelope</H3>
+        <ul className="list-disc space-y-1 pl-5">
+          <li>
+            Key: 32 random bytes, written as base64url (43 characters). Made and
+            kept by the clients; share it yourselves.
+          </li>
+          <li>
+            <Code>keyId</Code>: the first 8 hex characters of SHA-256 of the key
+            bytes. It lets a client tell “wrong key” from “damaged”. Test
+            vector: the bytes <Code>00 01 … 1f</Code> (base64url{" "}
+            <Code>AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8</Code>) have keyId{" "}
+            <Code>630dcd29</Code>.
+          </li>
+          <li>
+            Cipher: AES-256-GCM, a fresh random 12-byte IV per message, no
+            additional data. Output = base64url(IV + ciphertext + tag).
+          </li>
+          <li>
+            <b>chat</b> channel:{" "}
+            <Code>{'{"text": "enc1.<keyId>.<output>"}'}</Code>. The plaintext is
+            the message text (up to 2000 characters); the envelope may be up to
+            11,000 characters.
+          </li>
+          <li>
+            <b>json</b> channel:{" "}
+            <Code>{'{"enc": "1", "kid": "<keyId>", "ct": "<output>"}'}</Code>{" "}
+            where the plaintext is the JSON-encoded value.
+          </li>
+          <li>
+            Messages sent before encryption was turned on stay plain. A client
+            without the key should show “Encrypted message” and offer to add the
+            key.
+          </li>
+        </ul>
+        <Pre label="javascript (Web Crypto)">{`
+const b64 = (u8) => btoa(String.fromCharCode(...u8))
+  .replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/, "");
+const unb64 = (s) => Uint8Array.from(
+  atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+
+async function keyId(keyBytes) {
+  const h = new Uint8Array(await crypto.subtle.digest("SHA-256", keyBytes));
+  return [...h.slice(0, 4)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+async function encrypt(keyB64, text) {
+  const raw = unb64(keyB64);
+  const key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt"]);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const sealed = new Uint8Array(
+    await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(text)));
+  return "enc1." + (await keyId(raw)) + "." + b64(new Uint8Array([...iv, ...sealed]));
+}
+async function decrypt(keyB64, envelope) {
+  const [, kid, data] = envelope.split(".");
+  const raw = unb64(keyB64);
+  if (kid !== (await keyId(raw))) return null; // wrong key
+  const bytes = unb64(data);
+  const key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]);
+  try {
+    return new TextDecoder().decode(
+      await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes.slice(0, 12) }, key, bytes.slice(12)));
+  } catch { return null; }
+}
+`}</Pre>
+        <Callout title="Honest limits">
+          <p>
+            The server still sees who sent a message, when, how large it is and
+            in which channel. A lost key means lost messages. There is no
+            forward secrecy. After a key change, old messages need the old key.
+            Anyone who gets the key can read everything sent with it.
+          </p>
+        </Callout>
       </Section>
 
       <Section id="device" title="Device self-service (token)">
@@ -252,33 +374,135 @@ curl -sS -H "Authorization: Bearer $TOKEN" \\
         />
         <Pre label="channel object">{`
 { "id": "uuid", "type": "chat" | "json", "name": "alerts", "status": "active",
-  "retentionCount": 30, "maxPayloadBytes": 2000, "createdAt": "…" }
+  "retentionCount": 30, "maxPayloadBytes": 2000, "encrypted": false,
+  "createdAt": "…" }
 `}</Pre>
       </Section>
 
-      <Section id="admin" title="Admin routes (session cookie)">
+      <Section id="admin" title="Account routes (session cookie)">
         <p>
           “CSRF” means the <Code>X-CSRF-Token</Code> header is required. All are
-          under <Code>/api/v1</Code>.
+          under <Code>/api/v1</Code>. You only ever see and change your own
+          devices, channels and tokens. Routes marked “admin” need an account
+          with the admin role (others get 403) and never expose anyone&apos;s
+          messages.
         </p>
         <Table
           head={["Endpoint", "CSRF", "Purpose"]}
           rows={[
             [
-              ep("POST", "/admin/login"),
+              ep("POST", "/auth/login"),
               "–",
               <>
                 Body <Code>{'{"username","password"}'}</Code> →{" "}
-                <Code>{"{admin, csrfToken}"}</Code> and cookie.
+                <Code>{"{account, csrfToken}"}</Code> and cookie.
               </>,
             ],
             [
-              ep("GET", "/admin/me"),
+              ep("POST", "/auth/signup"),
               "–",
-              "Current admin and a fresh CSRF token.",
+              <>
+                Body <Code>{'{"invite","username","password"}'}</Code>. Needs an
+                admin’s signup link; makes a user and signs in (201).
+              </>,
             ],
-            [ep("POST", "/admin/logout"), "yes", "End the session."],
-            [ep("GET", "/admin/operations"), "–", "Live/storage snapshot."],
+            [
+              ep("GET", "/auth/me"),
+              "–",
+              "Current account (with role) and a fresh CSRF token.",
+            ],
+            [ep("POST", "/auth/logout"), "yes", "End the session."],
+            [
+              ep("GET", "/admin/operations"),
+              "–",
+              "Admin: live/storage snapshot.",
+            ],
+            [
+              ep("POST", "/auth/reset"),
+              "–",
+              <>
+                Body <Code>{'{"token","password"}'}</Code>. Spends an
+                admin-issued one-time reset link (204, no sign-in; every session
+                of that account ends). Any bad or expired link is the same 400.
+              </>,
+            ],
+            [
+              ep("GET", "/admin/accounts"),
+              "–",
+              <>
+                Admin: accounts with <Code>maxDevices</Code>,{" "}
+                <Code>maxChannels</Code> (null = default), usage counts and the
+                platform <Code>defaults</Code>.
+              </>,
+            ],
+            [
+              ep("PATCH", "/admin/accounts/{id}"),
+              "yes",
+              <>
+                Admin: <Code>{'{"status": "active"|"disabled"}'}</Code> to
+                suspend (ends sessions, cuts device tokens) or reactivate,
+                and/or <Code>maxDevices</Code>, <Code>maxChannels</Code>{" "}
+                (integer 0–10000, or null for the default). Users only; not
+                yourself.
+              </>,
+            ],
+            [
+              ep("DELETE", "/admin/accounts/{id}"),
+              "yes",
+              "Admin: delete a user with their devices, channels and messages (204). Not yourself, not admins.",
+            ],
+            [
+              ep("POST", "/admin/accounts/{id}/reset-link"),
+              "yes",
+              <>
+                Admin: one-time password reset link for a user →{" "}
+                <Code>{"{token, expiresAt, username}"}</Code>, shown once, valid
+                24 h. Page to open: <Code>/reset#&lt;token&gt;</Code>.
+              </>,
+            ],
+            [
+              ep("GET", "/admin/stats"),
+              "–",
+              "Admin: counts (accounts, devices, channels, messages, guests, open reports) and audit events of the last 24 h. No content.",
+            ],
+            [
+              ep("GET", "/admin/reports"),
+              "–",
+              "Admin: channel reports, metadata only (no channel name, no messages).",
+            ],
+            [
+              ep("POST", "/admin/reports/{id}/resolve"),
+              "yes",
+              <>
+                Admin: <Code>{'{"action": "dismiss"|"disable_channel"}'}</Code>.
+              </>,
+            ],
+            [
+              ep("POST", "/channels/{id}/report"),
+              "yes",
+              <>
+                Member: <Code>{'{"reason"}'}</Code> (1–500 characters, once per
+                open report). 204.
+              </>,
+            ],
+            [
+              ep("GET", "/admin/signup-links"),
+              "–",
+              "Admin: list signup links (never the secret).",
+            ],
+            [
+              ep("POST", "/admin/signup-links"),
+              "yes",
+              <>
+                Admin: <Code>{'{"label"?,"maxUses"?,"ttlDays"?}'}</Code> →{" "}
+                <Code>{"{link, token}"}</Code>; the token is shown once.
+              </>,
+            ],
+            [
+              ep("DELETE", "/admin/signup-links/{id}"),
+              "yes",
+              "Admin: revoke a signup link (204).",
+            ],
             [
               ep("GET", "/devices?limit="),
               "–",
@@ -300,6 +524,28 @@ curl -sS -H "Authorization: Bearer $TOKEN" \\
               </>,
             ],
             [ep("POST", "/devices/{id}/disable"), "yes", "Disable a device."],
+            [
+              ep("POST", "/devices/{id}/pairing-code"),
+              "yes",
+              <>
+                One of your own devices. Optional{" "}
+                <Code>{'{"scopes"?, "ttlDays"?}'}</Code> for the token it will
+                get. Returns <Code>{"{code, expiresAt}"}</Code>, e.g.{" "}
+                <Code>ABCD-EFGH</Code>, shown once, valid 10 minutes, at most
+                three unused per device.
+              </>,
+            ],
+            [
+              ep("POST", "/pair"),
+              "–",
+              <>
+                Public. Body <Code>{'{"code"}'}</Code>. Trades a code for the
+                device’s token once →{" "}
+                <Code>{"{deviceName, token, scopes, expiresAt}"}</Code>. Any
+                bad, used or expired code is the same 400; attempts are rate
+                limited per address like sign-in.
+              </>,
+            ],
             [
               ep("GET", "/credentials?limit=&deviceId="),
               "–",
@@ -324,7 +570,164 @@ curl -sS -H "Authorization: Bearer $TOKEN" \\
               </>,
             ],
             [ep("DELETE", "/credentials/{id}"), "yes", "Revoke (204)."],
-            [ep("GET", "/channels?limit="), "–", "List channels (max 100)."],
+            [
+              ep("GET", "/channels?limit="),
+              "–",
+              <>
+                Channels you belong to (max 100), each with your{" "}
+                <Code>role</Code>: owner, member or readonly.
+              </>,
+            ],
+            [
+              ep("GET", "/channels/{id}/members"),
+              "–",
+              "Members of a channel you belong to (owner first). Also works with a device token that has channel:read; guests are not listed.",
+            ],
+            [
+              ep("PATCH", "/channels/{id}/members/{accountId}"),
+              "yes",
+              <>
+                Owner only: <Code>{'{"role"}'}</Code> member or readonly.
+              </>,
+            ],
+            [
+              ep("DELETE", "/channels/{id}/members/{accountId}"),
+              "yes",
+              "Owner only: remove a member and detach their devices (204).",
+            ],
+            [
+              ep("POST", "/channels/{id}/leave"),
+              "yes",
+              "Leave a channel you don't own (204).",
+            ],
+            [
+              ep("POST", "/channels/{id}/invites"),
+              "yes",
+              <>
+                Owners and members.{" "}
+                <Code>
+                  {
+                    "{audience: account|anyone, role: member|readonly, ttlDays 1-90 (7), maxUses 1-10000|null (1), requireApproval, history: all|from_join (from_join), label?}"
+                  }
+                </Code>{" "}
+                → <Code>{"{invite, token}"}</Code> (201). The token is shown
+                once; the link to share is{" "}
+                <Code>{origin}/join#&lt;token&gt;</Code> (the token stays in the
+                fragment). With <Code>from_join</Code> new people only see
+                messages sent after they join; <Code>all</Code> shows what is
+                still stored.
+              </>,
+            ],
+            [
+              ep("GET", "/channels/{id}/invites"),
+              "–",
+              "Owner: every invitation. Member: only your own. Never the secret.",
+            ],
+            [
+              ep("DELETE", "/channels/{id}/invites/{inviteId}"),
+              "yes",
+              "Revoke an invitation (204). Members can revoke their own.",
+            ],
+            [
+              ep("POST", "/invites/preview"),
+              "–",
+              <>
+                Public. <Code>{'{"token"}'}</Code> → channel name and type,
+                audience, role, approval, history and who invited.
+              </>,
+            ],
+            [
+              ep("POST", "/invites/accept"),
+              "yes",
+              <>
+                Signed in. <Code>{'{"token"}'}</Code> →{" "}
+                <Code>
+                  {"{status: joined|pending|already_member, channelId}"}
+                </Code>
+                .
+              </>,
+            ],
+            [
+              ep("POST", "/invites/guest"),
+              "–",
+              <>
+                Public, only for <Code>anyone</Code> links.{" "}
+                <Code>{'{"token","displayName"}'}</Code> (1-40 characters) →{" "}
+                <Code>
+                  {"{status: joined, token, deviceId, displayName, channelId}"}
+                </Code>{" "}
+                or <Code>{"{status: pending, requestToken}"}</Code> when the
+                owner must approve. Use the returned guest token as a normal
+                bearer token.
+              </>,
+            ],
+            [
+              ep("POST", "/invites/guest/status"),
+              "–",
+              <>
+                Public. <Code>{'{"requestToken"}'}</Code> → pending, denied,
+                gone, or joined with the token (delivered once).
+              </>,
+            ],
+            [
+              ep("GET", "/channels/{id}/requests"),
+              "–",
+              "Owner: people waiting for approval.",
+            ],
+            [
+              ep("POST", "/channels/{id}/requests/{requestId}/approve"),
+              "yes",
+              "Owner: let the person in (204). Same path with /deny refuses.",
+            ],
+            [
+              ep("GET", "/channels/{id}/guests"),
+              "–",
+              "Owner: guests who joined without an account.",
+            ],
+            [
+              ep("DELETE", "/channels/{id}/guests/{guestId}"),
+              "yes",
+              "Owner: remove a guest; the token stops working (204).",
+            ],
+            [
+              ep("GET", "/channels/{id}/blocks"),
+              "–",
+              "Owner: blocked accounts.",
+            ],
+            [
+              ep("POST", "/channels/{id}/blocks"),
+              "yes",
+              <>
+                Owner: <Code>{'{"accountId"}'}</Code> removes and bars a member
+                (204).
+              </>,
+            ],
+            [
+              ep("DELETE", "/channels/{id}/blocks/{accountId}"),
+              "yes",
+              "Owner: unblock (204).",
+            ],
+            [
+              ep("GET", "/devices/{id}/session"),
+              "–",
+              "View as device: what one of your devices can use, no token.",
+            ],
+            [
+              ep("GET", "/devices/{id}/channels/{channelId}/messages"),
+              "–",
+              <>
+                Read as your device (same query as the token route; recorded as
+                that device).
+              </>,
+            ],
+            [
+              ep("POST", "/devices/{id}/channels/{channelId}/messages"),
+              "yes",
+              <>
+                Send as your device: <Code>{'{"payload"}'}</Code> (201).
+                Read-only members get 403.
+              </>,
+            ],
             [
               ep("POST", "/channels"),
               "yes",
@@ -336,7 +739,7 @@ curl -sS -H "Authorization: Bearer $TOKEN" \\
             [
               ep("PATCH", "/channels/{id}"),
               "yes",
-              "Change name, retentionCount, maxPayloadBytes, status. Not type.",
+              "Change name, retentionCount, maxPayloadBytes, status, encrypted (owner only). Not type.",
             ],
             [ep("POST", "/channels/{id}/disable"), "yes", "Disable a channel."],
             [
@@ -357,7 +760,7 @@ curl -sS -H "Authorization: Bearer $TOKEN" \\
               "Remove the assignment (204).",
             ],
             [
-              ep("GET", "/audit-events?limit=&before=&action=&prefix="),
+              ep("GET", "/admin/audit-events?limit=&before=&action=&prefix="),
               "–",
               <>
                 Newest first; <Code>prefix=device.</Code> matches a family.
@@ -367,7 +770,7 @@ curl -sS -H "Authorization: Bearer $TOKEN" \\
         />
         <Pre label="shell">{`
 curl -sS -c jar -H 'Content-Type: application/json' \\
-  -d '{"username":"admin","password":"…"}' ${origin}/api/v1/admin/login
+  -d '{"username":"alice","password":"…"}' ${origin}/api/v1/auth/login
 curl -sS -b jar -H "X-CSRF-Token: $CSRF" -H 'Content-Type: application/json' \\
   -d '{"name":"Sensor 1"}' ${origin}/api/v1/devices
 `}</Pre>
@@ -401,7 +804,7 @@ curl -sS -b jar -H "X-CSRF-Token: $CSRF" -H 'Content-Type: application/json' \\
             ],
             [
               <Code key="p">publish</Code>,
-              "requestId, channelId, payload",
+              "requestId, channelId, payload, replyTo?",
               "published {messageId, cursor}; subscribers get message",
             ],
             [<Code key="g">ping</Code>, "requestId", "pong"],
@@ -433,7 +836,7 @@ curl -sS -b jar -H "X-CSRF-Token: $CSRF" -H 'Content-Type: application/json' \\
 
       <Section id="limits" title="Rate limits">
         <ul className="list-disc space-y-1 pl-5">
-          <li>Admin login: 10 attempts, then 1 per 6 s per address.</li>
+          <li>Sign-in and signup: 10 attempts, then 1 per 6 s per address.</li>
           <li>Repeated bad bearer tokens: 20, then 1 per 3 s per address.</li>
           <li>Publishing: 60, then 20 per second per token.</li>
         </ul>

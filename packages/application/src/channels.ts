@@ -3,6 +3,7 @@ import {
   isChannelType,
   type Channel,
   type CredentialScope,
+  type MemberRole,
   type Message,
 } from "@hub/domain";
 import type { AuthenticatedDevice } from "./credentials.js";
@@ -10,21 +11,41 @@ import { ForbiddenError, InputError, NotFoundError } from "./errors.js";
 import { normalizeUuid } from "./uuid.js";
 
 export interface NewChannel {
+  readonly ownerId: string;
   readonly type: Channel["type"];
   readonly name: string;
   readonly retentionCount: number;
   readonly maxPayloadBytes: number;
 }
 
+/** A channel together with the caller's role in it. */
+export interface ChannelAccess {
+  readonly channel: Channel;
+  readonly role: MemberRole;
+  /** Messages at or before this cursor are hidden from the member; null = all. */
+  readonly historyFrom: string | null;
+}
+
+/**
+ * Management methods take the owner: another account's channel is "not
+ * found". `findById` and `findByIds` are unscoped on purpose; they serve
+ * device access, which was already narrowed by the device's assignments.
+ */
 export interface ChannelRepository {
-  /** Returns null when the name is taken (case-insensitive). */
+  /**
+   * Returns null when the owner already has that name (case-insensitive).
+   * The owner becomes a member with role `owner` in the same statement.
+   */
   create(input: NewChannel): Promise<Channel | null>;
   findById(id: string): Promise<Channel | null>;
-  /** Newest first. */
-  list(limit: number): Promise<Channel[]>;
-  disable(id: string): Promise<Channel | null>;
+  /** The channel and the account's role, or null if it isn't a member. */
+  findForMember(accountId: string, id: string): Promise<ChannelAccess | null>;
+  /** Channels the account belongs to (owned or joined), newest first. */
+  listForMember(accountId: string, limit: number): Promise<ChannelAccess[]>;
+  disable(ownerId: string, id: string): Promise<Channel | null>;
   /** Null when missing; "name_taken" when another channel has that name. */
   update(
+    ownerId: string,
     id: string,
     patch: ChannelPatch,
   ): Promise<Channel | null | "name_taken">;
@@ -36,6 +57,7 @@ export interface ChannelPatch {
   readonly retentionCount?: number;
   readonly maxPayloadBytes?: number;
   readonly status?: Channel["status"];
+  readonly encrypted?: boolean;
 }
 
 export interface NewMessage {
@@ -43,16 +65,27 @@ export interface NewMessage {
   readonly senderDeviceId: string;
   readonly type: string;
   readonly payload: unknown;
+  readonly replyTo?: string | undefined;
   readonly retentionCount: number;
 }
 
 export interface MessageRepository {
   /** Stores the message and drops the channel's messages beyond its retention. */
   append(input: NewMessage): Promise<Message>;
-  /** Newest first; `before` is a cursor from an earlier result. */
-  recent(channelId: string, limit: number, before?: string): Promise<Message[]>;
+  /**
+   * Newest first; `before` is a cursor from an earlier result; `floor` hides
+   * messages at or before that cursor (a member's history limit).
+   */
+  recent(
+    channelId: string,
+    limit: number,
+    before?: string,
+    floor?: string,
+  ): Promise<Message[]>;
   /** Oldest first: messages newer than `after`, a cursor from an earlier result. */
   after(channelId: string, after: string, limit: number): Promise<Message[]>;
+  /** True when a message with this public id is still stored in the channel. */
+  existsInChannel(channelId: string, messageId: string): Promise<boolean>;
 }
 
 export interface ChannelReader {
@@ -122,6 +155,26 @@ export const defaultMessageLimit = 30;
 export const maxMessageLimit = 100;
 export const maxChatTextChars = 2000;
 export const maxJsonDepth = 32;
+/** Room for AES-GCM ciphertext of a 2000-character message, base64url encoded. */
+export const maxEncryptedTextChars = 11_000;
+// Envelope (docs/adr/0010 section 7): chat "enc1.<kid>.<b64url>", json {enc,kid,ct}.
+const base64url = /^[A-Za-z0-9_-]+$/;
+const keyIdPattern = /^[0-9a-f]{8}$/;
+const chatEnvelope = /^enc1\.[0-9a-f]{8}\.[A-Za-z0-9_-]+$/;
+
+function isJsonEnvelope(payload: unknown): boolean {
+  if (typeof payload !== "object" || payload === null) return false;
+  if (Array.isArray(payload)) return false;
+  const { enc, kid, ct, ...rest } = payload as Record<string, unknown>;
+  return (
+    Object.keys(rest).length === 0 &&
+    enc === "1" &&
+    typeof kid === "string" &&
+    keyIdPattern.test(kid) &&
+    typeof ct === "string" &&
+    base64url.test(ct)
+  );
+}
 
 const maxChannelListLimit = 100;
 const cursorPattern = /^[0-9]{1,18}$/;
@@ -137,6 +190,11 @@ function validateInt(
     throw new InputError(`${label} must be a whole number from 1 to ${max}.`);
   }
   return result;
+}
+
+/** The larger of two cursors (numeric strings); `floor` may be absent. */
+function laterOf(cursor: string, floor: string | undefined): string {
+  return floor !== undefined && BigInt(floor) > BigInt(cursor) ? floor : cursor;
 }
 
 function exceedsDepth(value: unknown, limit: number): boolean {
@@ -164,6 +222,17 @@ function validatePayload(
       throw new InputError('A chat message must be exactly {"text": "..."}.');
     }
     const trimmed = text.trim();
+    if (channel.encrypted) {
+      if (
+        !chatEnvelope.test(trimmed) ||
+        trimmed.length > maxEncryptedTextChars
+      ) {
+        throw new InputError(
+          "This channel is encrypted: send an enc1.<keyId>.<ciphertext> text.",
+        );
+      }
+      return { type: "chat.message", value: { text: trimmed } };
+    }
     if (
       trimmed.length === 0 ||
       Array.from(trimmed).length > maxChatTextChars ||
@@ -179,6 +248,11 @@ function validatePayload(
   if (payload === undefined || payload === null) {
     throw new InputError("A JSON message needs a non-null payload.");
   }
+  if (channel.encrypted && !isJsonEnvelope(payload)) {
+    throw new InputError(
+      'This channel is encrypted: send {"enc":"1","kid":"<keyId>","ct":"<base64url>"}.',
+    );
+  }
   if (exceedsDepth(payload, maxJsonDepth)) {
     throw new InputError(
       `Payload nesting must not exceed ${maxJsonDepth} levels.`,
@@ -193,10 +267,23 @@ function validatePayload(
   return { type: "json.message", value: payload };
 }
 
-export class ChannelService {
-  constructor(private readonly channels: ChannelRepository) {}
+function validateOwner(ownerId: string): string {
+  const owner = normalizeUuid(ownerId);
+  if (!owner) throw new InputError("Owner ID must be a UUID.");
+  return owner;
+}
 
-  async create(input: CreateChannelInput): Promise<Channel> {
+export class ChannelService {
+  constructor(
+    private readonly channels: ChannelRepository,
+    /** Refuses when the owner is at their channel limit. */
+    private readonly quota?: {
+      assertRoom(ownerId: string, kind: "channels"): Promise<void>;
+    },
+  ) {}
+
+  async create(ownerId: string, input: CreateChannelInput): Promise<Channel> {
+    const owner = validateOwner(ownerId);
     if (!isChannelType(input.type)) {
       throw new InputError("Channel type must be 'chat' or 'json'.");
     }
@@ -210,7 +297,9 @@ export class ChannelService {
         "Channel name must contain 1 to 100 characters without control characters.",
       );
     }
+    await this.quota?.assertRoom(owner, "channels");
     const channel = await this.channels.create({
+      ownerId: owner,
       type: input.type,
       name,
       retentionCount: validateInt(
@@ -231,14 +320,24 @@ export class ChannelService {
     return channel;
   }
 
-  async list(limit = maxChannelListLimit): Promise<Channel[]> {
-    return this.channels.list(
+  /** Every channel the account belongs to, with its role in each. */
+  async list(
+    accountId: string,
+    limit = maxChannelListLimit,
+  ): Promise<ChannelAccess[]> {
+    return this.channels.listForMember(
+      validateOwner(accountId),
       validateInt(limit, maxChannelListLimit, maxChannelListLimit, "Limit"),
     );
   }
 
   /** The type is fixed at creation; everything else may be edited. */
-  async update(id: string, input: ChannelPatch): Promise<Channel> {
+  async update(
+    ownerId: string,
+    id: string,
+    input: ChannelPatch,
+  ): Promise<Channel> {
+    const owner = validateOwner(ownerId);
     const channelId = normalizeUuid(id);
     const patch: { -readonly [K in keyof ChannelPatch]: ChannelPatch[K] } = {};
     if (input.name !== undefined) {
@@ -270,6 +369,12 @@ export class ChannelService {
         "Maximum payload size",
       );
     }
+    if (input.encrypted !== undefined) {
+      if (typeof input.encrypted !== "boolean") {
+        throw new InputError("encrypted must be true or false.");
+      }
+      patch.encrypted = input.encrypted;
+    }
     if (input.status !== undefined) {
       if (input.status !== "active" && input.status !== "disabled") {
         throw new InputError("Status must be active or disabled.");
@@ -280,7 +385,7 @@ export class ChannelService {
       throw new InputError("Nothing to change.");
     }
     const result = channelId
-      ? await this.channels.update(channelId, patch)
+      ? await this.channels.update(owner, channelId, patch)
       : null;
     if (result === "name_taken") {
       throw new InputError("A channel with that name already exists.");
@@ -289,9 +394,12 @@ export class ChannelService {
     return result;
   }
 
-  async disable(id: string): Promise<Channel> {
+  async disable(ownerId: string, id: string): Promise<Channel> {
+    const owner = validateOwner(ownerId);
     const channelId = normalizeUuid(id);
-    const channel = channelId ? await this.channels.disable(channelId) : null;
+    const channel = channelId
+      ? await this.channels.disable(owner, channelId)
+      : null;
     if (!channel) throw new NotFoundError("Channel not found.");
     return channel;
   }
@@ -309,18 +417,30 @@ export class MessageService {
     auth: AuthenticatedDevice,
     channelId: string,
     payload: unknown,
+    replyTo?: string,
   ): Promise<Message> {
     const channel = await this.authorizeChannel(
       auth,
       channelId,
       "channel:publish",
     );
+    // A read-only member may read but never publish, on any transport.
+    if ((auth.readOnlyChannelIds ?? []).includes(channel.id)) {
+      throw new ForbiddenError("You have read-only access to this channel.");
+    }
     const { type, value } = validatePayload(channel, payload);
+    if (
+      replyTo !== undefined &&
+      !(await this.messages.existsInChannel(channel.id, replyTo))
+    ) {
+      throw new InputError("replyTo must be a message in this channel.");
+    }
     const message = await this.messages.append({
       channelId: channel.id,
       senderDeviceId: auth.device.id,
       type,
       payload: value,
+      ...(replyTo !== undefined && { replyTo }),
       retentionCount: channel.retentionCount,
     });
     // The message is stored; a failing listener must never fail the publish.
@@ -342,7 +462,11 @@ export class MessageService {
       channelId,
       "channel:read",
     );
-    const page = await this.page(channel.id, options);
+    const page = await this.page(
+      channel.id,
+      options,
+      auth.historyFloors?.[channel.id],
+    );
     return this.withReceipts(auth, channel.id, page, options);
   }
 
@@ -359,22 +483,35 @@ export class MessageService {
     );
     if (!cursorPattern.test(after))
       throw new InputError("Cursor is not valid.");
-    const rows = await this.messages.after(channel.id, after, replayLimit + 1);
+    const rows = await this.messages.after(
+      channel.id,
+      laterOf(after, auth.historyFloors?.[channel.id]),
+      replayLimit + 1,
+    );
     return {
       messages: rows.slice(0, replayLimit),
       truncated: rows.length > replayLimit,
     };
   }
 
-  /** Admins may read any channel, including disabled ones. */
-  async readAsAdmin(
+  /**
+   * An account may read any channel it belongs to (any role), including
+   * disabled ones; one it doesn't belong to looks like "not found".
+   */
+  async readAsMember(
+    accountId: string,
     channelId: string,
     options: ReadMessagesOptions = {},
   ): Promise<MessagePage> {
+    const account = validateOwner(accountId);
     const id = normalizeUuid(channelId);
-    const channel = id ? await this.channels.findById(id) : null;
-    if (!channel) throw new NotFoundError("Channel not found.");
-    return this.page(channel.id, options);
+    const access = id ? await this.channels.findForMember(account, id) : null;
+    if (!access) throw new NotFoundError("Channel not found.");
+    return this.page(
+      access.channel.id,
+      options,
+      access.historyFrom ?? undefined,
+    );
   }
 
   /**
@@ -438,6 +575,7 @@ export class MessageService {
   private async page(
     channelId: string,
     { limit, before, after }: ReadMessagesOptions,
+    floor?: string,
   ): Promise<MessagePage> {
     const size = validateInt(
       limit,
@@ -455,10 +593,14 @@ export class MessageService {
       throw new InputError("Use either before or after, not both.");
     }
     if (after !== undefined) {
-      const rows = await this.messages.after(channelId, after, size);
+      const rows = await this.messages.after(
+        channelId,
+        laterOf(after, floor),
+        size,
+      );
       return { messages: rows.reverse(), nextCursor: null };
     }
-    const rows = await this.messages.recent(channelId, size + 1, before);
+    const rows = await this.messages.recent(channelId, size + 1, before, floor);
     const messages = rows.slice(0, size);
     const last = messages.at(-1);
     return {

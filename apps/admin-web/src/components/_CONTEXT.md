@@ -38,9 +38,13 @@ Purpose: Reusable UI building blocks and the app shell.
 
 - Does: Copies text to the clipboard with a short "Copied" state; `iconOnly` for compact use.
 
+### ChannelDetailModal.tsx (tabs)
+
+- Also: Two tabs, "Details and devices" and "Sharing and members" (`ChannelSharing`). Owner edits show only for role owner (or unknown role); a non-owner opens on Sharing.
+
 ### Layout.tsx
 
-- Does: Sidebar (top bar on mobile) with navigation (Overview at `/overview`, Devices, Credentials, Channels, Access, Messages, Security, Operations), the signed-in admin, sign out, and a Docs link (new tab, to `/docs`). Renders the page through `<Outlet>`.
+- Does: Sidebar (top bar on mobile) with navigation (Overview at `/overview`, Devices, Credentials, Channels, Access, Messages; People, Security and Operations only for admins), the signed-in account with its role, sign out, and a Docs link (new tab, to `/docs`). Renders the page through `<Outlet>`.
 
 ### icons.tsx
 
@@ -49,3 +53,31 @@ Purpose: Reusable UI building blocks and the app shell.
 ### components.test.tsx
 
 - Does: Tests the credential dialog (defaults, warning, exact request, one-time token gating, Escape, server errors) and `ConfirmDialog` error handling.
+
+### ChannelSharing.tsx
+
+- Does: The channel's people and links, gated by role: members (role change, remove, block for the owner; read-only list otherwise), invitation form with every setting and a list with status and revoke, pending requests (approve/deny), guests (remove), blocked people (unblock), and Leave for non-owners. Destructive actions confirm.
+- Careful: A plain member only fetches their own links; a read-only member fetches none. The created `/join#<token>` link is shown once via `OneTimeBox`.
+
+### OneTimeBox.tsx
+
+- Does: The shared "shown once, copy it" box for invitation links and guest tokens.
+
+### AccountActions.tsx, ReportsCard.tsx, PlatformStatsCard.tsx, ChannelReport.tsx
+
+- Does: People page admin pieces. `AccountActions` is the row menu for a user (limits dialog, one-time reset link, suspend with confirmation, reactivate, delete that needs the username typed); admins and the signed-in person show "Command line only". `ReportsCard` lists reports (metadata only) with dismiss and disable. `PlatformStatsCard` (Operations page) shows counts and 24 h events. `ChannelReport` is the member's "Report this channel" form (not shown to the owner).
+
+### ChannelEncryption.tsx
+
+- Does: Owner toggle for a channel's `encrypted` flag plus this browser's key (generate, paste, show, copy, forget, remember). Shown at the top of the "Sharing and members" tab to every member; only the owner sees the toggle.
+- Careful: Turning encryption on generates a key at once if the browser has none, so the owner is not locked out. The key never goes to the server. Uses `lib/crypto.ts` and `lib/keystore.ts`.
+
+### PresetCards.tsx, PairingBox.tsx, ConnectDeviceDialog.tsx
+
+- Does: `PresetCards` (phone, laptop, tablet, server, script: suggested name, permissions, lifetime; a radio group). `PairingBox` makes a code with the preset's scopes/ttl and shows it with a countdown and the link `/linkwell-chat#pair=CODE`. `ConnectDeviceDialog` wraps them; "Issue a token instead" is under Advanced.
+- Needs: `lib/presets.ts`. Careful: the code is only held in component state, never stored.
+
+### QrCode.tsx
+
+- Does: Draws a QR code as SVG squares from `qrcode-generator` (error correction M, 4-module quiet zone). Used by `PairingBox` for the pairing link.
+- Careful: SVG shapes, not an image or `data:` URL, because the console CSP forbids those.

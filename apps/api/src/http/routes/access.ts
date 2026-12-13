@@ -5,18 +5,18 @@ import type {
 import type { AuthenticatedDevice } from "@hub/application";
 import { hasScope } from "@hub/domain";
 import {
-  adminActor,
+  accountActor,
   deviceActor,
   twoIdParams,
   type HttpContext,
 } from "../context.js";
-import { toChannelDto, toDeviceDto } from "../dto.js";
+import { toDeviceDto, toDeviceSession } from "../dto.js";
 
 /** Which device may use which channel, and what a device sees of its own access. */
 export function registerAccessRoutes(ctx: HttpContext): void {
   const {
     server,
-    requireAdmin,
+    requireAccount,
     requireDevice,
     requireDeviceLogin,
     access,
@@ -28,15 +28,11 @@ export function registerAccessRoutes(ctx: HttpContext): void {
   async function sessionBody(
     auth: AuthenticatedDevice,
   ): Promise<DeviceSessionResponse> {
-    return {
-      device: toDeviceDto(auth.device),
-      scopes: [...auth.credential.scopes],
-      expiresAt: auth.credential.expiresAt.toISOString(),
-      // Listing channels is reading, so it needs that scope.
-      channels: hasScope(auth.credential, "channel:read")
-        ? (await access.channelsFor(auth)).map(toChannelDto)
-        : [],
-    };
+    // Listing channels is reading, so it needs that scope.
+    const channels = hasScope(auth.credential, "channel:read")
+      ? await access.channelsFor(auth)
+      : [];
+    return toDeviceSession(auth, channels);
   }
 
   server.get<{ Querystring: { deviceId?: string; channelId?: string } }>(
@@ -54,11 +50,12 @@ export function registerAccessRoutes(ctx: HttpContext): void {
       },
     },
     async (request, reply) => {
-      if (!(await requireAdmin(request, reply, { csrf: false }))) return reply;
+      const auth = await requireAccount(request, reply, { csrf: false });
+      if (!auth) return reply;
       const { deviceId, channelId } = request.query;
       const body: AssignmentListResponse = {
         assignments: (
-          await access.list({
+          await access.list(auth.account.id, {
             ...(deviceId !== undefined && { deviceId }),
             ...(channelId !== undefined && { channelId }),
           })
@@ -78,18 +75,18 @@ export function registerAccessRoutes(ctx: HttpContext): void {
       "/api/v1/devices/:id/channels/:channelId",
       { schema: { params: twoIdParams } },
       async (request, reply) => {
-        const auth = await requireAdmin(request, reply, { csrf: true });
+        const auth = await requireAccount(request, reply, { csrf: true });
         if (!auth) return reply;
         const { id, channelId } = request.params;
         const assigning = method === "put";
         await (assigning
-          ? access.assign(id, channelId)
-          : access.unassign(id, channelId));
+          ? access.assign(auth.account.id, id, channelId)
+          : access.unassign(auth.account.id, id, channelId));
         await audit(request, {
           action: assigning
             ? "device.channel_assigned"
             : "device.channel_unassigned",
-          ...adminActor(auth),
+          ...accountActor(auth),
           targetType: "device",
           targetId: id.toLowerCase(),
           details: { channelId: channelId.toLowerCase() },
@@ -151,7 +148,7 @@ export function registerAccessRoutes(ctx: HttpContext): void {
     async (request, reply) => {
       const auth = await requireDevice(request, reply, "device:write");
       if (!auth) return reply;
-      const device = await devices.update(auth.device.id, {
+      const device = await devices.update(auth.device.ownerId, auth.device.id, {
         name: request.body.name,
       });
       if (!device) return sendError(request, reply, 404, "Device not found.");

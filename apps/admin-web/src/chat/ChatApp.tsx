@@ -41,6 +41,7 @@ function useDark(choice: "system" | "light" | "dark"): boolean {
 
 const defaultApi = createChatApi();
 
+// Key name predates the Linkwell rename; kept so saved widths survive.
 const sidebarKey = "commut-chat:sidebar-width";
 const sidebarMin = 260;
 const sidebarMax = 560;
@@ -266,6 +267,7 @@ export function ChatApp({
         {active ? (
           <ConversationView
             key={active.id}
+            api={api}
             chat={active}
             conv={conv}
             settings={settings}
@@ -273,8 +275,12 @@ export function ChatApp({
             onDraft={setDraft}
             onBack={() => store.setActive(null)}
             onCustomize={() => setDialog("customize")}
-            onSend={(text) => void send(active, text)}
-            onRetrySend={(id, text) => void send(active, text, id)}
+            onSend={(text, replyTo) =>
+              void send(active, text, undefined, replyTo)
+            }
+            onRetrySend={(id, text, replyTo) =>
+              void send(active, text, id, replyTo)
+            }
             onDiscard={(id) => discardPending(active.id, id)}
             onLoadOlder={() => void loadOlder(active)}
             onRetryLoad={() => void retry(active)}

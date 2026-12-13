@@ -33,6 +33,7 @@ const general = {
   status: "active" as const,
   retentionCount: 30,
   maxPayloadBytes: 65536,
+  encrypted: false,
   createdAt: iso(-10),
 };
 const alerts = { ...general, id: "c2", name: "Alerts", type: "json" as const };

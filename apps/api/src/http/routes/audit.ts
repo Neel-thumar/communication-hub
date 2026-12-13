@@ -21,7 +21,7 @@ export function registerAuditRoutes(ctx: HttpContext): void {
       prefix?: string;
     };
   }>(
-    "/api/v1/audit-events",
+    "/api/v1/admin/audit-events",
     {
       schema: {
         querystring: {

@@ -1,4 +1,5 @@
 import type {
+  ChannelAccess,
   ChannelPatch,
   ChannelReader,
   ChannelRepository,
@@ -7,16 +8,23 @@ import type {
   NewMessage,
   ReceiptRepository,
 } from "@hub/application";
-import type { Channel, Message } from "@hub/domain";
+import {
+  isMemberRole,
+  type Channel,
+  type MemberRole,
+  type Message,
+} from "@hub/domain";
 import type { Pool } from "pg";
 
 interface ChannelRow {
   id: string;
+  owner_id: string;
   type: Channel["type"];
   name: string;
   status: Channel["status"];
   retention_count: number;
   max_payload_bytes: number;
+  encrypted: boolean;
   created_at: Date;
 }
 
@@ -28,21 +36,35 @@ interface MessageRow {
   message_type: string;
   payload: unknown;
   created_at: Date;
+  reply_to: string | null;
 }
 
-const channelColumns = `id, type, name, status, retention_count,
-  max_payload_bytes, created_at`;
+const channelColumns = `id, owner_id, type, name, status, retention_count,
+  max_payload_bytes, encrypted, created_at`;
 const messageColumns = `seq, id, channel_id, sender_device_id, message_type,
-  payload, created_at`;
+  payload, created_at, reply_to`;
+
+const prefixed = (alias: string) =>
+  channelColumns
+    .split(",")
+    .map((column) => `${alias}.${column.trim()}`)
+    .join(", ");
+
+// A role this build doesn't know about is treated as the least privileged.
+function toRole(value: string): MemberRole {
+  return isMemberRole(value) ? value : "readonly";
+}
 
 function toChannel(row: ChannelRow): Channel {
   return {
     id: row.id,
+    ownerId: row.owner_id,
     type: row.type,
     name: row.name,
     status: row.status,
     retentionCount: row.retention_count,
     maxPayloadBytes: row.max_payload_bytes,
+    encrypted: row.encrypted,
     createdAt: row.created_at,
   };
 }
@@ -56,6 +78,7 @@ function toMessage(row: MessageRow): Message {
     payload: row.payload,
     createdAt: row.created_at,
     cursor: row.seq,
+    replyTo: row.reply_to,
   };
 }
 
@@ -63,15 +86,28 @@ export class PostgresChannelRepository implements ChannelRepository {
   constructor(private readonly client: Pick<Pool, "query">) {}
 
   async create(input: NewChannel): Promise<Channel | null> {
+    // One statement: the channel and its owner's membership appear together.
     const {
       rows: [row],
     } = await this.client.query<ChannelRow>(
-      `INSERT INTO public.channels
-         (type, name, retention_count, max_payload_bytes)
-       VALUES ($1, $2, $3, $4)
-       ON CONFLICT (lower(name)) DO NOTHING
-       RETURNING ${channelColumns}`,
-      [input.type, input.name, input.retentionCount, input.maxPayloadBytes],
+      `WITH created AS (
+         INSERT INTO public.channels
+           (owner_id, type, name, retention_count, max_payload_bytes)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (owner_id, lower(name)) DO NOTHING
+         RETURNING ${channelColumns}
+       ), member AS (
+         INSERT INTO public.channel_members (channel_id, account_id, role)
+         SELECT id, owner_id, 'owner' FROM created
+       )
+       SELECT ${channelColumns} FROM created`,
+      [
+        input.ownerId,
+        input.type,
+        input.name,
+        input.retentionCount,
+        input.maxPayloadBytes,
+      ],
     );
     return row ? toChannel(row) : null;
   }
@@ -86,27 +122,68 @@ export class PostgresChannelRepository implements ChannelRepository {
     return row ? toChannel(row) : null;
   }
 
-  async list(limit: number): Promise<Channel[]> {
-    const { rows } = await this.client.query<ChannelRow>(
-      `SELECT ${channelColumns} FROM public.channels
-       ORDER BY created_at DESC, id DESC LIMIT $1`,
-      [limit],
+  async findForMember(
+    accountId: string,
+    id: string,
+  ): Promise<ChannelAccess | null> {
+    const {
+      rows: [row],
+    } = await this.client.query<
+      ChannelRow & { member_role: string; history_from: string | null }
+    >(
+      `SELECT ${prefixed("c")}, cm.role AS member_role,
+              cm.history_from_seq::text AS history_from
+       FROM public.channels c
+       JOIN public.channel_members cm
+         ON cm.channel_id = c.id AND cm.account_id = $2
+       WHERE c.id = $1`,
+      [id, accountId],
     );
-    return rows.map(toChannel);
+    return row
+      ? {
+          channel: toChannel(row),
+          role: toRole(row.member_role),
+          historyFrom: row.history_from,
+        }
+      : null;
   }
 
-  async disable(id: string): Promise<Channel | null> {
+  async listForMember(
+    accountId: string,
+    limit: number,
+  ): Promise<ChannelAccess[]> {
+    const { rows } = await this.client.query<
+      ChannelRow & { member_role: string; history_from: string | null }
+    >(
+      `SELECT ${prefixed("c")}, cm.role AS member_role,
+              cm.history_from_seq::text AS history_from
+       FROM public.channels c
+       JOIN public.channel_members cm
+         ON cm.channel_id = c.id AND cm.account_id = $1
+       ORDER BY c.created_at DESC, c.id DESC LIMIT $2`,
+      [accountId, limit],
+    );
+    return rows.map((row) => ({
+      channel: toChannel(row),
+      role: toRole(row.member_role),
+      historyFrom: row.history_from,
+    }));
+  }
+
+  async disable(ownerId: string, id: string): Promise<Channel | null> {
     const {
       rows: [row],
     } = await this.client.query<ChannelRow>(
-      `UPDATE public.channels SET status = 'disabled' WHERE id = $1
+      `UPDATE public.channels SET status = 'disabled'
+       WHERE id = $1 AND owner_id = $2
        RETURNING ${channelColumns}`,
-      [id],
+      [id, ownerId],
     );
     return row ? toChannel(row) : null;
   }
 
   async update(
+    ownerId: string,
     id: string,
     patch: ChannelPatch,
   ): Promise<Channel | null | "name_taken"> {
@@ -118,8 +195,9 @@ export class PostgresChannelRepository implements ChannelRepository {
            name = COALESCE($2, name),
            retention_count = COALESCE($3, retention_count),
            max_payload_bytes = COALESCE($4, max_payload_bytes),
-           status = COALESCE($5, status)
-         WHERE id = $1
+           status = COALESCE($5, status),
+           encrypted = COALESCE($7, encrypted)
+         WHERE id = $1 AND owner_id = $6
          RETURNING ${channelColumns}`,
         [
           id,
@@ -127,11 +205,13 @@ export class PostgresChannelRepository implements ChannelRepository {
           patch.retentionCount ?? null,
           patch.maxPayloadBytes ?? null,
           patch.status ?? null,
+          ownerId,
+          patch.encrypted ?? null,
         ],
       );
       return row ? toChannel(row) : null;
     } catch (error) {
-      // 23505: the case-insensitive unique name index.
+      // 23505: the per-owner case-insensitive unique name index.
       if ((error as { code?: string }).code === "23505") return "name_taken";
       throw error;
     }
@@ -159,8 +239,8 @@ export class PostgresMessageRepository implements MessageRepository {
     } = await this.client.query<MessageRow>(
       `WITH inserted AS (
          INSERT INTO public.messages
-           (channel_id, sender_device_id, message_type, payload)
-         VALUES ($1, $2, $3, $4::jsonb)
+           (channel_id, sender_device_id, message_type, payload, reply_to)
+         VALUES ($1, $2, $3, $4::jsonb, $6::uuid)
          RETURNING ${messageColumns}
        ), trimmed AS (
          DELETE FROM public.messages
@@ -176,22 +256,36 @@ export class PostgresMessageRepository implements MessageRepository {
         input.type,
         JSON.stringify(input.payload),
         input.retentionCount,
+        input.replyTo ?? null,
       ],
     );
     if (!row) throw new Error("Message insert did not return a row");
     return toMessage(row);
   }
 
+  async existsInChannel(
+    channelId: string,
+    messageId: string,
+  ): Promise<boolean> {
+    const { rows } = await this.client.query(
+      `SELECT 1 FROM public.messages WHERE channel_id = $1 AND id = $2::uuid`,
+      [channelId, messageId],
+    );
+    return rows.length > 0;
+  }
+
   async recent(
     channelId: string,
     limit: number,
     before?: string,
+    floor?: string,
   ): Promise<Message[]> {
     const { rows } = await this.client.query<MessageRow>(
       `SELECT ${messageColumns} FROM public.messages
        WHERE channel_id = $1 AND ($3::bigint IS NULL OR seq < $3::bigint)
+         AND ($4::bigint IS NULL OR seq > $4::bigint)
        ORDER BY seq DESC LIMIT $2`,
-      [channelId, limit, before ?? null],
+      [channelId, limit, before ?? null, floor ?? null],
     );
     return rows.map(toMessage);
   }

@@ -6,7 +6,7 @@ const event = (overrides: Partial<AuditEventDto> = {}): AuditEventDto => ({
   id: "e1",
   cursor: "1",
   occurredAt: "2026-12-01T00:00:00.000Z",
-  action: "admin.login.failed",
+  action: "account.login.failed",
   actorType: "anonymous",
   actorId: null,
   actorLabel: null,
@@ -46,9 +46,9 @@ describe("audit descriptions", () => {
       "Operator (command line)",
     );
     expect(auditActor(event())).toBe("Unknown");
-    expect(auditActor(event({ actorType: "admin", actorLabel: "neel" }))).toBe(
-      "neel",
-    );
+    expect(
+      auditActor(event({ actorType: "account", actorLabel: "neel" })),
+    ).toBe("neel");
   });
 
   it("combines the target, a readable failure reason and granted scopes", () => {

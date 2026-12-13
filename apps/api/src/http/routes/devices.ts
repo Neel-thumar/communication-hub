@@ -1,5 +1,5 @@
 import type { DeviceListResponse, DeviceMeResponse } from "@hub/contracts";
-import { adminActor, idParams } from "../context.js";
+import { accountActor, idParams } from "../context.js";
 import { toCredentialDto, toDeviceDto } from "../dto.js";
 import type { HttpContext } from "../context.js";
 
@@ -7,7 +7,7 @@ export function registerDeviceRoutes(ctx: HttpContext): void {
   const {
     server,
     requireDevice,
-    requireAdmin,
+    requireAccount,
     devices,
     sendError,
     live,
@@ -38,11 +38,15 @@ export function registerDeviceRoutes(ctx: HttpContext): void {
       },
     },
     async (request, reply) => {
-      if (!(await requireAdmin(request, reply, { csrf: false }))) return reply;
+      const auth = await requireAccount(request, reply, { csrf: false });
+      if (!auth) return reply;
       const { limit } = request.query;
       const body: DeviceListResponse = {
         devices: (
-          await devices.list(limit === undefined ? undefined : Number(limit))
+          await devices.list(
+            auth.account.id,
+            limit === undefined ? undefined : Number(limit),
+          )
         ).map(toDeviceDto),
       };
       reply.header("Cache-Control", "no-store");
@@ -64,12 +68,12 @@ export function registerDeviceRoutes(ctx: HttpContext): void {
       },
     },
     async (request, reply) => {
-      const auth = await requireAdmin(request, reply, { csrf: true });
+      const auth = await requireAccount(request, reply, { csrf: true });
       if (!auth) return reply;
-      const device = await devices.register(request.body.name);
+      const device = await devices.register(auth.account.id, request.body.name);
       await audit(request, {
         action: "device.registered",
-        ...adminActor(auth),
+        ...accountActor(auth),
         targetType: "device",
         targetId: device.id,
         targetLabel: device.name,
@@ -100,16 +104,20 @@ export function registerDeviceRoutes(ctx: HttpContext): void {
       },
     },
     async (request, reply) => {
-      const auth = await requireAdmin(request, reply, { csrf: true });
+      const auth = await requireAccount(request, reply, { csrf: true });
       if (!auth) return reply;
-      const before = await devices.get(request.params.id);
-      const device = await devices.update(request.params.id, request.body);
+      const before = await devices.get(auth.account.id, request.params.id);
+      const device = await devices.update(
+        auth.account.id,
+        request.params.id,
+        request.body,
+      );
       if (!device || !before) {
         return sendError(request, reply, 404, "Device not found.");
       }
       if (device.status === "disabled") live?.deviceDisabled(device.id);
       const base = {
-        ...adminActor(auth),
+        ...accountActor(auth),
         targetType: "device",
         targetId: device.id,
         targetLabel: device.name,
@@ -137,14 +145,14 @@ export function registerDeviceRoutes(ctx: HttpContext): void {
     "/api/v1/devices/:id/disable",
     { schema: { params: idParams } },
     async (request, reply) => {
-      const auth = await requireAdmin(request, reply, { csrf: true });
+      const auth = await requireAccount(request, reply, { csrf: true });
       if (!auth) return reply;
-      const device = await devices.disable(request.params.id);
+      const device = await devices.disable(auth.account.id, request.params.id);
       if (!device) return sendError(request, reply, 404, "Device not found.");
       live?.deviceDisabled(device.id);
       await audit(request, {
         action: "device.disabled",
-        ...adminActor(auth),
+        ...accountActor(auth),
         targetType: "device",
         targetId: device.id,
         targetLabel: device.name,

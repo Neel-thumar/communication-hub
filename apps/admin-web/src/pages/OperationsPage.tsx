@@ -1,3 +1,4 @@
+import { PlatformStatsCard } from "../components/PlatformStatsCard";
 import { useCallback } from "react";
 import { errorMessage } from "../components/dialogs";
 import { RefreshIcon } from "../components/icons";
@@ -44,6 +45,7 @@ export function OperationsPage() {
         </Card>
       ) : (
         <div className="space-y-6">
+          <PlatformStatsCard />
           <Card>
             <div className="border-b border-slate-200 px-5 py-4">
               <h2 className="font-semibold text-slate-900">Live connections</h2>
@@ -166,7 +168,7 @@ export function OperationsPage() {
                     {data.storage.channels.map((channel) => (
                       <tr key={channel.id}>
                         <td className={`${tableClasses.td} font-medium`}>
-                          {channel.name}
+                          owner: {channel.owner ?? "none"}
                         </td>
                         <td className={tableClasses.td}>
                           <Badge

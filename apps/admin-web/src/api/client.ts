@@ -1,8 +1,32 @@
 import type {
-  AdminSessionResponse,
+  AccountListResponse,
+  AccountSessionResponse,
+  AdminAccountDto,
+  CreateSignupLinkResponse,
+  PairingCodeResponse,
+  PlatformStatsResponse,
+  ReportDto,
+  ReportListResponse,
+  ResetLinkResponse,
+  SignupLinkDto,
+  SignupLinkListResponse,
   AssignmentDto,
+  AcceptInviteResponse,
   AssignmentListResponse,
   AuditEventListResponse,
+  BlockDto,
+  BlockListResponse,
+  CreateInviteResponse,
+  GuestDto,
+  GuestJoinResponse,
+  GuestListResponse,
+  InviteDto,
+  InviteListResponse,
+  InvitePreviewResponse,
+  JoinRequestDto,
+  JoinRequestListResponse,
+  MemberDto,
+  MemberListResponse,
   ChannelDto,
   ChannelListResponse,
   CredentialDto,
@@ -16,7 +40,29 @@ import type {
 } from "@hub/contracts";
 
 export type {
-  AdminSessionResponse,
+  AccountListResponse,
+  AdminAccountDto,
+  PairingCodeResponse,
+  PlatformStatsResponse,
+  ReportDto,
+  ResetLinkResponse,
+  AcceptInviteResponse,
+  BlockDto,
+  CreateInviteResponse,
+  GuestDto,
+  GuestJoinResponse,
+  HistoryMode,
+  InviteAudience,
+  InviteDto,
+  InvitePreviewResponse,
+  JoinRequestDto,
+  MemberDto,
+  MemberRole,
+  AccountDto,
+  AccountRole,
+  AccountSessionResponse,
+  CreateSignupLinkResponse,
+  SignupLinkDto,
   AssignmentDto,
   AuditEventDto,
   AuditEventListResponse,
@@ -77,13 +123,15 @@ export interface UpdateChannelRequest {
   retentionCount?: number;
   maxPayloadBytes?: number;
   status?: "active" | "disabled";
+  encrypted?: boolean;
 }
 
 export interface CreateChannelRequest {
   type: "chat" | "json";
   name: string;
-  retentionCount: number;
-  maxPayloadBytes: number;
+  /** Omitted: the server's defaults (30 messages, 64 KiB). */
+  retentionCount?: number;
+  maxPayloadBytes?: number;
 }
 
 export interface AuditQuery {
@@ -91,6 +139,23 @@ export interface AuditQuery {
   before?: string;
   action?: string;
   prefix?: string;
+}
+
+export interface CreateSignupLinkRequest {
+  label?: string;
+  maxUses?: number;
+  ttlDays?: number;
+}
+
+export interface CreateInviteRequest {
+  audience: "account" | "anyone";
+  role: "member" | "readonly";
+  ttlDays: number;
+  /** Null means unlimited. */
+  maxUses: number | null;
+  requireApproval: boolean;
+  history: "all" | "from_join";
+  label?: string;
 }
 
 export interface ServiceStatus {
@@ -104,14 +169,56 @@ export interface HubApi {
   /** Called when an established session is rejected (not for login attempts). */
   onUnauthorized(listener: () => void): () => void;
 
-  login(username: string, password: string): Promise<AdminSessionResponse>;
-  me(): Promise<AdminSessionResponse>;
+  login(username: string, password: string): Promise<AccountSessionResponse>;
+  /** Public: the invitation token comes from the signup link. */
+  signup(
+    invite: string,
+    username: string,
+    password: string,
+  ): Promise<AccountSessionResponse>;
+  /** Public: an admin-issued one-time link lets a person choose a password. */
+  resetPassword(token: string, password: string): Promise<void>;
+  me(): Promise<AccountSessionResponse>;
   logout(): Promise<void>;
   status(): Promise<ServiceStatus>;
+  /** Admin only. */
   operations(): Promise<OperationsResponse>;
+
+  /** Admin only: people and invitations. */
+  listAccounts(): Promise<AccountListResponse>;
+  /** Suspend or reactivate, and/or set limits (`null` = platform default). */
+  updateAccount(
+    id: string,
+    patch: {
+      status?: "active" | "disabled";
+      maxDevices?: number | null;
+      maxChannels?: number | null;
+    },
+  ): Promise<AdminAccountDto>;
+  /** Removes the account and everything it owns. */
+  deleteAccount(id: string): Promise<void>;
+  createResetLink(id: string): Promise<ResetLinkResponse>;
+  platformStats(): Promise<PlatformStatsResponse>;
+  listReports(): Promise<ReportDto[]>;
+  resolveReport(
+    id: string,
+    action: "dismiss" | "disable_channel",
+  ): Promise<ReportDto>;
+  /** Any member: tell the admins something is wrong with a channel. */
+  reportChannel(id: string, reason: string): Promise<void>;
+  listSignupLinks(): Promise<SignupLinkDto[]>;
+  createSignupLink(
+    request?: CreateSignupLinkRequest,
+  ): Promise<CreateSignupLinkResponse>;
+  revokeSignupLink(id: string): Promise<void>;
 
   listDevices(): Promise<DeviceDto[]>;
   createDevice(name: string): Promise<DeviceDto>;
+  /** A short one-time code that connects the device without pasting a token. */
+  createPairingCode(
+    deviceId: string,
+    options?: { scopes?: string[]; ttlDays?: number },
+  ): Promise<PairingCodeResponse>;
   disableDevice(id: string): Promise<DeviceDto>;
   updateDevice(id: string, request: UpdateDeviceRequest): Promise<DeviceDto>;
 
@@ -140,6 +247,47 @@ export interface HubApi {
     options?: { limit?: number; before?: string },
   ): Promise<MessageListResponse>;
 
+  /** Members of a channel (any member may list). */
+  listMembers(channelId: string): Promise<MemberDto[]>;
+  /** Owner only. */
+  setMemberRole(
+    channelId: string,
+    accountId: string,
+    role: "member" | "readonly",
+  ): Promise<MemberDto>;
+  /** Owner only. */
+  removeMember(channelId: string, accountId: string): Promise<void>;
+  leaveChannel(channelId: string): Promise<void>;
+
+  /** Members create invitation links; the token is returned once. */
+  createInvite(
+    channelId: string,
+    request: CreateInviteRequest,
+  ): Promise<CreateInviteResponse>;
+  listInvites(channelId: string): Promise<InviteDto[]>;
+  revokeInvite(channelId: string, inviteId: string): Promise<void>;
+  /** Public: no session needed. */
+  previewInvite(token: string): Promise<InvitePreviewResponse>;
+  acceptInvite(token: string): Promise<AcceptInviteResponse>;
+  /** Public: no session needed. */
+  joinAsGuest(token: string, displayName: string): Promise<GuestJoinResponse>;
+  /** Public: polls a waiting guest request. */
+  guestStatus(requestToken: string): Promise<GuestJoinResponse>;
+
+  /** Owner only. */
+  listJoinRequests(channelId: string): Promise<JoinRequestDto[]>;
+  decideJoinRequest(
+    channelId: string,
+    requestId: string,
+    decision: "approve" | "deny",
+  ): Promise<void>;
+  listGuests(channelId: string): Promise<GuestDto[]>;
+  removeGuest(channelId: string, guestId: string): Promise<void>;
+  listBlocks(channelId: string): Promise<BlockDto[]>;
+  blockMember(channelId: string, accountId: string): Promise<void>;
+  unblockMember(channelId: string, accountId: string): Promise<void>;
+
+  /** Admin only. */
   listAuditEvents(query?: AuditQuery): Promise<AuditEventListResponse>;
 }
 
@@ -216,17 +364,69 @@ export function createHttpApi(
     },
 
     login: (username, password) =>
-      request<AdminSessionResponse>(
+      request<AccountSessionResponse>(
         "POST",
-        "/api/v1/admin/login",
+        "/api/v1/auth/login",
         { username, password },
         { session: false },
       ),
+    signup: (invite, username, password) =>
+      request<AccountSessionResponse>(
+        "POST",
+        "/api/v1/auth/signup",
+        { invite, username, password },
+        { session: false },
+      ),
     me: () =>
-      request<AdminSessionResponse>("GET", "/api/v1/admin/me", undefined, {
+      request<AccountSessionResponse>("GET", "/api/v1/auth/me", undefined, {
         session: false,
       }),
-    logout: () => request<void>("POST", "/api/v1/admin/logout"),
+    logout: () => request<void>("POST", "/api/v1/auth/logout"),
+    resetPassword: (token, password) =>
+      request<void>(
+        "POST",
+        "/api/v1/auth/reset",
+        { token, password },
+        { session: false },
+      ),
+    listAccounts: () =>
+      request<AccountListResponse>("GET", "/api/v1/admin/accounts"),
+    updateAccount: (id, body) =>
+      request<AdminAccountDto>("PATCH", `/api/v1/admin/accounts/${id}`, body),
+    deleteAccount: (id) =>
+      request<void>("DELETE", `/api/v1/admin/accounts/${id}`),
+    createResetLink: (id) =>
+      request<ResetLinkResponse>(
+        "POST",
+        `/api/v1/admin/accounts/${id}/reset-link`,
+        {},
+      ),
+    platformStats: () =>
+      request<PlatformStatsResponse>("GET", "/api/v1/admin/stats"),
+    listReports: async () =>
+      (await request<ReportListResponse>("GET", "/api/v1/admin/reports"))
+        .reports,
+    resolveReport: (id, action) =>
+      request<ReportDto>("POST", `/api/v1/admin/reports/${id}/resolve`, {
+        action,
+      }),
+    reportChannel: (id, reason) =>
+      request<void>("POST", `/api/v1/channels/${id}/report`, { reason }),
+    listSignupLinks: async () =>
+      (
+        await request<SignupLinkListResponse>(
+          "GET",
+          "/api/v1/admin/signup-links",
+        )
+      ).links,
+    createSignupLink: (body = {}) =>
+      request<CreateSignupLinkResponse>(
+        "POST",
+        "/api/v1/admin/signup-links",
+        body,
+      ),
+    revokeSignupLink: (id) =>
+      request<void>("DELETE", `/api/v1/admin/signup-links/${id}`),
     operations: () =>
       request<OperationsResponse>("GET", "/api/v1/admin/operations"),
     status: async () => {
@@ -242,6 +442,12 @@ export function createHttpApi(
         .devices,
     createDevice: (name) =>
       request<DeviceDto>("POST", "/api/v1/devices", { name }),
+    createPairingCode: (id, body = {}) =>
+      request<PairingCodeResponse>(
+        "POST",
+        `/api/v1/devices/${id}/pairing-code`,
+        body,
+      ),
     disableDevice: (id) =>
       request<DeviceDto>("POST", `/api/v1/devices/${id}/disable`),
 
@@ -296,6 +502,112 @@ export function createHttpApi(
       );
     },
 
+    listMembers: async (channelId) =>
+      (
+        await request<MemberListResponse>(
+          "GET",
+          `/api/v1/channels/${channelId}/members`,
+        )
+      ).members,
+    setMemberRole: (channelId, accountId, role) =>
+      request<MemberDto>(
+        "PATCH",
+        `/api/v1/channels/${channelId}/members/${accountId}`,
+        { role },
+      ),
+    removeMember: (channelId, accountId) =>
+      request<void>(
+        "DELETE",
+        `/api/v1/channels/${channelId}/members/${accountId}`,
+      ),
+    leaveChannel: (channelId) =>
+      request<void>("POST", `/api/v1/channels/${channelId}/leave`),
+
+    createInvite: (channelId, body) =>
+      request<CreateInviteResponse>(
+        "POST",
+        `/api/v1/channels/${channelId}/invites`,
+        body,
+      ),
+    listInvites: async (channelId) =>
+      (
+        await request<InviteListResponse>(
+          "GET",
+          `/api/v1/channels/${channelId}/invites`,
+        )
+      ).invites,
+    revokeInvite: (channelId, inviteId) =>
+      request<void>(
+        "DELETE",
+        `/api/v1/channels/${channelId}/invites/${inviteId}`,
+      ),
+    previewInvite: (token) =>
+      request<InvitePreviewResponse>(
+        "POST",
+        "/api/v1/invites/preview",
+        { token },
+        { session: false },
+      ),
+    acceptInvite: (token) =>
+      request<AcceptInviteResponse>("POST", "/api/v1/invites/accept", {
+        token,
+      }),
+    joinAsGuest: (token, displayName) =>
+      request<GuestJoinResponse>(
+        "POST",
+        "/api/v1/invites/guest",
+        { token, displayName },
+        { session: false },
+      ),
+    guestStatus: (requestToken) =>
+      request<GuestJoinResponse>(
+        "POST",
+        "/api/v1/invites/guest/status",
+        { requestToken },
+        { session: false },
+      ),
+
+    listJoinRequests: async (channelId) =>
+      (
+        await request<JoinRequestListResponse>(
+          "GET",
+          `/api/v1/channels/${channelId}/requests`,
+        )
+      ).requests,
+    decideJoinRequest: (channelId, requestId, decision) =>
+      request<void>(
+        "POST",
+        `/api/v1/channels/${channelId}/requests/${requestId}/${decision}`,
+      ),
+    listGuests: async (channelId) =>
+      (
+        await request<GuestListResponse>(
+          "GET",
+          `/api/v1/channels/${channelId}/guests`,
+        )
+      ).guests,
+    removeGuest: (channelId, guestId) =>
+      request<void>(
+        "DELETE",
+        `/api/v1/channels/${channelId}/guests/${guestId}`,
+      ),
+    listBlocks: async (channelId) =>
+      (
+        await request<BlockListResponse>(
+          "GET",
+          `/api/v1/channels/${channelId}/blocks`,
+        )
+      ).blocks,
+    blockMember: (channelId, accountId) =>
+      request<void>("POST", `/api/v1/channels/${channelId}/blocks`, {
+        accountId,
+      }),
+    unblockMember: (channelId, accountId) =>
+      request<void>(
+        "DELETE",
+        `/api/v1/channels/${channelId}/blocks/${accountId}`,
+      ),
+
     listAuditEvents: (query = {}) => {
       const params = new URLSearchParams();
       for (const [key, value] of Object.entries(query)) {
@@ -304,7 +616,7 @@ export function createHttpApi(
       const suffix = params.size > 0 ? `?${params}` : "";
       return request<AuditEventListResponse>(
         "GET",
-        `/api/v1/audit-events${suffix}`,
+        `/api/v1/admin/audit-events${suffix}`,
       );
     },
   };

@@ -6,6 +6,7 @@ import {
   type DeviceSession,
 } from "./model";
 
+/** Key names predate the Linkwell rename; kept so saved sessions survive. */
 /** Token-and-chat-ID page, and the device sign-in page: separate data. */
 export const storageKeys = {
   token: "commut-chat:v1",

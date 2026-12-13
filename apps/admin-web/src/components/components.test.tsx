@@ -29,6 +29,7 @@ const channel = (
   status,
   retentionCount: 30,
   maxPayloadBytes: 65536,
+  encrypted: false,
   createdAt: "2026-12-01T00:00:00Z",
 });
 

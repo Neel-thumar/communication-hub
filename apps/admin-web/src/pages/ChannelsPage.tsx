@@ -20,6 +20,7 @@ import {
 import { useApi } from "../lib/auth";
 import { deviceIdsOf } from "../lib/access";
 import { formatBytes, formatDate } from "../lib/format";
+import { roleLabel } from "../lib/invites";
 import { useToast } from "../lib/toast";
 import { useResource } from "../lib/useResource";
 
@@ -319,6 +320,15 @@ export function ChannelsPage() {
                           <Badge tone={active ? "green" : "slate"}>
                             {active ? "Active" : "Disabled"}
                           </Badge>
+                          <Badge
+                            tone={
+                              (channel.role ?? "owner") === "owner"
+                                ? "indigo"
+                                : "amber"
+                            }
+                          >
+                            {roleLabel[channel.role ?? "owner"]}
+                          </Badge>
                         </div>
                       </td>
                       <td className={t.td}>
@@ -347,10 +357,12 @@ export function ChannelsPage() {
                           </Link>
                           <Button
                             size="sm"
-                            aria-label={`Manage ${channel.name}`}
+                            aria-label={`${(channel.role ?? "owner") === "owner" ? "Manage" : "Members of"} ${channel.name}`}
                             onClick={() => setDetailId(channel.id)}
                           >
-                            Manage
+                            {(channel.role ?? "owner") === "owner"
+                              ? "Manage"
+                              : "Members"}
                           </Button>
                         </div>
                       </td>

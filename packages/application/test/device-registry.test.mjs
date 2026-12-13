@@ -2,16 +2,24 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DeviceInputError, DeviceRegistry } from "../dist/index.js";
 
+const ownerId = "12345678-1234-4234-8234-123456789abc";
+const id = "87654321-4321-4321-a123-0123456789ab";
+
 test("registration normalizes a valid name and rejects invalid input before storing", async (t) => {
-  const create = t.mock.fn(async (name) => ({ name, status: "active" }));
+  const create = t.mock.fn(async (owner, name) => ({
+    ownerId: owner,
+    name,
+    status: "active",
+  }));
   const registry = new DeviceRegistry({ create });
 
   for (const name of ["   ", "one\n two", "a".repeat(101)]) {
-    await assert.rejects(registry.register(name), DeviceInputError);
+    await assert.rejects(registry.register(ownerId, name), DeviceInputError);
   }
 
   const longestName = "😀".repeat(100);
-  assert.deepEqual(await registry.register(` ${longestName} `), {
+  assert.deepEqual(await registry.register(ownerId, ` ${longestName} `), {
+    ownerId,
     name: longestName,
     status: "active",
   });
@@ -19,42 +27,88 @@ test("registration normalizes a valid name and rejects invalid input before stor
 });
 
 test("get and disable reject malformed IDs without touching storage", async (t) => {
-  const findById = t.mock.fn(async () => null);
+  const findOwned = t.mock.fn(async () => null);
   const disable = t.mock.fn(async () => null);
-  const registry = new DeviceRegistry({ findById, disable });
+  const registry = new DeviceRegistry({ findOwned, disable });
 
-  await assert.rejects(registry.get("not-a-uuid"), DeviceInputError);
-  await assert.rejects(registry.disable("not-a-uuid"), DeviceInputError);
-  assert.equal(findById.mock.callCount(), 0);
+  await assert.rejects(registry.get(ownerId, "not-a-uuid"), DeviceInputError);
+  await assert.rejects(
+    registry.disable(ownerId, "not-a-uuid"),
+    DeviceInputError,
+  );
+  assert.equal(findOwned.mock.callCount(), 0);
   assert.equal(disable.mock.callCount(), 0);
 
-  const id = "87654321-4321-4321-a123-0123456789ab";
-  assert.equal(await registry.get(id.toUpperCase()), null);
-  assert.equal(await registry.disable(id.toUpperCase()), null);
-  assert.deepEqual(findById.mock.calls[0].arguments, [id]);
-  assert.deepEqual(disable.mock.calls[0].arguments, [id]);
+  assert.equal(
+    await registry.get(ownerId.toUpperCase(), id.toUpperCase()),
+    null,
+  );
+  assert.equal(
+    await registry.disable(ownerId.toUpperCase(), id.toUpperCase()),
+    null,
+  );
+  assert.deepEqual(findOwned.mock.calls[0].arguments, [ownerId, id]);
+  assert.deepEqual(disable.mock.calls[0].arguments, [ownerId, id]);
 });
 
 test("update validates the name and status and needs something to change", async (t) => {
-  const update = t.mock.fn(async (id, patch) => ({ id, ...patch }));
+  const update = t.mock.fn(async (_owner, deviceId, patch) => ({
+    id: deviceId,
+    ...patch,
+  }));
   const registry = new DeviceRegistry({ update });
-  const id = "87654321-4321-4321-a123-0123456789ab";
 
   for (const patch of [{}, { name: "  " }, { status: "gone" }]) {
-    await assert.rejects(registry.update(id, patch), DeviceInputError);
+    await assert.rejects(registry.update(ownerId, id, patch), DeviceInputError);
   }
   await assert.rejects(
-    registry.update("nope", { name: "x" }),
+    registry.update(ownerId, "nope", { name: "x" }),
     DeviceInputError,
   );
   assert.equal(update.mock.callCount(), 0);
 
   assert.deepEqual(
-    await registry.update(id, { name: " Pi ", status: "active" }),
+    await registry.update(ownerId, id, { name: " Pi ", status: "active" }),
     {
       id,
       name: "Pi",
       status: "active",
     },
   );
+  assert.deepEqual(update.mock.calls[0].arguments[0], ownerId);
+});
+
+test("every owner-scoped method rejects a non-UUID owner and forwards a valid one", async (t) => {
+  const create = t.mock.fn(async () => ({}));
+  const list = t.mock.fn(async () => []);
+  const findOwned = t.mock.fn(async () => null);
+  const disable = t.mock.fn(async () => null);
+  const update = t.mock.fn(async () => null);
+  const registry = new DeviceRegistry({
+    create,
+    list,
+    findOwned,
+    disable,
+    update,
+  });
+  const calls = {
+    register: (o) => registry.register(o, "Pi"),
+    list: (o) => registry.list(o),
+    get: (o) => registry.get(o, id),
+    disable: (o) => registry.disable(o, id),
+    update: (o) => registry.update(o, id, { name: "x" }),
+  };
+  for (const [name, call] of Object.entries(calls)) {
+    for (const bad of ["", "nope", "12345678"]) {
+      await assert.rejects(call(bad), DeviceInputError, `${name} ${bad}`);
+    }
+  }
+  for (const fn of [create, list, findOwned, disable, update]) {
+    assert.equal(fn.mock.callCount(), 0);
+  }
+  for (const call of Object.values(calls)) await call(ownerId.toUpperCase());
+  for (const fn of [create, list, findOwned, disable, update]) {
+    assert.equal(fn.mock.callCount(), 1);
+    assert.equal(fn.mock.calls[0].arguments[0], ownerId);
+  }
 });

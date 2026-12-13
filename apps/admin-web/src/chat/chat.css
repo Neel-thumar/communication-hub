@@ -180,3 +180,19 @@ dialog.cc-modal::backdrop {
     transform: rotate(360deg);
   }
 }
+
+/* A message just jumped to from a reply quote. */
+.cc-flash .cc-bubble {
+  animation: cc-flash 1.5s ease-out;
+}
+@keyframes cc-flash {
+  0%,
+  40% {
+    outline: 3px solid var(--cc-accent);
+    outline-offset: 2px;
+  }
+  100% {
+    outline: 3px solid transparent;
+    outline-offset: 2px;
+  }
+}

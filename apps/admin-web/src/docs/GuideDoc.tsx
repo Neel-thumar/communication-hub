@@ -5,16 +5,19 @@ export function GuideDoc() {
     <>
       <H1>User guide</H1>
       <Lead>
-        How to use the website: the admin console for administrators and the
+        How to use the website: the console for signed-in accounts and the
         public Linkwell Chat pages for everyone else.
       </Lead>
 
-      <Section id="console" title="Admin console">
+      <Section id="console" title="The console">
         <p>
-          Sign in at the site root with an admin account. There is no public
-          signup: the first admin is created by the operator on the server, and
-          five failed sign-ins lock an account for 15 minutes. Sessions end
-          after 8 hours, or 30 minutes idle.
+          Sign in with your account. Signup is by invitation only: an admin
+          creates a signup link (People page) and you open it to choose a
+          username and password. The first admin is created by the operator on
+          the server. Five failed sign-ins lock an account for 15 minutes.
+          Sessions end after 8 hours, or 30 minutes idle. Everything you create
+          is private to your account; admins also get the People, Security and
+          Operations pages but never see anyone&apos;s messages.
         </p>
         <Table
           head={["Page", "What you do there"]}
@@ -90,20 +93,58 @@ export function GuideDoc() {
         </Callout>
       </Section>
 
-      <Section id="chat" title="Linkwell Chat (public pages)">
-        <p>Two messaging-style pages that need no admin account:</p>
+      <Section id="invite" title="Invite people">
+        <p>
+          Open Channels, then Manage (owners) or Members (everyone else) on a
+          channel and pick the <b>Sharing and members</b> tab. Owners and
+          members can create an invitation link; read-only members can&apos;t.
+        </p>
         <ul className="list-disc space-y-1 pl-5">
           <li>
-            <a className="text-indigo-700 underline" href="/commut-chat">
-              /commut-chat
-            </a>{" "}
-            — sign in with the <b>device name</b> and a <b>token</b>. You see
-            every channel assigned to that device and new ones appear as the
-            admin assigns them.
+            <b>Who can use it:</b> people with an account, or anyone (guests
+            join with just a name).
           </li>
           <li>
-            <a className="text-indigo-700 underline" href="/commut-chat/new">
-              /commut-chat/new
+            <b>What they can do:</b> member (read and send) or read-only.
+          </li>
+          <li>
+            <b>Valid for / number of uses:</b> up to 90 days, one use or many.
+          </li>
+          <li>
+            <b>Approval:</b> the owner can require approving each person; they
+            appear under Pending requests.
+          </li>
+          <li>
+            <b>Older messages:</b> by default new people only see messages from
+            when they join.
+          </li>
+        </ul>
+        <p>
+          The link is shown only once, so copy it. Owners can change roles,
+          remove or block people, remove guests and revoke links; members can
+          revoke their own links or leave the channel. A guest gets a token
+          shown once: use it as a bearer token with their name, or sign in on{" "}
+          <a className="text-indigo-700 underline" href="/linkwell-chat">
+            /linkwell-chat
+          </a>
+          .
+        </p>
+      </Section>
+
+      <Section id="chat" title="Linkwell Chat (public pages)">
+        <p>Two messaging-style pages that need no account:</p>
+        <ul className="list-disc space-y-1 pl-5">
+          <li>
+            <a className="text-indigo-700 underline" href="/linkwell-chat">
+              /linkwell-chat
+            </a>{" "}
+            — sign in with the <b>device name</b> and a <b>token</b>. You see
+            every channel assigned to that device and new ones appear as the its
+            owner assigns them.
+          </li>
+          <li>
+            <a className="text-indigo-700 underline" href="/linkwell-chat/new">
+              /linkwell-chat/new
             </a>{" "}
             — no sign-in: paste any token and a chat (channel) ID.
           </li>
@@ -128,7 +169,8 @@ export function GuideDoc() {
             the channel's size (max 64 KiB, 32 levels deep).
           </li>
           <li>
-            Disabling a channel removes device access; admins can still read it.
+            Disabling a channel removes device access; its owner can still read
+            it.
           </li>
           <li>
             If the console says it can't reach the hub, the server may be waking

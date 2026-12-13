@@ -42,9 +42,7 @@ export function LoginPage({ notice }: { notice?: string | undefined }) {
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
             Linkwell
           </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Sign in to the admin console
-          </p>
+          <p className="mt-1 text-sm text-slate-600">Sign in</p>
         </div>
 
         <form
@@ -100,9 +98,12 @@ export function LoginPage({ notice }: { notice?: string | undefined }) {
           </Button>
         </form>
 
+        <p className="mt-4 text-center text-xs text-slate-500">
+          Have an invitation? Open the link you were given.
+        </p>
         <p className="mt-6 flex items-center justify-center gap-1.5 text-xs text-slate-500">
           <ShieldIcon className="size-4" />
-          Private administration area. Sessions end after 8 hours.
+          Private area. Sessions end after 8 hours.
         </p>
         <p className="mt-3 text-center text-xs">
           <a className="text-indigo-700 underline" href="/docs">

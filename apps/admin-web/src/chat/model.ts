@@ -85,6 +85,8 @@ export interface Chat {
   myDeviceName: string | null;
   /** False once the server said this token can't publish. */
   canSend: boolean;
+  /** Messages are client-side encrypted (server flag, or an envelope was seen). */
+  encrypted: boolean;
   /** Newest message cursor the user has actually seen. */
   lastSeen: string | null;
   preview: { text: string; at: string; mine: boolean } | null;
@@ -255,7 +257,7 @@ export function parseChannelId(input: string): string | null {
   return match ? match[0].toLowerCase() : null;
 }
 
-/** The signed-in device of the `/commut-chat` flow. */
+/** The signed-in device of the `/linkwell-chat` flow. */
 export interface DeviceSession {
   deviceId: string;
   deviceName: string;
@@ -271,6 +273,7 @@ export function normalizeChat(chat: Chat): Chat {
     archived: chat.archived ?? false,
     muted: chat.muted ?? false,
     serverName: chat.serverName ?? null,
+    encrypted: chat.encrypted ?? false,
   };
 }
 

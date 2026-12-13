@@ -3,6 +3,9 @@ import type { CredentialDto, DeviceDto } from "../api/client";
 import { CopyButton } from "../components/CopyButton";
 import { ConfirmDialog, errorMessage, Modal } from "../components/dialogs";
 import { PlusIcon } from "../components/icons";
+import { ConnectDeviceDialog } from "../components/ConnectDeviceDialog";
+import { PresetCards } from "../components/PresetCards";
+import { devicePresets, type DevicePreset } from "../lib/presets";
 import { DeviceDetailModal } from "../components/DeviceDetailModal";
 import { EditCredentialModal } from "../components/EditCredentialModal";
 import { IssueCredentialModal } from "../components/IssueCredentialModal";
@@ -27,6 +30,7 @@ import { useResource } from "../lib/useResource";
 
 type Dialog =
   | { kind: "register" }
+  | { kind: "connect"; device: DeviceDto }
   | { kind: "issue"; deviceId?: string }
   | { kind: "edit-token"; credential: CredentialDto }
   | { kind: "revoke"; credential: CredentialDto };
@@ -39,7 +43,10 @@ function RegisterDeviceModal({
   onCreated: (device: DeviceDto) => void;
 }) {
   const api = useApi();
-  const [name, setName] = useState("");
+  const [preset, setPreset] = useState<DevicePreset>(devicePresets[0]!);
+  const [name, setName] = useState(devicePresets[0]!.name);
+  // Picking a kind suggests a name, unless the person already typed their own.
+  const [edited, setEdited] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -64,6 +71,13 @@ function RegisterDeviceModal({
     >
       <form onSubmit={submit} className="space-y-5">
         {error && <ErrorBanner message={error} />}
+        <PresetCards
+          value={preset.id}
+          onChange={(next) => {
+            setPreset(next);
+            if (!edited) setName(next.name);
+          }}
+        />
         <Field
           label="Name"
           hint="Up to 100 characters, for example “Office laptop”."
@@ -73,7 +87,10 @@ function RegisterDeviceModal({
               id={id}
               aria-describedby={describedBy}
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => {
+                setEdited(true);
+                setName(e.target.value);
+              }}
               maxLength={100}
               required
               autoFocus
@@ -294,6 +311,17 @@ export function DevicesPage() {
                           </Button>
                           <Button
                             size="sm"
+                            variant="primary"
+                            disabled={!active}
+                            aria-label={`Connect ${device.name}`}
+                            onClick={() =>
+                              setDialog({ kind: "connect", device })
+                            }
+                          >
+                            Connect
+                          </Button>
+                          <Button
+                            size="sm"
                             disabled={!active}
                             aria-label={`Issue credential for ${device.name}`}
                             onClick={() =>
@@ -334,10 +362,20 @@ export function DevicesPage() {
         <RegisterDeviceModal
           onClose={() => setDialog(null)}
           onCreated={(device) => {
-            setDialog(null);
+            // Straight on to connecting it: that is what people do next.
+            setDialog({ kind: "connect", device });
             notify(`Registered “${device.name}”.`);
             devices.reload();
           }}
+        />
+      )}
+      {dialog?.kind === "connect" && (
+        <ConnectDeviceDialog
+          device={dialog.device}
+          onClose={() => setDialog(null)}
+          onAdvanced={() =>
+            setDialog({ kind: "issue", deviceId: dialog.device.id })
+          }
         />
       )}
       {dialog?.kind === "issue" && devices.data && (

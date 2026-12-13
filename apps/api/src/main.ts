@@ -1,24 +1,32 @@
 import {
   AccessService,
-  AdminAuthService,
+  AccountService,
   AuditService,
   ChannelService,
   CredentialService,
   DeviceRegistry,
+  InviteService,
+  MemberService,
   MessageService,
+  PairingService,
+  PlatformService,
   TokenBucketLimiter,
 } from "@hub/application";
 import { HmacCredentialSecrets, ScryptPasswordHasher } from "@hub/auth";
 import {
   checkPostgres,
   createPostgresPool,
-  PostgresAdminRepository,
+  PostgresAccountRepository,
   PostgresAssignmentRepository,
   PostgresAuditRepository,
   PostgresChannelRepository,
   PostgresCredentialRepository,
   PostgresDeviceRepository,
+  PostgresInviteRepository,
+  PostgresMemberRepository,
   PostgresMessageRepository,
+  PostgresPairingRepository,
+  PostgresPlatformRepository,
   PostgresReceiptRepository,
   readPostgresStorage,
 } from "@hub/persistence-postgres";
@@ -89,18 +97,36 @@ async function main() {
   // through the server once that has been created.
   const audit = new AuditService(new PostgresAuditRepository(pool), logger);
 
+  const platform = new PlatformService(new PostgresPlatformRepository(pool));
+
   const server = buildServer({
     checkReadiness: () => checkPostgres(pool),
     credentials,
-    devices: new DeviceRegistry(new PostgresDeviceRepository(pool)),
-    channels: new ChannelService(channelRepository),
+    devices: new DeviceRegistry(new PostgresDeviceRepository(pool), platform),
+    channels: new ChannelService(channelRepository, platform),
+    platform,
+    pairing: new PairingService(
+      new PostgresPairingRepository(pool),
+      credentials,
+      secrets,
+    ),
     access: new AccessService(
       new PostgresAssignmentRepository(pool),
       channelRepository,
+      new PostgresDeviceRepository(pool),
+    ),
+    invites: new InviteService(
+      new PostgresInviteRepository(pool),
+      channelRepository,
+      secrets,
+    ),
+    members: new MemberService(
+      new PostgresMemberRepository(pool),
+      channelRepository,
     ),
     messages,
-    admin: new AdminAuthService(
-      new PostgresAdminRepository(pool),
+    accounts: new AccountService(
+      new PostgresAccountRepository(pool),
       new ScryptPasswordHasher(),
       secrets,
       () => new Date(),

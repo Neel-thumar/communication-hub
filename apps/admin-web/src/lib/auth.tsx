@@ -7,18 +7,25 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { ApiError, type HubApi } from "../api/client";
+import { ApiError, type AccountRole, type HubApi } from "../api/client";
+
+export interface Account {
+  id: string;
+  username: string;
+  role: AccountRole;
+}
 
 type AuthState =
   | { status: "loading" }
   | { status: "unavailable"; message: string }
   | { status: "anonymous"; notice?: string }
-  | { status: "authenticated"; admin: { id: string; username: string } };
+  | { status: "authenticated"; account: Account };
 
 interface AuthValue {
   api: HubApi;
   state: AuthState;
   login(username: string, password: string): Promise<void>;
+  signup(invite: string, username: string, password: string): Promise<void>;
   logout(): Promise<void>;
   retry(): void;
 }
@@ -42,7 +49,7 @@ export function AuthProvider({
       (session) => {
         if (cancelled) return;
         api.setCsrfToken(session.csrfToken);
-        setState({ status: "authenticated", admin: session.admin });
+        setState({ status: "authenticated", account: session.account });
       },
       (error: unknown) => {
         if (cancelled) return;
@@ -75,7 +82,16 @@ export function AuthProvider({
     async (username: string, password: string) => {
       const session = await api.login(username, password);
       api.setCsrfToken(session.csrfToken);
-      setState({ status: "authenticated", admin: session.admin });
+      setState({ status: "authenticated", account: session.account });
+    },
+    [api],
+  );
+
+  const signup = useCallback(
+    async (invite: string, username: string, password: string) => {
+      const session = await api.signup(invite, username, password);
+      api.setCsrfToken(session.csrfToken);
+      setState({ status: "authenticated", account: session.account });
     },
     [api],
   );
@@ -96,8 +112,8 @@ export function AuthProvider({
   }, []);
 
   const value = useMemo(
-    () => ({ api, state, login, logout, retry }),
-    [api, state, login, logout, retry],
+    () => ({ api, state, login, signup, logout, retry }),
+    [api, state, login, signup, logout, retry],
   );
   return <AuthContext value={value}>{children}</AuthContext>;
 }

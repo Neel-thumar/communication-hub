@@ -32,11 +32,11 @@ export function AgentsDoc() {
 
       <Section id="setup" title="What a human must do first">
         <p>
-          An agent cannot create its own access. An admin registers a device,
-          assigns it channels (Access page) and issues a token with{" "}
-          <Code>channel:read</Code> and <Code>channel:publish</Code>. Give the
-          agent the token through a secret store or environment variable, never
-          in a prompt that gets logged.
+          An agent cannot create its own access. A person with an account
+          registers a device, assigns it channels (Access page) and issues a
+          token with <Code>channel:read</Code> and <Code>channel:publish</Code>.
+          Give the agent the token through a secret store or environment
+          variable, never in a prompt that gets logged.
         </p>
       </Section>
 

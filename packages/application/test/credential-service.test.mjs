@@ -3,6 +3,7 @@ import { Buffer } from "node:buffer";
 import { test } from "node:test";
 import { CredentialInputError, CredentialService } from "../dist/index.js";
 
+const ownerId = "99999999-9999-4999-8999-999999999999";
 const deviceId = "11111111-1111-4111-8111-111111111111";
 const channelId = "22222222-2222-4222-8222-222222222222";
 const credentialId = "33333333-3333-4333-8333-333333333333";
@@ -19,11 +20,13 @@ function setup({ deviceStatus = "active" } = {}) {
   };
   const repository = {
     async create(input) {
+      state.created = input;
       if (deviceStatus !== "active") return null;
       state.stored = {
         credential: {
           id: credentialId,
           deviceId: input.deviceId,
+          ownerId: input.ownerId,
           scopes: input.scopes,
           allowedChannelIds: input.allowedChannelIds,
           createdAt: state.now,
@@ -32,14 +35,17 @@ function setup({ deviceStatus = "active" } = {}) {
           lastUsedAt: null,
         },
         verifier: input.verifier,
-        device: { id: deviceId, name: "d", status: deviceStatus },
+        device: { id: deviceId, ownerId, name: "d", status: deviceStatus },
+        assignedChannelIds: [],
+        readOnlyChannelIds: [],
       };
       return state.stored.credential;
     },
     async findForAuthentication(id) {
       return state.stored?.credential.id === id ? state.stored : null;
     },
-    async revoke(id, at) {
+    async revoke(owner, id, at) {
+      if (owner !== ownerId) return false;
       if (state.stored?.credential.id !== id) return false;
       state.stored.credential = { ...state.stored.credential, revokedAt: at };
       return true;
@@ -55,13 +61,14 @@ function setup({ deviceStatus = "active" } = {}) {
 test("issue validates input before storing and returns the token once", async () => {
   const { service, state } = setup();
   const bad = [
-    { deviceId: "nope", scopes: ["device:read"] },
-    { deviceId, scopes: [] },
-    { deviceId, scopes: ["admin:everything"] },
-    { deviceId, scopes: ["device:read"], allowedChannelIds: ["x"] },
-    { deviceId, scopes: ["device:read"], ttlDays: 0 },
-    { deviceId, scopes: ["device:read"], ttlDays: 366 },
-    { deviceId, scopes: ["device:read"], ttlDays: 1.5 },
+    { ownerId: "nope", deviceId, scopes: ["device:read"] },
+    { ownerId, deviceId: "nope", scopes: ["device:read"] },
+    { ownerId, deviceId, scopes: [] },
+    { ownerId, deviceId, scopes: ["admin:everything"] },
+    { ownerId, deviceId, scopes: ["device:read"], allowedChannelIds: ["x"] },
+    { ownerId, deviceId, scopes: ["device:read"], ttlDays: 0 },
+    { ownerId, deviceId, scopes: ["device:read"], ttlDays: 366 },
+    { ownerId, deviceId, scopes: ["device:read"], ttlDays: 1.5 },
   ];
   for (const input of bad) {
     await assert.rejects(service.issue(input), CredentialInputError);
@@ -69,11 +76,13 @@ test("issue validates input before storing and returns the token once", async ()
   assert.equal(state.stored, null);
 
   const { credential, token } = await service.issue({
+    ownerId: ownerId.toUpperCase(),
     deviceId: deviceId.toUpperCase(),
     scopes: ["device:read", "device:read"],
     allowedChannelIds: [channelId.toUpperCase(), channelId],
   });
   assert.equal(token, `hubt_${credentialId.replaceAll("-", "")}.${secretText}`);
+  assert.equal(state.created.ownerId, ownerId);
   assert.deepEqual(credential.scopes, ["device:read"]);
   assert.deepEqual(credential.allowedChannelIds, [channelId]);
   assert.equal(credential.expiresAt.getTime() - start.getTime(), 90 * 864e5);
@@ -83,14 +92,18 @@ test("issue validates input before storing and returns the token once", async ()
 test("issue fails for an inactive or missing device", async () => {
   const { service } = setup({ deviceStatus: "disabled" });
   await assert.rejects(
-    service.issue({ deviceId, scopes: ["device:read"] }),
+    service.issue({ ownerId, deviceId, scopes: ["device:read"] }),
     /not found or not active/,
   );
 });
 
 test("authenticate accepts a valid token and records use", async () => {
   const { service, state } = setup();
-  const { token } = await service.issue({ deviceId, scopes: ["device:read"] });
+  const { token } = await service.issue({
+    ownerId,
+    deviceId,
+    scopes: ["device:read"],
+  });
   const result = await service.authenticate(token);
   assert.equal(result?.device.id, deviceId);
   assert.deepEqual(result?.credential.scopes, ["device:read"]);
@@ -100,6 +113,7 @@ test("authenticate accepts a valid token and records use", async () => {
 test("authenticate rejects bad, expired, revoked, and disabled-device tokens alike", async () => {
   const { service, state } = setup();
   const { token } = await service.issue({
+    ownerId,
     deviceId,
     scopes: ["device:read"],
     ttlDays: 1,
@@ -126,21 +140,30 @@ test("authenticate rejects bad, expired, revoked, and disabled-device tokens ali
   assert.equal(await service.authenticate(token), null, "expired at boundary");
 
   state.now = start;
-  assert.equal(await service.revoke(credentialId), true);
+  assert.equal(await service.revoke(ownerId, credentialId), true);
   assert.equal(await service.authenticate(token), null);
   assert.equal(
-    await service.revoke("33333333-3333-4333-8333-333333333334"),
+    await service.revoke(ownerId, "33333333-3333-4333-8333-333333333334"),
     false,
   );
-  await assert.rejects(service.revoke("nope"), CredentialInputError);
+  await assert.rejects(service.revoke(ownerId, "nope"), CredentialInputError);
+  assert.equal(
+    await service.revoke("66666666-6666-4666-8666-666666666666", credentialId),
+    false,
+    "another owner cannot revoke it",
+  );
+  await assert.rejects(
+    service.revoke("nope", credentialId),
+    CredentialInputError,
+  );
 });
 
 test("list validates its filter and limit, and forwards normalized values", async () => {
   const calls = [];
   const service = new CredentialService(
     {
-      list: async (filter, limit) => {
-        calls.push([filter, limit]);
+      list: async (owner, filter, limit) => {
+        calls.push([owner, filter, limit]);
         return [];
       },
     },
@@ -154,22 +177,28 @@ test("list validates its filter and limit, and forwards normalized values", asyn
     { deviceId: "nope" },
   ]) {
     await assert.rejects(
-      service.list(options),
+      service.list(ownerId, options),
       CredentialInputError,
       JSON.stringify(options),
     );
   }
   assert.equal(calls.length, 0);
 
-  await service.list();
-  await service.list({ deviceId: deviceId.toUpperCase(), limit: 5 });
+  await assert.rejects(service.list("nope"), CredentialInputError);
+  assert.equal(calls.length, 0);
+
+  await service.list(ownerId);
+  await service.list(ownerId.toUpperCase(), {
+    deviceId: deviceId.toUpperCase(),
+    limit: 5,
+  });
   assert.deepEqual(calls, [
-    [{}, 100],
-    [{ deviceId }, 5],
+    [ownerId, {}, 100],
+    [ownerId, { deviceId }, 5],
   ]);
 });
 
-function accessSetup(assigned, stored) {
+function accessSetup(assigned, stored, readOnly = [], floors = undefined) {
   const secrets = {
     generateSecret: () => secretText,
     createVerifier: () => Buffer.alloc(32),
@@ -188,8 +217,10 @@ function accessSetup(assigned, stored) {
       lastUsedAt: null,
     },
     verifier: Buffer.alloc(32),
-    device: { id: deviceId, name: "d", status: "active" },
+    device: { id: deviceId, ownerId, name: "d", status: "active" },
     assignedChannelIds: assigned,
+    readOnlyChannelIds: readOnly,
+    ...(floors === undefined ? {} : { historyFloors: floors }),
   };
   const service = new CredentialService(
     {
@@ -229,8 +260,9 @@ test("update validates like issue, restarts the lifetime, and needs a live token
   };
   const service = new CredentialService(
     {
-      update: async (id, patch) => {
-        calls.push([id, patch]);
+      update: async (owner, id, patch) => {
+        calls.push([owner, id, patch]);
+        if (owner !== ownerId) return null;
         return id === credentialId ? { id, ...patch } : null;
       },
     },
@@ -246,26 +278,82 @@ test("update validates like issue, restarts the lifetime, and needs a live token
     { label: "x".repeat(61) },
   ]) {
     await assert.rejects(
-      service.update(credentialId, input),
+      service.update(ownerId, credentialId, input),
       CredentialInputError,
     );
   }
   await assert.rejects(
-    service.update("nope", { label: "a" }),
+    service.update(ownerId, "nope", { label: "a" }),
+    CredentialInputError,
+  );
+  await assert.rejects(
+    service.update("nope", credentialId, { label: "a" }),
     CredentialInputError,
   );
   assert.equal(calls.length, 0);
 
-  await service.update(credentialId, { label: "  Kitchen Pi ", ttlDays: 10 });
-  assert.equal(calls[0][1].label, "Kitchen Pi");
+  await service.update(ownerId.toUpperCase(), credentialId, {
+    label: "  Kitchen Pi ",
+    ttlDays: 10,
+  });
+  assert.equal(calls[0][0], ownerId);
+  assert.equal(calls[0][2].label, "Kitchen Pi");
   assert.equal(
-    calls[0][1].expiresAt.getTime(),
+    calls[0][2].expiresAt.getTime(),
     start.getTime() + 10 * 86_400_000,
   );
-  await service.update(credentialId, { label: "  " });
-  assert.equal(calls[1][1].label, null);
+  await service.update(ownerId, credentialId, { label: "  " });
+  assert.equal(calls[1][2].label, null);
   await assert.rejects(
-    service.update("55555555-5555-4555-8555-555555555555", { label: "a" }),
+    service.update(ownerId, "55555555-5555-4555-8555-555555555555", {
+      label: "a",
+    }),
     /not found/,
   );
+});
+
+test("another owner's credential looks missing on update", async () => {
+  const service = new CredentialService(
+    { update: async (owner) => (owner === ownerId ? {} : null) },
+    {},
+    () => start,
+  );
+  await assert.rejects(
+    service.update("66666666-6666-4666-8666-666666666666", credentialId, {
+      label: "a",
+    }),
+    /not found/,
+  );
+});
+
+test("authenticate reports read-only channels, narrowed to the effective ones", async () => {
+  const other = "44444444-4444-4444-8444-444444444444";
+  const third = "55555555-5555-4555-8555-555555555555";
+
+  const all = await accessSetup([channelId, other], [], [other]);
+  assert.deepEqual(all.readOnlyChannelIds, [other]);
+
+  // The token's own list drops the read-only channel, so it disappears too.
+  const narrowed = await accessSetup([channelId, other], [channelId], [other]);
+  assert.deepEqual(narrowed.credential.allowedChannelIds, [channelId]);
+  assert.deepEqual(narrowed.readOnlyChannelIds, []);
+
+  // A read-only id that isn't assigned at all never leaks through.
+  const stray = await accessSetup([channelId], [], [third]);
+  assert.deepEqual(stray.readOnlyChannelIds, []);
+});
+
+test("authenticate passes the history floors through", async () => {
+  const other = "44444444-4444-4444-8444-444444444444";
+  const floors = { [channelId]: "17", [other]: "3" };
+  const auth = await accessSetup([channelId, other], [], [], floors);
+  assert.deepEqual(auth.historyFloors, floors);
+  // Floors are keyed by channel, so narrowing the token keeps them untouched.
+  const narrowed = await accessSetup(
+    [channelId, other],
+    [channelId],
+    [],
+    floors,
+  );
+  assert.deepEqual(narrowed.historyFloors, floors);
 });

@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import { test } from "node:test";
 import {
-  adminIdleTimeoutMs,
-  adminSessionTtlMs,
-  AdminAuthService,
-  AdminInputError,
+  accountIdleTimeoutMs,
+  accountSessionTtlMs,
+  AccountService,
+  AccountInputError,
   lockoutPolicy,
 } from "../dist/index.js";
 
@@ -42,15 +42,27 @@ function setup() {
     verify: (s, v) => Buffer.from(`v:${s}`).equals(Buffer.from(v)),
   };
   const repo = {
-    async createAccount(username, passwordHash) {
+    async createAccount(username, passwordHash, role) {
       if (state.account) return null;
       state.account = {
         id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
         username,
+        role,
         status: "active",
         createdAt: state.now,
       };
       state.passwordHash = passwordHash;
+      return state.account;
+    },
+    async findByUsername(username) {
+      return state.account?.username === username ? state.account : null;
+    },
+    async list() {
+      return state.account ? [state.account] : [];
+    },
+    async setRole(username, role) {
+      if (state.account?.username !== username) return null;
+      state.account = { ...state.account, role };
       return state.account;
     },
     async findForLogin(username) {
@@ -84,7 +96,7 @@ function setup() {
       state.verifier = input.verifier;
       state.session = {
         id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-        adminId: input.adminId,
+        accountId: input.accountId,
         csrfToken: input.csrfToken,
         createdAt: input.createdAt,
         expiresAt: input.expiresAt,
@@ -98,7 +110,7 @@ function setup() {
       return {
         session: state.session,
         verifier: state.verifier,
-        admin: state.account,
+        account: state.account,
       };
     },
     async touchSession(id, at) {
@@ -110,10 +122,61 @@ function setup() {
       state.session = { ...state.session, revokedAt: at };
       return true;
     },
+    async createSignupLink(input) {
+      state.linkVerifier = input.verifier;
+      state.link = {
+        id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        label: input.label,
+        createdBy: input.createdBy,
+        maxUses: input.maxUses,
+        useCount: 0,
+        createdAt: state.now,
+        expiresAt: input.expiresAt,
+        revokedAt: null,
+      };
+      return state.link;
+    },
+    async listSignupLinks() {
+      return state.link ? [state.link] : [];
+    },
+    async findSignupLink(id) {
+      if (state.link?.id !== id) return null;
+      return { link: state.link, verifier: state.linkVerifier };
+    },
+    async revokeSignupLink(id, at) {
+      if (state.link?.id !== id) return false;
+      state.link = { ...state.link, revokedAt: at };
+      return true;
+    },
+    async signUp({ linkId, username, passwordHash, at }) {
+      const link = state.link;
+      if (
+        !link ||
+        link.id !== linkId ||
+        link.revokedAt ||
+        link.expiresAt <= at ||
+        link.useCount >= link.maxUses
+      ) {
+        return { status: "link_invalid" };
+      }
+      if (state.account?.username === username) {
+        return { status: "username_taken" };
+      }
+      state.link = { ...link, useCount: link.useCount + 1 };
+      state.passwordHash = passwordHash;
+      state.account = {
+        id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        username,
+        role: "user",
+        status: "active",
+        createdAt: at,
+      };
+      return { status: "ok", account: state.account };
+    },
   };
   state.audit = [];
   const audit = { record: async (event) => state.audit.push(event) };
-  const service = new AdminAuthService(
+  const service = new AccountService(
     repo,
     hasher,
     secrets,
@@ -123,7 +186,7 @@ function setup() {
   return { service, state };
 }
 
-test("createAdmin normalizes the username and validates input before hashing", async () => {
+test("createAccount normalizes the username and validates input before hashing", async () => {
   const { service, state } = setup();
   for (const [username, pw] of [
     ["ab", password],
@@ -132,29 +195,32 @@ test("createAdmin normalizes the username and validates input before hashing", a
     ["root", "short"],
     ["root", "x".repeat(129)],
   ]) {
-    await assert.rejects(service.createAdmin(username, pw), AdminInputError);
+    await assert.rejects(
+      service.createAccount(username, pw),
+      AccountInputError,
+    );
   }
   assert.equal(state.hashes.length, 0);
 
-  const admin = await service.createAdmin("  Root.Admin ", password);
+  const admin = await service.createAccount("  Root.Admin ", password);
   assert.equal(admin.username, "root.admin");
   assert.equal(state.passwordHash, `hash:${password}`);
-  await assert.rejects(service.createAdmin("root.admin", password), /taken/);
+  await assert.rejects(service.createAccount("root.admin", password), /taken/);
 });
 
 test("login returns a session token and records nothing sensitive in it", async () => {
   const { service, state } = setup();
-  await service.createAdmin("root", password);
+  await service.createAccount("root", password);
   const login = await service.login(" ROOT ", password);
   assert.equal(
     login.token,
     `hubs_${"b".repeat(8)}${"b".repeat(4)}4bbb8bbb${"b".repeat(12)}.${secretText}`,
   );
-  assert.equal(login.admin.username, "root");
+  assert.equal(login.account.username, "root");
   assert.equal(login.session.csrfToken, secretText);
   assert.equal(
     login.session.expiresAt.getTime() - start.getTime(),
-    adminSessionTtlMs,
+    accountSessionTtlMs,
   );
   assert.equal(JSON.stringify(login.session).includes("v:"), false);
   assert.ok(state.verifier);
@@ -162,7 +228,7 @@ test("login returns a session token and records nothing sensitive in it", async 
 
 test("every login failure is null and still spends a hash verification", async () => {
   const { service, state } = setup();
-  await service.createAdmin("root", password);
+  await service.createAccount("root", password);
 
   for (const [username, pw] of [
     ["root", "wrong password!!"],
@@ -181,7 +247,7 @@ test("every login failure is null and still spends a hash verification", async (
 
 test("repeated failures lock the account, hiding a correct password until it expires", async () => {
   const { service, state } = setup();
-  await service.createAdmin("root", password);
+  await service.createAccount("root", password);
 
   for (let i = 0; i < lockoutPolicy.maxAttempts; i += 1) {
     assert.equal(await service.login("root", "wrong password!!"), null);
@@ -194,16 +260,16 @@ test("repeated failures lock the account, hiding a correct password until it exp
   assert.equal(state.lockedUntil, null);
 });
 
-test("a disabled admin cannot log in", async () => {
+test("a disabled account cannot log in", async () => {
   const { service, state } = setup();
-  await service.createAdmin("root", password);
+  await service.createAccount("root", password);
   state.account = { ...state.account, status: "disabled" };
   assert.equal(await service.login("root", password), null);
 });
 
-test("authenticate enforces secret, revocation, expiry, idle timeout, and admin status", async () => {
+test("authenticate enforces secret, revocation, expiry, idle timeout, and account status", async () => {
   const { service, state } = setup();
-  await service.createAdmin("root", password);
+  await service.createAccount("root", password);
   const { token } = await service.login("root", password);
 
   for (const bad of [
@@ -216,7 +282,7 @@ test("authenticate enforces secret, revocation, expiry, idle timeout, and admin 
   }
   assert.notEqual(await service.authenticate(token), null);
 
-  state.now = new Date(start.getTime() + adminIdleTimeoutMs + 1);
+  state.now = new Date(start.getTime() + accountIdleTimeoutMs + 1);
   assert.equal(await service.authenticate(token), null, "idle");
 
   state.now = new Date(start.getTime() + 10 * 60_000);
@@ -230,15 +296,15 @@ test("authenticate enforces secret, revocation, expiry, idle timeout, and admin 
 
   state.session = {
     ...state.session,
-    lastSeenAt: new Date(start.getTime() + adminSessionTtlMs - 60_000),
+    lastSeenAt: new Date(start.getTime() + accountSessionTtlMs - 60_000),
   };
-  state.now = new Date(start.getTime() + adminSessionTtlMs);
+  state.now = new Date(start.getTime() + accountSessionTtlMs);
   assert.equal(await service.authenticate(token), null, "absolute expiry");
 
   state.now = start;
   state.session = { ...state.session, lastSeenAt: start };
   state.account = { ...state.account, status: "disabled" };
-  assert.equal(await service.authenticate(token), null, "disabled admin");
+  assert.equal(await service.authenticate(token), null, "disabled account");
   state.account = { ...state.account, status: "active" };
   await service.logout(state.session.id);
   assert.equal(await service.authenticate(token), null, "logged out");
@@ -246,11 +312,11 @@ test("authenticate enforces secret, revocation, expiry, idle timeout, and admin 
 
 test("setPassword replaces the password, clears the lock, and ends sessions", async () => {
   const { service, state } = setup();
-  await service.createAdmin("root", password);
+  await service.createAccount("root", password);
   const { token } = await service.login("root", password);
   state.lockedUntil = new Date(start.getTime() + 1e6);
 
-  await assert.rejects(service.setPassword("root", "short"), AdminInputError);
+  await assert.rejects(service.setPassword("root", "short"), AccountInputError);
   assert.equal(
     await service.setPassword("ghost", "another long password"),
     false,
@@ -267,7 +333,7 @@ test("setPassword replaces the password, clears the lock, and ends sessions", as
 
 test("every login outcome is audited with its real reason, but the username only for real accounts", async () => {
   const { service, state } = setup();
-  await service.createAdmin("root", password);
+  await service.createAccount("root", password);
   const ip = "203.0.113.7";
 
   // A typo that is really a password must never be written to the log.
@@ -281,7 +347,7 @@ test("every login outcome is audited with its real reason, but the username only
 
   assert.deepEqual(state.audit, [
     {
-      action: "admin.login.failed",
+      action: "account.login.failed",
       actorType: "anonymous",
       actorId: null,
       actorLabel: null,
@@ -289,16 +355,16 @@ test("every login outcome is audited with its real reason, but the username only
       details: { reason: "unknown_user" },
     },
     {
-      action: "admin.login.failed",
-      actorType: "admin",
+      action: "account.login.failed",
+      actorType: "account",
       actorId: state.account.id,
       actorLabel: "root",
       ip,
       details: { reason: "bad_password" },
     },
     {
-      action: "admin.login.succeeded",
-      actorType: "admin",
+      action: "account.login.succeeded",
+      actorType: "account",
       actorId: state.account.id,
       actorLabel: "root",
       ip,
@@ -313,7 +379,7 @@ test("every login outcome is audited with its real reason, but the username only
 
 test("locked and disabled accounts are audited as such, even with the right password", async () => {
   const { service, state } = setup();
-  await service.createAdmin("root", password);
+  await service.createAccount("root", password);
   for (let i = 0; i < lockoutPolicy.maxAttempts; i += 1) {
     await service.login("root", "wrong password!!");
   }
@@ -338,11 +404,12 @@ test("locked and disabled accounts are audited as such, even with the right pass
 
 test("logging in works without an audit log configured", async () => {
   const state = { sessions: 0 };
-  const service = new AdminAuthService(
+  const service = new AccountService(
     {
       createAccount: async (username) => ({
         id: "x",
         username,
+        role: "user",
         status: "active",
         createdAt: start,
       }),
@@ -350,6 +417,7 @@ test("logging in works without an audit log configured", async () => {
         account: {
           id: "x",
           username: "root",
+          role: "user",
           status: "active",
           createdAt: start,
         },
@@ -377,4 +445,161 @@ test("logging in works without an audit log configured", async () => {
   );
   assert.ok(await service.login("root", password));
   void state;
+});
+
+test("accounts are users unless the operator says admin; only setRole changes it", async () => {
+  const { service, state } = setup();
+  const user = await service.createAccount("someone", password);
+  assert.equal(user.role, "user");
+  assert.equal((await service.setRole("someone", "admin")).role, "admin");
+  assert.equal(state.account.role, "admin");
+  assert.equal((await service.setRole("someone", "user")).role, "user");
+  assert.equal(await service.setRole("ghost", "admin"), null);
+  await assert.rejects(service.setRole("someone", "owner"), AccountInputError);
+  await assert.rejects(service.setRole("!!", "admin"), AccountInputError);
+  await assert.rejects(
+    service.createAccount("other", password, "root"),
+    AccountInputError,
+  );
+  assert.equal((await service.findByUsername(" SOMEONE ")).username, "someone");
+  assert.equal(await service.findByUsername("ghost"), null);
+});
+
+test("account listing bounds its limit", async () => {
+  const { service } = setup();
+  await service.createAccount("someone", password);
+  assert.equal((await service.list()).length, 1);
+  for (const limit of [0, 501, 1.5]) {
+    await assert.rejects(service.list(limit), AccountInputError);
+  }
+});
+
+const adminId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+
+test("signup links validate input and return the invitation secret only once", async () => {
+  const { service, state } = setup();
+  for (const input of [
+    { maxUses: 0 },
+    { maxUses: 1001 },
+    { maxUses: 1.5 },
+    { ttlDays: 0 },
+    { ttlDays: 91 },
+    { label: "x".repeat(61) },
+    { label: "bad\nlabel" },
+  ]) {
+    await assert.rejects(
+      service.createSignupLink(adminId, input),
+      AccountInputError,
+    );
+  }
+  await assert.rejects(
+    service.createSignupLink("not-a-uuid"),
+    AccountInputError,
+  );
+  assert.equal(state.link, undefined);
+
+  const { link, token } = await service.createSignupLink(adminId, {
+    label: "  For Sam ",
+    maxUses: 3,
+    ttlDays: 2,
+  });
+  assert.equal(
+    token,
+    `hubi_${"c".repeat(8)}${"c".repeat(4)}4ccc8ccc${"c".repeat(12)}.${secretText}`,
+  );
+  assert.equal(link.label, "For Sam");
+  assert.equal(link.maxUses, 3);
+  assert.equal(link.expiresAt.getTime() - start.getTime(), 2 * 86_400_000);
+  assert.equal(JSON.stringify(link).includes(secretText), false);
+  assert.equal(
+    JSON.stringify(await service.listSignupLinks()).includes(secretText),
+    false,
+  );
+  assert.equal((await service.createSignupLink(adminId)).link.label, null);
+});
+
+test("signing up with a valid invitation makes a signed-in user and uses one signup", async () => {
+  const { service, state } = setup();
+  const { token } = await service.createSignupLink(adminId, { maxUses: 2 });
+
+  const login = await service.signUp(token, " New.Person ", password, {
+    ip: "203.0.113.9",
+  });
+  assert.equal(login.account.username, "new.person");
+  assert.equal(login.account.role, "user");
+  assert.equal(login.session.accountId, state.account.id);
+  assert.match(login.token, /^hubs_/);
+  assert.equal(state.passwordHash, `hash:${password}`);
+  assert.equal(state.link.useCount, 1);
+  assert.deepEqual(state.audit.at(-1), {
+    action: "account.signed_up",
+    actorType: "account",
+    actorId: state.account.id,
+    actorLabel: "new.person",
+    targetType: "signup_link",
+    targetId: state.link.id,
+    ip: "203.0.113.9",
+  });
+  assert.equal(JSON.stringify(state.audit).includes(secretText), false);
+});
+
+test("a bad username or password is an input error that never uses the invitation", async () => {
+  const { service, state } = setup();
+  const { token } = await service.createSignupLink(adminId);
+  for (const [name, pw] of [
+    ["ab", password],
+    ["Bad Name", password],
+    ["fine.name", "short"],
+  ]) {
+    await assert.rejects(service.signUp(token, name, pw), AccountInputError);
+  }
+  assert.equal(state.link.useCount, 0);
+  assert.equal(state.hashes.length, 0);
+
+  // A taken username is also refused without burning the invitation.
+  await service.createAccount("taken.name", password);
+  state.hashes.length = 0;
+  await assert.rejects(service.signUp(token, "taken.name", password), /taken/);
+  assert.equal(state.link.useCount, 0);
+});
+
+test("every bad invitation is null: malformed, wrong secret, unknown, expired, revoked, used up", async () => {
+  const { service, state } = setup();
+  const { link, token } = await service.createSignupLink(adminId, {
+    maxUses: 1,
+    ttlDays: 1,
+  });
+  const attempt = (t) => service.signUp(t, "someone.new", password);
+
+  for (const bad of [
+    "",
+    "hubi_x.y",
+    token.slice(0, -1) + "x",
+    token.replace("hubi_", "hubs_"),
+    token.replace("cccccccc", "ffffffff"),
+  ]) {
+    assert.equal(await attempt(bad), null, bad);
+  }
+  assert.equal(state.account, null, "nothing was created");
+
+  state.now = new Date(start.getTime() + 2 * 86_400_000);
+  assert.equal(await attempt(token), null, "expired");
+  state.now = start;
+
+  assert.equal(await service.revokeSignupLink(link.id), true);
+  assert.equal(await attempt(token), null, "revoked");
+  assert.equal(
+    await service.revokeSignupLink("ffffffff-ffff-4fff-8fff-ffffffffffff"),
+    false,
+  );
+  assert.equal(await service.revokeSignupLink("nope"), false);
+
+  const fresh = await service.createSignupLink(adminId, { maxUses: 1 });
+  assert.ok(await service.signUp(fresh.token, "first.one", password));
+  state.account = null;
+  assert.equal(
+    await service.signUp(fresh.token, "second.one", password),
+    null,
+    "used up",
+  );
 });

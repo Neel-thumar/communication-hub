@@ -1,9 +1,32 @@
 # apps/api/src/http/routes
+
 > Context note. Follows the Context Notes Protocol: read `AGENTS.md` in the project root before editing this file or the code it describes.
 
 Purpose: One module per route group; `server.ts` registers them.
 
 ## Files
+
+### auth.ts
+
+- Does: `POST /auth/login`, `POST /auth/signup` (invite + username + password; makes a signed-in `user`; a bad invitation is one generic 400 that costs an auth-failure token), `GET /auth/me`, `POST /auth/logout`. Body is `{account:{id,username,role}, csrfToken}`.
+
+### admin.ts
+
+- Does: Admin-role-only `GET /admin/accounts`, `GET|POST /admin/signup-links`, `DELETE /admin/signup-links/:id` (revoke). The create reply carries the one-time invitation token.
+
+### members.ts
+
+- Does: `GET /channels/:id/members` (any member), `PATCH .../members/:accountId {role}` and `DELETE .../members/:accountId` (owner only), `POST /channels/:id/leave`. Audited as `channel.member_*`.
+- Careful: No "add member" route; people join through invitation links (`invites.ts`).
+
+### invites.ts
+
+- Does: Channel-scoped link management (`POST|GET /channels/:id/invites`, `DELETE .../:inviteId`), the joining endpoints (`POST /invites/preview|accept|guest|guest/status`) and owner moderation (requests, guests, blocks).
+- Careful: The joining endpoints are public (accept needs the session): every attempt takes a `limits.login` token and a bad link also takes an `authFailures` token and returns one generic 400. A removed guest's device is closed on open sockets with `live.deviceDisabled`. Never put a token into an audit event.
+
+### view.ts
+
+- Does: "View as device" with the account cookie: `GET /devices/:id/session`, `GET|POST /devices/:id/channels/:channelId/messages`. `access.viewAsDevice` builds the principal; POST needs CSRF and uses the publish limiter keyed `view:<deviceId>`. Another account's device is 404.
 
 ### operations.ts
 
@@ -11,10 +34,24 @@ Purpose: One module per route group; `server.ts` registers them.
 
 ### access.ts
 
-- Does: Device-to-channel access. Admin: `GET /assignments`, `PUT|DELETE /devices/:id/channels/:channelId`. Device: `POST /device/login` (`{deviceName, token}`, same 401 for any mismatch, counted by the failed-auth limiter), `GET /devices/me/channels`, `PATCH /devices/me` (rename self, needs `device:write`).
+- Does: Device-to-channel access. Account (own devices and channels only): `GET /assignments`, `PUT|DELETE /devices/:id/channels/:channelId`. Device: `POST /device/login` (`{deviceName, token}`, same 401 for any mismatch, counted by the failed-auth limiter), `GET /devices/me/channels`, `PATCH /devices/me` (rename self, needs `device:write`).
 - Careful: Unassigning isn't pushed to open WebSockets; the hub's periodic revalidation applies it. REST checks run per request, so it is immediate there.
+
+### pairing.ts
+
+- Does: `POST /devices/:id/pairing-code` (session + CSRF, own device) and public `POST /pair` (rate limited by the login limiter, bad codes count as auth failures, one uniform 400). Neither the code nor the token enters the audit trail (`device.pairing_code_created`, `device.paired`).
+- Also: `auth.ts` signup creates a "General" chat for the new account (best effort, audited, never fails the signup).
+
+### admin.ts (platform part)
+
+- Does: `GET /admin/accounts` (overviews + defaults), `PATCH|DELETE /admin/accounts/:id`, `POST /admin/accounts/:id/reset-link`, `GET /admin/stats`, `GET /admin/reports`, `POST /admin/reports/:id/resolve` (all `requireAdmin`; changes need CSRF and are audited; the reset secret never enters the audit trail). `auth.ts` adds public `POST /auth/reset`; `members.ts` adds `POST /channels/:id/report`.
+- Careful: Own-account and admin-account guards live in `PlatformService`, not here. Deleting or disabling channels calls `live.channelDisabled`.
 
 ### health.ts, devices.ts, credentials.ts, channels.ts, messages.ts, admin.ts, audit.ts
 
-- Does: `health` (`/health`, `/ready`); `devices` (`/devices/me`, list, create, `PATCH /:id` rename/enable/disable, `/:id/disable`); `credentials` (list, issue with `label`, `PATCH /:id` edit/renew, `DELETE /:id`); `channels` (create, list, `PATCH /:id` edit, `/:id/disable`); `messages` (`/channels/:id/messages`: POST by device bearer, GET by bearer else admin cookie; query `limit`, `before`, `after`, `peek`); `admin` (`login`, `me`, `logout`); `audit` (`GET /audit-events`, filters `action`, `prefix`, `limit`, `before`).
-- Careful: Every state-changing admin route calls `requireAdmin(..., {csrf: true})` and then `ctx.audit(...)` with `adminActor(auth)`. Revoke/disable routes also call the `live` notifier. A bearer GET counts as a read (read receipts) unless `peek=true`; `after` returns the oldest messages newer than a cursor, for cheap polling. GET messages uses the bearer path whenever an `Authorization` header exists, so a bad token is never rescued by a cookie. The login route is rate limited per address and passes `{ip}` so `AdminAuthService` can audit the real failure reason.
+- `members.ts` GET `/channels/:id/members` also accepts a device bearer token (`channel:read`, `MessageService.authorizeChannel` then `MemberService.listForChannel`): accounts only, guests excluded.
+- `channels.ts` PATCH accepts `encrypted` (boolean; owner only through the service); the audit event is `channel.updated` with `changed: ["encrypted"]`.
+- `messages.ts` and the view-as-device POST accept optional `replyTo` (uuid, schema-checked; the service checks it belongs to the channel, else 400) and pass it to `MessageService.publish`.
+
+- Does: `health` (`/health`, `/ready`); `devices` (`/devices/me`, list, create, `PATCH /:id` rename/enable/disable, `/:id/disable`); `credentials` (list, issue with `label`, `PATCH /:id` edit/renew, `DELETE /:id`); `channels` (create, list of the account's member channels with its role, `PATCH /:id` edit, `/:id/disable`); `messages` (`/channels/:id/messages`: POST by device bearer, GET by bearer else the owner's account cookie (`readAsOwner`); query `limit`, `before`, `after`, `peek`); `audit` (admin-only `GET /admin/audit-events`, filters `action`, `prefix`, `limit`, `before`).
+- Careful: Every state-changing route calls `requireAccount` (or `requireAdmin` for `/admin/*`) with `{csrf: true}` and then `ctx.audit(...)` with `accountActor(auth)`, and passes `auth.account.id` to the service as the owner; never take an owner from the request. Revoke/disable routes also call the `live` notifier. A bearer GET counts as a read (read receipts) unless `peek=true`; `after` returns the oldest messages newer than a cursor, for cheap polling. GET messages uses the bearer path whenever an `Authorization` header exists, so a bad token is never rescued by a cookie. Login and signup are rate limited per address and pass `{ip}` so `AccountService` can audit the real failure reason.

@@ -7,15 +7,23 @@ Purpose: Verify PostgreSQL behavior against the migrated schema.
 
 ### devices.test.mjs
 
-- Does: Tests readiness and registration, lookup, repeat disable, and missing devices in a rolled-back transaction.
+- Does: Cross-tenant tests live here and in the credentials, channels (names unique per owner) and assignment tests: one owner never reads or changes another's rows. Also: Tests readiness and registration, lookup, repeat disable, and missing devices in a rolled-back transaction.
 
 ### credentials.test.mjs
 
 - Does: Rolled-back transaction covering credential create, lookup, throttled `last_used_at`, first-wins revoke, refusal for disabled or unknown devices, and newest-first listing with a device filter and no verifiers.
 
-### admin.test.mjs
+### accounts.test.mjs
 
-- Does: Rolled-back transactions covering unique usernames, lockout start, no extension during a lock, counter reset, session create, lookup, throttled touch, first-wins revoke, bulk revoke on `setPassword`, and newest-first device listing.
+- Does: Rolled-back transactions covering unique usernames, roles, lockout start, no extension during a lock, counter reset, session create, lookup, throttled touch, first-wins revoke, bulk revoke on `setPassword`, and signup links (verifier hidden, revoke, atomic `signUp`: uses, expiry, revoked, a taken username never burns a use).
+
+### invites.test.mjs
+
+- Does: Rolled-back transactions for invitations: live-link cap, atomic account and guest joins (a failed attempt never uses the link), approval and one-time guest collection, history floors (including a regression for the per-channel floor), guests hidden from device/credential/assignment lists, `removeGuest`, `block`/`unblock`, and floors in credential lookups.
+
+### members.test.mjs
+
+- Does: Rolled-back transactions for channel membership: owner row created with the channel, `findForMember`/`listForMember`, `PostgresMemberRepository`, assignment through membership, `forDevice`, and credential lookups that drop or flag channels as membership changes.
 
 ### channels.test.mjs
 
