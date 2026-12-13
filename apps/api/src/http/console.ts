@@ -32,6 +32,7 @@ export async function registerConsole(server: FastifyInstance, root: string) {
   // Only actual client-side routes get the HTML shell; missing API/assets stay 404.
   for (const path of [
     "/",
+    "/overview",
     "/devices",
     "/credentials",
     "/channels",

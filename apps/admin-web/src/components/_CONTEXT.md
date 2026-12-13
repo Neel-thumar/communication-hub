@@ -40,7 +40,7 @@ Purpose: Reusable UI building blocks and the app shell.
 
 ### Layout.tsx
 
-- Does: Sidebar (top bar on mobile) with navigation (Overview, Devices, Credentials, Channels, Access, Messages, Security, Operations), the signed-in admin, sign out, and a Docs link (new tab, to `/docs`). Renders the page through `<Outlet>`.
+- Does: Sidebar (top bar on mobile) with navigation (Overview at `/overview`, Devices, Credentials, Channels, Access, Messages, Security, Operations), the signed-in admin, sign out, and a Docs link (new tab, to `/docs`). Renders the page through `<Outlet>`.
 
 ### icons.tsx
 

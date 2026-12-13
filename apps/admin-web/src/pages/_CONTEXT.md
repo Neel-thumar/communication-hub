@@ -12,6 +12,8 @@ Purpose: One component per screen of the console.
 
 ### OverviewPage.tsx
 
+- Careful: Routed at `/overview` (`/` is the public landing page).
+
 - Does: Service status, counts, relationship stats (active devices without channels, active channels without devices, both link to Access), quick links (Access, the public `/commut-chat` device sign-in and `/commut-chat/new` token page, opened in a new tab), credentials expiring within 14 days, a failed-sign-ins card, and a getting-started checklist (register, create channel, give a device a channel, issue a credential). Counts show "N+" at the list caps.
 
 ### DevicesPage.tsx

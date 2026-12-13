@@ -14,7 +14,7 @@ import { fakeApi } from "./test/fakeApi";
 const session = { admin: { id: "a1", username: "neel" }, csrfToken: "csrf-1" };
 
 beforeEach(() => {
-  window.history.pushState({}, "", "/");
+  window.history.pushState({}, "", "/overview");
 });
 
 describe("signing in", () => {

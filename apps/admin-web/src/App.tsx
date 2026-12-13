@@ -9,6 +9,7 @@ import type { HubApi } from "./api/client";
 import { ChatApp } from "./chat/ChatApp";
 import { Layout } from "./components/Layout";
 import { DocsApp } from "./docs/DocsApp";
+import { LandingPage } from "./site/LandingPage";
 import { Button } from "./components/ui";
 import { AuthProvider, useAuth } from "./lib/auth";
 import { ToastProvider } from "./lib/toast";
@@ -56,7 +57,7 @@ function Gate() {
   return (
     <Routes>
       <Route element={<Layout />}>
-        <Route index element={<OverviewPage />} />
+        <Route path="overview" element={<OverviewPage />} />
         <Route path="devices" element={<DevicesPage />} />
         <Route path="credentials" element={<CredentialsPage />} />
         <Route path="channels" element={<ChannelsPage />} />
@@ -64,7 +65,7 @@ function Gate() {
         <Route path="messages" element={<MessagesPage />} />
         <Route path="security" element={<SecurityPage />} />
         <Route path="operations" element={<OperationsPage />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="*" element={<Navigate to="/overview" replace />} />
       </Route>
     </Routes>
   );
@@ -79,6 +80,7 @@ function Root({ api }: { api: HubApi }) {
   if (chatPath === "/commut-chat") return <ChatApp mode="device" />;
   if (chatPath === "/commut-chat/new") return <ChatApp mode="token" />;
   // Public documentation, also outside the admin session.
+  if (chatPath === "") return <LandingPage />;
   if (chatPath === "/docs" || chatPath.startsWith("/docs/")) return <DocsApp />;
   return (
     <AuthProvider api={api}>

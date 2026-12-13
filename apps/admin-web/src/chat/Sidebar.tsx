@@ -14,6 +14,7 @@ import {
   IconButton,
   PinIcon,
   PlusIcon,
+  SearchIcon,
   UserIcon,
 } from "./ui";
 
@@ -41,13 +42,21 @@ export function Sidebar({
   onAccount: () => void;
 }) {
   const [showHidden, setShowHidden] = useState(false);
+  const [filter, setFilter] = useState("");
+  const needle = filter.trim().toLowerCase();
   const hiddenCount = chats.filter((c) => c.archived).length;
   const sorted = chats
     .filter((c) => showHidden || !c.archived)
+    .filter(
+      (c) =>
+        !needle ||
+        c.name.toLowerCase().includes(needle) ||
+        (c.preview?.text.toLowerCase().includes(needle) ?? false),
+    )
     .sort((a, b) => chatSortKey(b).localeCompare(chatSortKey(a)));
   return (
-    <aside className="flex h-full min-h-0 flex-col bg-[var(--cc-panel)]">
-      <header className="flex items-center justify-between gap-2 px-4 pt-4 pb-3">
+    <aside className="flex h-full min-h-0 flex-col overflow-hidden bg-[var(--cc-panel)]">
+      <header className="flex shrink-0 items-center justify-between gap-2 px-4 pt-4 pb-2">
         <div className="min-w-0">
           <h1 className="text-xl font-bold tracking-tight">Commut Chat</h1>
           {deviceName && (
@@ -76,11 +85,31 @@ export function Sidebar({
           )}
         </div>
       </header>
+      {chats.length > 3 && (
+        <div className="shrink-0 px-3 pb-2">
+          <label className="flex items-center gap-2 rounded-full bg-[var(--cc-panel-2)] px-3 py-1.5 text-sm focus-within:ring-2 focus-within:ring-[var(--cc-accent)]">
+            <SearchIcon className="size-4 text-[var(--cc-muted)]" />
+            <input
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              onKeyDown={(e) => e.key === "Escape" && setFilter("")}
+              aria-label="Search chats"
+              placeholder="Search chats"
+              className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-[var(--cc-muted)]"
+            />
+          </label>
+        </div>
+      )}
       <nav
         aria-label="Chats"
         className="cc-scroll min-h-0 flex-1 overflow-y-auto px-2 pb-3"
       >
-        {sorted.length === 0 && mode === "device" && (
+        {sorted.length === 0 && needle && (
+          <p className="mt-6 text-center text-sm text-[var(--cc-muted)]">
+            No chats match “{filter.trim()}”.
+          </p>
+        )}
+        {sorted.length === 0 && !needle && mode === "device" && (
           <div className="mx-2 mt-6 rounded-2xl border border-dashed border-[var(--cc-border)] p-6 text-center">
             <div className="text-3xl">📭</div>
             <p className="mt-2 font-medium">No chats yet</p>
@@ -90,7 +119,7 @@ export function Sidebar({
             </p>
           </div>
         )}
-        {sorted.length === 0 && mode === "token" && (
+        {sorted.length === 0 && !needle && mode === "token" && (
           <div className="mx-2 mt-6 rounded-2xl border border-dashed border-[var(--cc-border)] p-6 text-center">
             <div className="text-3xl">💬</div>
             <p className="mt-2 font-medium">No chats yet</p>

@@ -16,7 +16,7 @@ import {
 const docsLink = { href: "/docs", label: "Docs" };
 
 const navigation = [
-  { to: "/", label: "Overview", icon: OverviewIcon, end: true },
+  { to: "/overview", label: "Overview", icon: OverviewIcon },
   { to: "/devices", label: "Devices", icon: DevicesIcon },
   { to: "/credentials", label: "Credentials", icon: KeyIcon },
   { to: "/channels", label: "Channels", icon: ChannelsIcon },
@@ -64,11 +64,10 @@ export function Layout() {
           aria-label="Main"
           className="flex gap-1 overflow-x-auto px-3 pb-3 [scrollbar-width:none] md:flex-1 md:flex-col md:overflow-visible md:pb-0 [&::-webkit-scrollbar]:hidden"
         >
-          {navigation.map(({ to, label, icon: NavIcon, end }) => (
+          {navigation.map(({ to, label, icon: NavIcon }) => (
             <NavLink
               key={to}
               to={to}
-              {...(end && { end: true })}
               className={({ isActive }) =>
                 `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors ${
                   isActive

@@ -5,7 +5,7 @@ Purpose: Public documentation pages (`/docs`, `/docs/guide`, `/docs/api`, `/docs
 
 ## Files
 ### DocsApp.tsx
-- Does: Header nav plus routes for the four pages. Rendered by `Root` in `App.tsx` for any `/docs` path, outside the admin session (no API calls).
+- Does: Shared `SiteHeader`/`SiteFooter`, sidebar (pages plus scroll-spied section links read from the DOM), prev/next, routes for the four pages. Rendered by `Root` in `App.tsx` for any `/docs` path, outside the admin session (no API calls).
 - Careful: Add a new docs page here, in the API's `http/console.ts` allowlist, and in the nav.
 
 ### OverviewDoc.tsx, GuideDoc.tsx, ApiDoc.tsx, AgentsDoc.tsx

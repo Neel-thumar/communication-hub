@@ -15,7 +15,7 @@ Purpose: Entry point, routing, and global styles of the admin console.
 - Exposes: `App({ api })`.
 - How: `Gate` shows a spinner while the session is restored, a retry screen when the server is unreachable, the sign-in page when anonymous, and otherwise the routed pages inside `Layout`. Unknown paths redirect to the overview.
 - How: `Root` serves `/commut-chat` (the public `ChatApp`, no `/admin/me` call) before the admin `AuthProvider`/`Gate`.
-- How: `Root` also serves `/docs/*` (`DocsApp`) outside the admin session.
+- How: `Root` also serves `/` (`LandingPage`) and `/docs/*` (`DocsApp`) outside the admin session. The admin Overview is `/overview`.
 - Careful: `api` is injected so tests pass a fake. Keep the explicit SPA route list in the API's `http/console.ts` in sync with `BrowserRouter`.
 
 ### index.css

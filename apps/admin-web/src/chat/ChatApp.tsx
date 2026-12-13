@@ -41,6 +41,85 @@ function useDark(choice: "system" | "light" | "dark"): boolean {
 
 const defaultApi = createChatApi();
 
+const sidebarKey = "commut-chat:sidebar-width";
+const sidebarMin = 260;
+const sidebarMax = 560;
+const sidebarDefault = 352;
+const clampWidth = (n: number) =>
+  Math.min(sidebarMax, Math.max(sidebarMin, Math.round(n)));
+
+/** Sidebar width the visitor dragged to; kept in this browser only. */
+function useSidebarWidth() {
+  const [width, setWidth] = useState(() => {
+    try {
+      const saved = Number(localStorage.getItem(sidebarKey));
+      return saved ? clampWidth(saved) : sidebarDefault;
+    } catch {
+      return sidebarDefault;
+    }
+  });
+  const commit = useCallback((next: number) => {
+    const value = clampWidth(next);
+    setWidth(value);
+    try {
+      localStorage.setItem(sidebarKey, String(value));
+    } catch {
+      /* storage blocked: the width just won't persist */
+    }
+  }, []);
+  return [width, commit] as const;
+}
+
+function ResizeHandle({
+  width,
+  onResize,
+}: {
+  width: number;
+  onResize: (w: number) => void;
+}) {
+  function onPointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startW = width;
+    const move = (ev: PointerEvent) => onResize(startW + ev.clientX - startX);
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      document.body.style.userSelect = "";
+      document.body.style.cursor = "";
+    };
+    document.body.style.userSelect = "none";
+    document.body.style.cursor = "col-resize";
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  }
+  return (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Resize chat list"
+      aria-valuenow={width}
+      aria-valuemin={sidebarMin}
+      aria-valuemax={sidebarMax}
+      tabIndex={0}
+      title="Drag to resize, double-click to reset"
+      onPointerDown={onPointerDown}
+      onDoubleClick={() => onResize(sidebarDefault)}
+      onKeyDown={(e) => {
+        if (e.key === "ArrowLeft") onResize(width - 16);
+        else if (e.key === "ArrowRight") onResize(width + 16);
+        else return;
+        e.preventDefault();
+      }}
+      className="group relative z-10 hidden w-0 shrink-0 cursor-col-resize md:block"
+    >
+      {/* Wide invisible hit area, thin visible line on hover/drag/focus. */}
+      <div className="absolute inset-y-0 -left-1.5 w-3" />
+      <div className="absolute inset-y-0 -left-px w-0.5 bg-transparent transition group-hover:bg-[var(--cc-accent)] group-focus-visible:bg-[var(--cc-accent)] group-active:bg-[var(--cc-accent)]" />
+    </div>
+  );
+}
+
 /** Public page: no admin login. A token plus a chat ID is all it takes. */
 export function ChatApp({
   api = defaultApi,
@@ -72,6 +151,7 @@ export function ChatApp({
   const [dialog, setDialog] = useState<
     "new" | "settings" | "customize" | "account" | null
   >(null);
+  const [sidebarWidth, setSidebarWidth] = useSidebarWidth();
   const [drafts, setDrafts] = useState<Record<string, string>>({});
 
   const active = chats.find((c) => c.id === activeId) ?? null;
@@ -160,7 +240,8 @@ export function ChatApp({
       style={style}
     >
       <div
-        className={`h-full w-full shrink-0 border-r border-[var(--cc-border)] md:block md:w-[22rem] ${active ? "hidden" : "block"}`}
+        style={{ "--cc-sw": `${sidebarWidth}px` } as React.CSSProperties}
+        className={`h-full w-full shrink-0 border-r border-[var(--cc-border)] md:block md:w-[var(--cc-sw)] ${active ? "hidden" : "block"}`}
       >
         <Sidebar
           chats={chats}
@@ -175,9 +256,10 @@ export function ChatApp({
           onAccount={() => setDialog("account")}
         />
       </div>
+      <ResizeHandle width={sidebarWidth} onResize={setSidebarWidth} />
 
       <main
-        className={`min-w-0 flex-1 ${active ? "block" : "hidden md:block"}`}
+        className={`min-h-0 min-w-0 flex-1 ${active ? "block" : "hidden md:block"}`}
       >
         {active ? (
           <ConversationView

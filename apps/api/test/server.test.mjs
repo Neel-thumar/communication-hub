@@ -132,7 +132,14 @@ test("production console serves only defined pages and hashed assets with browse
     writeFile(join(temp, "private.txt"), "not public"),
   ]);
   const api = serverWith(t, { consoleRoot: root });
-  for (const path of ["/", "/security", "/operations", "/docs", "/docs/api"]) {
+  for (const path of [
+    "/",
+    "/overview",
+    "/security",
+    "/operations",
+    "/docs",
+    "/docs/api",
+  ]) {
     const response = await api.inject(path);
     assert.equal(response.statusCode, 200);
     assert.match(response.body, /Console/);

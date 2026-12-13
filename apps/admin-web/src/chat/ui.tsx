@@ -6,7 +6,7 @@ import {
   type SVGProps,
 } from "react";
 
-function Svg({ children, ...p }: SVGProps<SVGSVGElement>) {
+function Svg({ children, className, ...p }: SVGProps<SVGSVGElement>) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -16,8 +16,10 @@ function Svg({ children, ...p }: SVGProps<SVGSVGElement>) {
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
-      className="size-5 shrink-0"
       {...p}
+      // Merge, never replace: a caller's class must not drop the default size,
+      // or the SVG expands to fill its container.
+      className={`shrink-0 ${className ?? "size-5"}`}
     >
       {children}
     </svg>

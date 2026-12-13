@@ -31,3 +31,21 @@ describe("public docs", () => {
     );
   });
 });
+
+describe("landing page", () => {
+  it("renders the public home page with links to docs and the console", async () => {
+    const { LandingPage } = await import("../site/LandingPage");
+    render(<LandingPage />);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(
+      /AI agents/,
+    );
+    expect(
+      screen
+        .getAllByRole("link", { name: /Admin console/ })[0]
+        ?.getAttribute("href"),
+    ).toBe("/overview");
+    expect(
+      screen.getAllByRole("link", { name: /llms\.txt/ }).length,
+    ).toBeGreaterThan(0);
+  });
+});

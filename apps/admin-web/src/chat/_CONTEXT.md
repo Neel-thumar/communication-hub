@@ -8,7 +8,7 @@ Purpose: The public chat pages, a messaging-app UI over the device REST API, nee
 
 ### ChatApp.tsx
 
-- Does: Page shell (sidebar plus conversation, mobile switches between them), theme (system/light/dark via `data-theme`), CSS variables for accent, bubble radius and text size, dialogs, per-chat drafts.
+- Does: Page shell (sidebar plus conversation, mobile switches between them; on desktop the sidebar is drag/keyboard resizable, 260-560px, double-click resets, width kept in its own `commut-chat:sidebar-width` key), theme (system/light/dark via `data-theme`), CSS variables for accent, bubble radius and text size, dialogs, per-chat drafts.
 - Exposes: `ChatApp({ api?, mode? })`; `api` is injectable for tests.
 - How: Device mode shows `LoginScreen` until there is a session, then refreshes the channel list on sign-in, every 60 s while visible, and on demand; a 401 signs out with a notice. No session means no chats are passed to the engine.
 - Needs: `useChatStore`, `useConversations`, `chat.css`.
@@ -39,8 +39,8 @@ Purpose: The public chat pages, a messaging-app UI over the device REST API, nee
 
 ### ConversationView.tsx, Sidebar.tsx, NewChatDialog.tsx, CustomizeDialogs.tsx, ui.tsx
 
-- Does: The screens: message list (sticky-to-bottom scroll, load earlier, tick marks, message info), composer, chat list, new-chat form (verifies token and chat ID with a `peek` fetch), per-chat customization (name with reset to the original, avatar, colour, wallpaper, pin, mute, hide, nicknames; assigned chats can be hidden but not removed), in-chat search with highlighting, text export, global settings, UI primitives.
-- Careful: Message text is rendered as text; only `http(s)` links are linkified. Renames are local only, never sent to the server.
+- Does: The screens: message list (sticky-to-bottom scroll, load earlier, tick marks, message info), composer, chat list (scrolls under a fixed header; a filter box shows when there are more than 3 chats), new-chat form (verifies token and chat ID with a `peek` fetch), per-chat customization (name with reset to the original, avatar, colour, wallpaper, pin, mute, hide, nicknames; assigned chats can be hidden but not removed), in-chat search with highlighting, text export, global settings, UI primitives.
+- Careful: `ui.tsx` icons take a `className` that REPLACES the default `size-5`, so always pass a size when overriding (an unsized SVG fills its container). Message text is rendered as text; only `http(s)` links are linkified. Renames are local only, never sent to the server.
 
 ### chat.css
 
