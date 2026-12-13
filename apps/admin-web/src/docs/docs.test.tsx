@@ -76,10 +76,8 @@ describe("landing page", () => {
       /AI agents/,
     );
     expect(
-      screen
-        .getAllByRole("link", { name: /Admin console/ })[0]
-        ?.getAttribute("href"),
-    ).toBe("/overview");
+      screen.getAllByRole("link", { name: /Sign in/ })[0]?.getAttribute("href"),
+    ).toBe("/login");
     expect(
       screen.getAllByRole("link", { name: /llms\.txt/ }).length,
     ).toBeGreaterThan(0);

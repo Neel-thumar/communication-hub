@@ -205,10 +205,10 @@ export function LandingPage() {
                 Open chat
               </a>
               <a
-                href="/overview"
+                href="/login"
                 className="rounded-xl px-5 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"
               >
-                Admin console
+                Sign in
               </a>
             </Reveal>
           </div>
@@ -428,7 +428,7 @@ export function LandingPage() {
                 "Getting started",
                 "Concepts and a 5-step quick start.",
               ],
-              ["/docs/guide", "User guide", "Admin console and chat pages."],
+              ["/docs/guide", "User guide", "Sign in and chat pages."],
               ["/docs/api", "API reference", "Endpoints, frames and errors."],
               [
                 "/docs/agents",
@@ -473,10 +473,10 @@ export function LandingPage() {
           </p>
           <div className="relative mt-8 flex flex-wrap justify-center gap-3">
             <a
-              href="/overview"
+              href="/login"
               className="rounded-xl bg-white px-6 py-3 text-sm font-semibold text-indigo-700 shadow-lg transition hover:-translate-y-0.5"
             >
-              Admin console
+              Sign in
             </a>
             <a
               href="/linkwell-chat"

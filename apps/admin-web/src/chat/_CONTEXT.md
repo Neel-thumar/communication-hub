@@ -39,6 +39,8 @@ Purpose: The public chat pages, a messaging-app UI over the device REST API, nee
 
 ### LoginScreen.tsx, AccountDialog.tsx
 
+- Also: `LoginScreen` links to `/login` for account (admin/user) sign-in.
+
 - Does: Device sign-in form (any mismatch shows one generic message) and the device panel (scopes, token expiry, refresh chats, rename device when the token has `device:write`, sign out).
 
 ### chatApi.ts

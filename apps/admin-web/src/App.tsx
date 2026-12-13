@@ -83,6 +83,14 @@ function Gate() {
   );
 }
 
+/** The one sign-in address for everyone (admins and users): signed in already goes on to the console. */
+function LoginRoute() {
+  const { state } = useAuth();
+  if (state.status === "authenticated")
+    return <Navigate to="/overview" replace />;
+  return <Gate />;
+}
+
 /** Public pages (chat, docs) sit outside the session: no /auth/me call. */
 function Root({ api }: { api: HubApi }) {
   const { pathname } = useLocation();
@@ -104,6 +112,8 @@ function Root({ api }: { api: HubApi }) {
           <JoinPage />
         ) : chatPath === "/reset" ? (
           <ResetPage />
+        ) : chatPath === "/login" ? (
+          <LoginRoute />
         ) : (
           <Gate />
         )}

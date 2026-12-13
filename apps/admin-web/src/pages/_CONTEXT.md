@@ -26,7 +26,7 @@ Purpose: One component per screen of the console.
 
 ### LoginPage.tsx
 
-- Does: Sign-in form. Clears the password after a failure and shows a generic message (never which part was wrong).
+- Does: The one sign-in form (served at `/login` and for any anonymous console URL), with links to device chat sign-in (`/linkwell-chat`) and the token page (`/linkwell-chat/new`). Clears the password after a failure and shows a generic message (never which part was wrong).
 
 ### OverviewPage.tsx
 
@@ -36,7 +36,7 @@ Purpose: One component per screen of the console.
 
 ### DevicesPage.tsx
 
-- Does: Device table (search, status filter, assigned channels, active token count) with register, "Manage" (opens `DeviceDetailModal`: rename, enable/disable, channels, tokens) and "Issue token". Edit-token and revoke dialogs stack above the open panel.
+- Does: Device table (search, status filter, assigned channels, active token count) with register, "Open chat" (makes a 30-day chat pairing code, opens `/linkwell-chat#pair=CODE` in a new tab so the device is signed in at once), "Connect", "Manage" (opens `DeviceDetailModal`: rename, enable/disable, channels, tokens) and "Issue token". Edit-token and revoke dialogs stack above the open panel.
 - Needs: `listDevices/Credentials/Channels/Assignments`; every change reloads devices, credentials and assignments.
 
 ### CredentialsPage.tsx

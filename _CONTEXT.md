@@ -17,7 +17,7 @@ console (`apps/admin-web`) for managing all of it. Access is device-centred: an 
 device's tokens prove who it is. The same app serves public chat pages:
 `/linkwell-chat` (sign in with device name + token, sees all its channels; supports replies and optional client-side encryption; old `/commut-chat` paths redirect with 308) and
 `/linkwell-chat/new` (login-less: any token plus a chat ID). Read receipts come
-from API fetches. The public home page is `/`; the admin console starts at `/overview`. Public docs live at `/docs`, `/docs/guide`, `/docs/api`,
+from API fetches. The public home page is `/`; the single sign-in page for admins and users is `/login` (it also links to the device and token chat sign-ins); the console starts at `/overview`. Devices has "Open chat" (one click into that device's chats). `/llms.txt` opens with an autonomy table: what to do with each kind of credential. Public docs live at `/docs`, `/docs/guide`, `/docs/api`,
 `/docs/agents`, `/docs/ideas` (project ideas with copyable agent prompts), plus plain-text `/llms.txt` for AI agents.
 
 ## Stack and commands
@@ -133,6 +133,8 @@ operator commands. Optional env: `TRUST_PROXY_HOPS`, `DATABASE_CONNECT_TIMEOUT_M
 - 2026-12-13 Admin extras (phase 6, admin half): suspend/delete users, per-account limits, one-time reset links, platform stats, member reports. Admins act on accounts and read counts only; they never see devices, channels, names or messages of others.
 
 - 2026-12-13 Friendly user app (phase 6, user half): preset device cards, `/start` guided setup, pairing by short code or QR (`/pair`) instead of pasting tokens, drag a device onto a chat, a welcome chat at signup, and the raw pages (Credentials, Access, Messages) grouped under "Advanced" in the nav. Page names and routes are unchanged so existing links keep working.
+
+- 2026-12-13 One sign-in address `/login` for admins and users (role decides what they see); device/token chat logins stay separate pages but are linked from it, because they use different credentials, not a different account system.
 
 ## Open items
 

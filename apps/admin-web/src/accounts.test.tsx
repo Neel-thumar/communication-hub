@@ -206,3 +206,29 @@ describe("signup page", () => {
     expect(screen.queryByLabelText("Username")).toBeNull();
   });
 });
+
+describe("one sign-in page", () => {
+  it("/login shows the account form plus links to device and token chat", async () => {
+    window.history.pushState({}, "", "/login");
+    const api = fakeApi({
+      me: vi.fn(() =>
+        Promise.reject(new ApiError(401, "Authentication required.")),
+      ),
+    });
+    render(<App api={api} />);
+    await screen.findByLabelText("Username");
+    expect(
+      screen.getByRole("link", { name: /Sign in as a device/ }),
+    ).toHaveAttribute("href", "/linkwell-chat");
+    expect(
+      screen.getByRole("link", { name: /Join a chat with a token/ }),
+    ).toHaveAttribute("href", "/linkwell-chat/new");
+  });
+
+  it("/login sends a signed-in account to the console", async () => {
+    window.history.pushState({}, "", "/login");
+    render(<App api={fakeApi({ me: vi.fn().mockResolvedValue(user) })} />);
+    await screen.findByRole("heading", { name: /Welcome back, alice/ });
+    expect(window.location.pathname).toBe("/overview");
+  });
+});

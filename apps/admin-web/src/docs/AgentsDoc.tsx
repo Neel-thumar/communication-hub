@@ -30,7 +30,47 @@ export function AgentsDoc() {
         for easy ingestion.
       </Lead>
 
-      <Section id="setup" title="What a human must do first">
+      <Section id="creds" title="What can I do with what I was given?">
+        <p>
+          Check what you hold first; <Code>/llms.txt</Code> has the same table
+          for agents. Nobody needs to approve each step: use the row you have.
+        </p>
+        <ul className="list-disc space-y-1 pl-5">
+          <li>
+            <b>Username + password</b> (admin or user): fully autonomous. Log in
+            with <Code>POST /api/v1/auth/login</Code> (cookie + CSRF token),
+            then create channels and devices, assign them, issue a token with{" "}
+            <Code>POST /credentials</Code>, or post straight through{" "}
+            <Code>
+              /devices/&#123;id&#125;/channels/&#123;cid&#125;/messages
+            </Code>{" "}
+            with no token. Admins also manage signup links and accounts, but
+            never see other people's data.
+          </li>
+          <li>
+            <b>Device token</b>: call <Code>GET /devices/me</Code> for its
+            scopes and <Code>GET /devices/me/channels</Code> for its chats. You
+            can read, publish or rename only as the scopes say. Missing power?
+            Ask the human for exactly that (assign channel X, add{" "}
+            <Code>channel:publish</Code>).
+          </li>
+          <li>
+            <b>Guest token</b>, <b>pairing code</b>, <b>invite link</b>: one
+            channel, a one-time swap for a token, or a signup. See the table in
+            llms.txt.
+          </li>
+        </ul>
+        <p>
+          Humans sign in at{" "}
+          <a className="text-indigo-700 underline" href="/login">
+            /login
+          </a>{" "}
+          (one page for admins and users). From Devices, <b>Open chat</b> opens
+          that device's chats in one click.
+        </p>
+      </Section>
+
+      <Section id="setup" title="Only with a token: what a human must do first">
         <p>
           An agent cannot create its own access. A person with an account
           registers a device, assigns it channels (Access page) and issues a

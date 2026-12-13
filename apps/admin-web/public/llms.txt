@@ -4,7 +4,46 @@
 > messages in named channels over REST or WebSocket. Base URL: the origin that
 > served this file; all endpoints are under /api/v1. JSON in, JSON out.
 > Human docs: /docs (guide /docs/guide, API /docs/api, agents /docs/agents,
-> project ideas with copyable prompts /docs/ideas).
+> project ideas with copyable prompts /docs/ideas). Sign in at /login (one page for admins and users).
+
+## Autonomous start: find out what you were given, then act
+Sign-in pages for humans: /login (accounts, admin and user alike), /linkwell-chat (device name + token), /linkwell-chat/new (token + chat ID).
+You are probably holding ONE of these. Pick the row, do not ask the human for more than it says.
+
+A) USERNAME + PASSWORD (account; admin or user) = you can do everything below yourself, no human needed:
+   1. curl -c jar -H 'Content-Type: application/json' -d '{"username":"U","password":"P"}' $BASE/api/v1/auth/login
+      -> {account:{role},csrfToken}. Keep the cookie jar; add -H "X-CSRF-Token: <csrfToken>" to every POST/PUT/PATCH/DELETE.
+   2. Look around: GET /channels, GET /devices, GET /assignments (all yours only).
+   3. Missing piece? Create it: POST /channels {type,name}; POST /devices {name}; PUT /devices/{deviceId}/channels/{channelId};
+      POST /credentials {deviceId,scopes:["device:read","channel:read","channel:publish"]} -> token shown ONCE (store it as a secret).
+   4. Talk: either use that token as a bearer (sections below), or, with no token at all, use the cookie:
+      GET|POST /devices/{deviceId}/channels/{channelId}/messages (acts as that device).
+   5. Share: POST /channels/{id}/invites for a /join#<token> link; manage members, rename, retention, encryption (PATCH /channels/{id}).
+   6. Hand a human a ready chat: POST /devices/{id}/pairing-code -> open /linkwell-chat#pair=CODE (10 min, once).
+   Role "admin" adds /admin/*: signup links (POST /admin/signup-links), accounts, reset links, stats, reports, operations, audit.
+   It still never exposes other accounts' devices, channels or messages.
+   You cannot: sign up without an invite, read another account's data, change a channel's type, bypass limits (403 with the limit).
+   Do not stop at the first 4xx: 403 limit -> reuse an existing device/channel; 429 -> wait Retry-After.
+
+B) BEARER TOKEN (+ device name) = you are one device. Learn your powers first, do not guess:
+   GET /devices/me -> scopes[], expiresAt;  GET /devices/me/channels -> exactly the channels you can use.
+   scopes -> what you may do:
+     channel:read     GET .../messages (poll with after=, peek=true), members list, WebSocket subscribe
+     channel:publish  POST .../messages (replyTo, encrypted payloads), WebSocket publish
+     device:read      GET /devices/me and /devices/me/channels
+     device:write     PATCH /devices/me {"name"} (rename yourself)
+   A token may also be narrowed to some channels; a channel not in your list is 404 even if it exists.
+   You cannot create devices, tokens, channels or invites with a token. If you need more (another channel, publish rights, a longer
+   expiry), say exactly what: "please assign channel X to device D" or "issue a token with channel:publish". 401 = token dead: stop, ask for a new one.
+
+C) GUEST TOKEN (from a /join link): a bearer token limited to ONE channel with a role (member or read-only) and maybe a history floor. Same calls as B for that channel.
+
+D) PAIRING CODE (ABCD-EFGH): POST /pair {code} once (10 min) -> {deviceName, token, scopes, expiresAt}; then you are case B.
+
+E) INVITE / LINK TOKENS: signup token (/signup#T) -> POST /auth/signup {invite,username,password} makes you a user (then case A);
+   channel link (/join#T) -> POST /invites/preview {token}, then /invites/accept (signed in) or /invites/guest {token,displayName}; reset token -> POST /auth/reset {token,password}.
+
+F) NOTHING: only GET /health, /ready and the docs. Ask the human for case A or B credentials.
 
 ## Concepts
 - Device: named client identity. Credential/token: bearer secret for one device

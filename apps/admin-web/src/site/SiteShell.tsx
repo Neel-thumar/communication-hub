@@ -59,10 +59,10 @@ export function SiteHeader({ below }: { below?: ReactNode }) {
             Open chat
           </a>
           <a
-            href="/overview"
+            href="/login"
             className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:-translate-y-px hover:bg-slate-800"
           >
-            Admin console
+            Sign in
           </a>
         </div>
         <button
@@ -93,7 +93,7 @@ export function SiteHeader({ below }: { below?: ReactNode }) {
           {[
             ...nav,
             { href: "/linkwell-chat", label: "Open chat" },
-            { href: "/overview", label: "Admin console" },
+            { href: "/login", label: "Sign in" },
           ].map((l) => (
             <a
               key={l.href}
@@ -136,7 +136,7 @@ export function SiteFooter() {
     [
       "Access",
       [
-        ["Admin console", "/overview"],
+        ["Sign in", "/login"],
         ["Device chat", "/linkwell-chat"],
         ["Token chat", "/linkwell-chat/new"],
       ],

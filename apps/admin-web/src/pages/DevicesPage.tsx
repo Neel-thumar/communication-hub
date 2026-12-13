@@ -26,6 +26,7 @@ import { useApi } from "../lib/auth";
 import { channelIdsOf } from "../lib/access";
 import { credentialStatus, formatDate, shortId } from "../lib/format";
 import { useToast } from "../lib/toast";
+import { pairingLink } from "../lib/presets";
 import { useResource } from "../lib/useResource";
 
 type Dialog =
@@ -124,6 +125,25 @@ export function DevicesPage() {
   const [statusFilter, setStatusFilter] = useState<"all" | DeviceDto["status"]>(
     "all",
   );
+
+  // One click from a device to its chats: make a short-lived pairing code with
+  // chat permissions and open the chat page already signed in as that device.
+  async function openChat(device: DeviceDto) {
+    // Open the tab inside the click so popup blockers allow it.
+    const tab = window.open?.("", "_blank") ?? null;
+    try {
+      const made = await api.createPairingCode(device.id, {
+        scopes: ["device:read", "channel:read", "channel:publish"],
+        ttlDays: 30,
+      });
+      const url = pairingLink(made.code);
+      if (tab) tab.location.href = url;
+      else window.location.assign(url);
+    } catch (err) {
+      tab?.close();
+      notify(errorMessage(err), "error");
+    }
+  }
 
   const loadDevices = useCallback(() => api.listDevices(), [api]);
   const loadCredentials = useCallback(() => api.listCredentials(), [api]);
@@ -308,6 +328,14 @@ export function DevicesPage() {
                             onClick={() => setDetailId(device.id)}
                           >
                             Manage
+                          </Button>
+                          <Button
+                            size="sm"
+                            disabled={!active}
+                            aria-label={`Open chat for ${device.name}`}
+                            onClick={() => void openChat(device)}
+                          >
+                            Open chat
                           </Button>
                           <Button
                             size="sm"

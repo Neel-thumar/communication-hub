@@ -98,6 +98,29 @@ export function LoginPage({ notice }: { notice?: string | undefined }) {
           </Button>
         </form>
 
+        <div className="mt-4 space-y-2 rounded-2xl bg-white p-4 text-sm shadow-sm ring-1 ring-slate-200">
+          <p className="text-xs font-medium text-slate-500">
+            Not an account? Other ways in
+          </p>
+          <a
+            href="/linkwell-chat"
+            className="block rounded-lg px-3 py-2 text-slate-800 ring-1 ring-slate-200 hover:bg-slate-50"
+          >
+            Sign in as a device
+            <span className="block text-xs text-slate-500">
+              Device name + token. Opens all of its chats.
+            </span>
+          </a>
+          <a
+            href="/linkwell-chat/new"
+            className="block rounded-lg px-3 py-2 text-slate-800 ring-1 ring-slate-200 hover:bg-slate-50"
+          >
+            Join a chat with a token
+            <span className="block text-xs text-slate-500">
+              Any token + a chat ID. No sign-in.
+            </span>
+          </a>
+        </div>
         <p className="mt-4 text-center text-xs text-slate-500">
           Have an invitation? Open the link you were given.
         </p>

@@ -19,7 +19,7 @@ Purpose: Shared pieces every HTTP route module uses.
 ### console.ts
 
 - Does: Serves only known SPA pages, the favicon and fingerprinted CSS/JS using `@fastify/static` with automatic serving disabled. HTML has CSP and no-store.
-- Careful: Update the route allowlist with console routes (includes the public `/` home, `/overview`, `/linkwell-chat` and `/docs*` pages). Also serves `/llms.txt` as plain text from the console build root. Never mount the repository as a static root.
+- Careful: Update the route allowlist with console routes (includes the public `/` home, `/login`, `/overview`, `/linkwell-chat` and `/docs*` pages). Also serves `/llms.txt` as plain text from the console build root. Never mount the repository as a static root.
 
 ### client-address.ts
 

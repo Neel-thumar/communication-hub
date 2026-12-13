@@ -18,6 +18,7 @@ Purpose: Entry point, routing, and global styles of the admin console.
 - How: `/signup` (invitation signup, reads the token from the URL hash) sits inside `AuthProvider` but outside the session gate. Inside the gate, `/people`, `/security` and `/operations` are routed only for `account.role === "admin"`; everyone else falls through to the redirect to `/overview`.
 - How: `Root` serves `/linkwell-chat` (the public `ChatApp`, no `/auth/me` call) before the admin `AuthProvider`/`Gate`.
 - How: `Root` also serves `/` (`LandingPage`) and `/docs/*` (`DocsApp`) outside the admin session. The admin Overview is `/overview`.
+- How: `/login` is the single sign-in address for admins and users (`LoginRoute`: shows the login form, or redirects a signed-in account to `/overview`). Any other console URL shows the same form when anonymous.
 - Careful: `api` is injected so tests pass a fake. Keep the explicit SPA route list in the API's `http/console.ts` in sync with `BrowserRouter`.
 
 ### index.css

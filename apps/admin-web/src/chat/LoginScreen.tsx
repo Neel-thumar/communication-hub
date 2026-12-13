@@ -205,6 +205,14 @@ export function LoginScreen({
         </Button>
 
         <p className="text-center text-sm text-[var(--cc-muted)]">
+          Have an account (admin or user)?{" "}
+          <a
+            href="/login"
+            className="font-medium text-[var(--cc-accent)] hover:underline"
+          >
+            Sign in here
+          </a>
+          <br />
           Only have a token and a chat ID?{" "}
           <a
             href="/linkwell-chat/new"

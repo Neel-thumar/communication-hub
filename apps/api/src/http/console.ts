@@ -43,6 +43,7 @@ export async function registerConsole(server: FastifyInstance, root: string) {
     "/linkwell-chat/new",
     "/access",
     "/people",
+    "/login",
     "/signup",
     "/join",
     "/reset",

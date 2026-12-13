@@ -310,3 +310,32 @@ describe("pairing in the chat page", () => {
     expect(api.deviceLogin).not.toHaveBeenCalled();
   });
 });
+
+describe("open chat from a device", () => {
+  it("makes a chat pairing code and opens the chat page with it", async () => {
+    const tab = { location: { href: "" }, close: vi.fn() };
+    vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
+    const createPairingCode = vi.fn(() =>
+      Promise.resolve({ code: "ABCD-EFGH", expiresAt: "2099-01-01T00:00:00Z" }),
+    );
+    setup("/devices", {
+      listDevices: vi.fn(() => Promise.resolve([laptop])),
+      listCredentials: vi.fn(() => Promise.resolve([])),
+      listChannels: vi.fn(() => Promise.resolve([general])),
+      listAssignments: vi.fn(() => Promise.resolve([])),
+      createPairingCode,
+    });
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Open chat for Kitchen Pi" }),
+    );
+    await waitFor(() =>
+      expect(tab.location.href).toContain("/linkwell-chat#pair=ABCD-EFGH"),
+    );
+    expect(createPairingCode).toHaveBeenCalledWith(
+      "d1",
+      expect.objectContaining({
+        scopes: expect.arrayContaining(["channel:publish"]),
+      }),
+    );
+  });
+});
