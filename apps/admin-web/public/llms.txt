@@ -3,7 +3,8 @@
 > Private, API-first message hub. Devices, scripts and AI agents publish and read
 > messages in named channels over REST or WebSocket. Base URL: the origin that
 > served this file; all endpoints are under /api/v1. JSON in, JSON out.
-> Human docs: /docs (guide /docs/guide, API /docs/api, agents /docs/agents).
+> Human docs: /docs (guide /docs/guide, API /docs/api, agents /docs/agents,
+> project ideas with copyable prompts /docs/ideas).
 
 ## Concepts
 - Device: named client identity. Credential/token: bearer secret for one device

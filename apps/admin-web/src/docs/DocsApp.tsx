@@ -4,6 +4,7 @@ import { SiteFooter, SiteHeader } from "../site/SiteShell";
 import { AgentsDoc } from "./AgentsDoc";
 import { ApiDoc } from "./ApiDoc";
 import { GuideDoc } from "./GuideDoc";
+import { IdeasDoc } from "./IdeasDoc";
 import { OverviewDoc } from "./OverviewDoc";
 
 const pages = [
@@ -18,6 +19,11 @@ const pages = [
     to: "/docs/agents",
     label: "For AI agents",
     hint: "Prompts and reply loops",
+  },
+  {
+    to: "/docs/ideas",
+    label: "Project ideas",
+    hint: "What to build, with prompts",
   },
 ];
 
@@ -138,6 +144,7 @@ export function DocsApp() {
             <Route path="/docs/guide" element={<GuideDoc />} />
             <Route path="/docs/api" element={<ApiDoc />} />
             <Route path="/docs/agents" element={<AgentsDoc />} />
+            <Route path="/docs/ideas" element={<IdeasDoc />} />
             <Route path="*" element={<Navigate to="/docs" replace />} />
           </Routes>
           <div className="mt-16 grid gap-4 border-t border-slate-200 pt-8 sm:grid-cols-2">

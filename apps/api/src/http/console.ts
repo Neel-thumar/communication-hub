@@ -51,6 +51,7 @@ export async function registerConsole(server: FastifyInstance, root: string) {
     "/docs/guide",
     "/docs/api",
     "/docs/agents",
+    "/docs/ideas",
   ]) {
     server.get(path, (_request, reply) =>
       reply

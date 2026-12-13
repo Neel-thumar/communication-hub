@@ -8,7 +8,7 @@ Purpose: The public marketing home page (`/`) and the shared site header/footer,
 
 ### LandingPage.tsx
 
-- Does: Hero with animated background and `LiveDemo`, stats, features, how-it-works with code tabs, AI-agents, security, docs links, CTA.
+- Does: Hero with animated background and `LiveDemo`, stats, features, how-it-works with code tabs, AI-agents, security, docs links (five cards, incl. Project ideas), CTA.
 - Careful: Static copy; keep claims (limits, scopes) in line with the README and `src/docs/`. Links to the admin console go to `/overview`.
 
 ### LiveDemo.tsx

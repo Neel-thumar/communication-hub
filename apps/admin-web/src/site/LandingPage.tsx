@@ -421,7 +421,7 @@ export function LandingPage() {
       <section id="docs" className="scroll-mt-16 py-24">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <SectionTitle eyebrow="Documentation" title="Learn it your way" />
-          <div className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-5">
             {[
               [
                 "/docs",
@@ -434,6 +434,11 @@ export function LandingPage() {
                 "/docs/agents",
                 "For AI agents",
                 "Prompts, loops and best practice.",
+              ],
+              [
+                "/docs/ideas",
+                "Project ideas",
+                "What to build, with prompts to copy.",
               ],
             ].map(([href, t, d], i) => (
               <Reveal key={href} delay={i * 80}>

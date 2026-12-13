@@ -18,7 +18,7 @@ device's tokens prove who it is. The same app serves public chat pages:
 `/linkwell-chat` (sign in with device name + token, sees all its channels; supports replies and optional client-side encryption; old `/commut-chat` paths redirect with 308) and
 `/linkwell-chat/new` (login-less: any token plus a chat ID). Read receipts come
 from API fetches. The public home page is `/`; the admin console starts at `/overview`. Public docs live at `/docs`, `/docs/guide`, `/docs/api`,
-`/docs/agents`, plus plain-text `/llms.txt` for AI agents.
+`/docs/agents`, `/docs/ideas` (project ideas with copyable agent prompts), plus plain-text `/llms.txt` for AI agents.
 
 ## Stack and commands
 
