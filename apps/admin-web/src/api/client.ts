@@ -1,5 +1,7 @@
 import type {
   AdminSessionResponse,
+  AssignmentDto,
+  AssignmentListResponse,
   AuditEventListResponse,
   ChannelDto,
   ChannelListResponse,
@@ -15,6 +17,7 @@ import type {
 
 export type {
   AdminSessionResponse,
+  AssignmentDto,
   AuditEventDto,
   AuditEventListResponse,
   ChannelDto,
@@ -51,6 +54,29 @@ export interface IssueCredentialRequest {
   scopes: string[];
   allowedChannelIds: string[];
   ttlDays: number;
+  label?: string;
+}
+
+/** Only the fields present are changed. `label: null` clears it. */
+export interface UpdateCredentialRequest {
+  scopes?: string[];
+  allowedChannelIds?: string[];
+  label?: string | null;
+  /** Restarts the lifetime: expires this many days from now. */
+  ttlDays?: number;
+}
+
+export interface UpdateDeviceRequest {
+  name?: string;
+  status?: "active" | "disabled";
+}
+
+/** The channel type can't be changed once created. */
+export interface UpdateChannelRequest {
+  name?: string;
+  retentionCount?: number;
+  maxPayloadBytes?: number;
+  status?: "active" | "disabled";
 }
 
 export interface CreateChannelRequest {
@@ -87,16 +113,27 @@ export interface HubApi {
   listDevices(): Promise<DeviceDto[]>;
   createDevice(name: string): Promise<DeviceDto>;
   disableDevice(id: string): Promise<DeviceDto>;
+  updateDevice(id: string, request: UpdateDeviceRequest): Promise<DeviceDto>;
+
+  /** Which device may use which channel (all pairs). */
+  listAssignments(): Promise<AssignmentDto[]>;
+  assignChannel(deviceId: string, channelId: string): Promise<void>;
+  unassignChannel(deviceId: string, channelId: string): Promise<void>;
 
   listCredentials(): Promise<CredentialDto[]>;
   issueCredential(
     request: IssueCredentialRequest,
   ): Promise<IssueCredentialResponse>;
   revokeCredential(id: string): Promise<void>;
+  updateCredential(
+    id: string,
+    request: UpdateCredentialRequest,
+  ): Promise<CredentialDto>;
 
   listChannels(): Promise<ChannelDto[]>;
   createChannel(request: CreateChannelRequest): Promise<ChannelDto>;
   disableChannel(id: string): Promise<ChannelDto>;
+  updateChannel(id: string, request: UpdateChannelRequest): Promise<ChannelDto>;
 
   listMessages(
     channelId: string,
@@ -113,7 +150,7 @@ export function createHttpApi(
   const listeners = new Set<() => void>();
 
   async function request<T>(
-    method: "GET" | "POST" | "DELETE",
+    method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
     path: string,
     body?: unknown,
     { session = true }: { session?: boolean } = {},
@@ -208,6 +245,20 @@ export function createHttpApi(
     disableDevice: (id) =>
       request<DeviceDto>("POST", `/api/v1/devices/${id}/disable`),
 
+    updateDevice: (id, body) =>
+      request<DeviceDto>("PATCH", `/api/v1/devices/${id}`, body),
+
+    listAssignments: async () =>
+      (await request<AssignmentListResponse>("GET", "/api/v1/assignments"))
+        .assignments,
+    assignChannel: (deviceId, channelId) =>
+      request<void>("PUT", `/api/v1/devices/${deviceId}/channels/${channelId}`),
+    unassignChannel: (deviceId, channelId) =>
+      request<void>(
+        "DELETE",
+        `/api/v1/devices/${deviceId}/channels/${channelId}`,
+      ),
+
     listCredentials: async () =>
       (
         await request<CredentialListResponse>(
@@ -220,6 +271,9 @@ export function createHttpApi(
     revokeCredential: (id) =>
       request<void>("DELETE", `/api/v1/credentials/${id}`),
 
+    updateCredential: (id, body) =>
+      request<CredentialDto>("PATCH", `/api/v1/credentials/${id}`, body),
+
     listChannels: async () =>
       (await request<ChannelListResponse>("GET", "/api/v1/channels?limit=100"))
         .channels,
@@ -227,6 +281,9 @@ export function createHttpApi(
       request<ChannelDto>("POST", "/api/v1/channels", body),
     disableChannel: (id) =>
       request<ChannelDto>("POST", `/api/v1/channels/${id}/disable`),
+
+    updateChannel: (id, body) =>
+      request<ChannelDto>("PATCH", `/api/v1/channels/${id}`, body),
 
     listMessages: (channelId, { limit, before } = {}) => {
       const query = new URLSearchParams();

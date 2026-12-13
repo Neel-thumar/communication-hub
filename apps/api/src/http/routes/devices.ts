@@ -79,6 +79,60 @@ export function registerDeviceRoutes(ctx: HttpContext): void {
     },
   );
 
+  // Rename, and enable or disable (disabling also closes live connections).
+  server.patch<{
+    Params: { id: string };
+    Body: { name?: string; status?: "active" | "disabled" };
+  }>(
+    "/api/v1/devices/:id",
+    {
+      bodyLimit: 2048,
+      schema: {
+        params: idParams,
+        body: {
+          type: "object",
+          additionalProperties: false,
+          properties: {
+            name: { type: "string", maxLength: 400 },
+            status: { type: "string", enum: ["active", "disabled"] },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      const auth = await requireAdmin(request, reply, { csrf: true });
+      if (!auth) return reply;
+      const before = await devices.get(request.params.id);
+      const device = await devices.update(request.params.id, request.body);
+      if (!device || !before) {
+        return sendError(request, reply, 404, "Device not found.");
+      }
+      if (device.status === "disabled") live?.deviceDisabled(device.id);
+      const base = {
+        ...adminActor(auth),
+        targetType: "device",
+        targetId: device.id,
+        targetLabel: device.name,
+      };
+      if (device.name !== before.name) {
+        await audit(request, {
+          ...base,
+          action: "device.renamed",
+          details: { from: before.name },
+        });
+      }
+      if (device.status !== before.status) {
+        await audit(request, {
+          ...base,
+          action:
+            device.status === "active" ? "device.enabled" : "device.disabled",
+        });
+      }
+      reply.header("Cache-Control", "no-store");
+      return toDeviceDto(device);
+    },
+  );
+
   server.post<{ Params: { id: string } }>(
     "/api/v1/devices/:id/disable",
     { schema: { params: idParams } },

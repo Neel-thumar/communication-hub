@@ -18,3 +18,6 @@ if (typeof HTMLDialogElement !== "undefined") {
     this.dispatchEvent(new Event("close"));
   };
 }
+
+// jsdom has no layout, so element scrolling is a no-op.
+Element.prototype.scrollTo ??= () => {};

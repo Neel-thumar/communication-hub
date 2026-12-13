@@ -168,3 +168,104 @@ test("list validates its filter and limit, and forwards normalized values", asyn
     [{ deviceId }, 5],
   ]);
 });
+
+function accessSetup(assigned, stored) {
+  const secrets = {
+    generateSecret: () => secretText,
+    createVerifier: () => Buffer.alloc(32),
+    verify: () => true,
+  };
+  const record = {
+    credential: {
+      id: credentialId,
+      deviceId,
+      scopes: ["channel:read"],
+      allowedChannelIds: stored,
+      label: null,
+      createdAt: start,
+      expiresAt: new Date("2027-01-01T00:00:00Z"),
+      revokedAt: null,
+      lastUsedAt: null,
+    },
+    verifier: Buffer.alloc(32),
+    device: { id: deviceId, name: "d", status: "active" },
+    assignedChannelIds: assigned,
+  };
+  const service = new CredentialService(
+    {
+      findForAuthentication: async () => record,
+      recordUse: async () => {},
+    },
+    secrets,
+    () => start,
+  );
+  return service.authenticate(
+    `hubt_${credentialId.replaceAll("-", "")}.${secretText}`,
+  );
+}
+
+test("a token reaches the device's assigned channels; its own list only narrows them", async () => {
+  const other = "44444444-4444-4444-8444-444444444444";
+  const all = await accessSetup([channelId, other], []);
+  assert.deepEqual(all.credential.allowedChannelIds, [channelId, other]);
+
+  const narrowed = await accessSetup([channelId, other], [other]);
+  assert.deepEqual(narrowed.credential.allowedChannelIds, [other]);
+
+  // Listing a channel that isn't assigned grants nothing.
+  const stray = await accessSetup([channelId], [other]);
+  assert.deepEqual(stray.credential.allowedChannelIds, []);
+
+  const none = await accessSetup([], []);
+  assert.deepEqual(none.credential.allowedChannelIds, []);
+});
+
+test("update validates like issue, restarts the lifetime, and needs a live token", async () => {
+  const calls = [];
+  const secrets = {
+    generateSecret: () => secretText,
+    createVerifier: () => Buffer.alloc(32),
+    verify: () => true,
+  };
+  const service = new CredentialService(
+    {
+      update: async (id, patch) => {
+        calls.push([id, patch]);
+        return id === credentialId ? { id, ...patch } : null;
+      },
+    },
+    secrets,
+    () => start,
+  );
+  for (const input of [
+    {},
+    { scopes: [] },
+    { scopes: ["nope"] },
+    { allowedChannelIds: ["x"] },
+    { ttlDays: 0 },
+    { label: "x".repeat(61) },
+  ]) {
+    await assert.rejects(
+      service.update(credentialId, input),
+      CredentialInputError,
+    );
+  }
+  await assert.rejects(
+    service.update("nope", { label: "a" }),
+    CredentialInputError,
+  );
+  assert.equal(calls.length, 0);
+
+  await service.update(credentialId, { label: "  Kitchen Pi ", ttlDays: 10 });
+  assert.equal(calls[0][1].label, "Kitchen Pi");
+  assert.equal(
+    calls[0][1].expiresAt.getTime(),
+    start.getTime() + 10 * 86_400_000,
+  );
+  await service.update(credentialId, { label: "  " });
+  assert.equal(calls[1][1].label, null);
+  await assert.rejects(
+    service.update("55555555-5555-4555-8555-555555555555", { label: "a" }),
+    /not found/,
+  );
+});

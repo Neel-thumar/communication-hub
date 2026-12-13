@@ -9,7 +9,7 @@ Purpose: Verify API behavior without a database.
 
 ### config.test.mjs, server.test.mjs
 
-- Does: Exercise config validation (pepper, cookie flag) and the HTTP surface with Fastify injection and fake services: probes, `devices/me`, admin login cookie and strict body validation, cookie parsing, CSRF on every state-changing route, device list bounds, credential list, issue and revoke, logout, channel management, error mapping (400/403/404), device publish and read, and the bearer-versus-cookie rule for reading messages.
+- Does: Exercise config validation (pepper, cookie flag) and the HTTP surface with Fastify injection and fake services: probes, `devices/me`, admin login cookie and strict body validation, cookie parsing, CSRF on every state-changing route, device list bounds, credential list, issue and revoke, logout, channel management, error mapping (400/403/404), device publish and read, the bearer-versus-cookie rule for reading messages, the `after`/`peek` query options, admin edit routes (CSRF, audit), assignments, device login (uniform failure), device self-rename, and credential labels.
 
 ### limits.test.mjs
 

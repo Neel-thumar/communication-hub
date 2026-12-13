@@ -38,6 +38,9 @@ export async function registerConsole(server: FastifyInstance, root: string) {
     "/messages",
     "/security",
     "/operations",
+    "/commut-chat",
+    "/commut-chat/new",
+    "/access",
   ]) {
     server.get(path, (_request, reply) =>
       reply

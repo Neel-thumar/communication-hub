@@ -36,7 +36,9 @@ export interface CredentialDto {
   id: string;
   deviceId: string;
   scopes: string[];
+  /** Narrows the token to these channels; empty means all the device's. */
   allowedChannelIds: string[];
+  label: string | null;
   createdAt: string;
   expiresAt: string;
   revokedAt: string | null;
@@ -46,6 +48,29 @@ export interface CredentialDto {
 export interface DeviceMeResponse {
   device: DeviceDto;
   credential: CredentialDto;
+}
+
+/** One device may use one channel. */
+export interface AssignmentDto {
+  deviceId: string;
+  channelId: string;
+  assignedAt: string;
+}
+
+export interface AssignmentListResponse {
+  assignments: AssignmentDto[];
+}
+
+/**
+ * Reply of the device login and of `GET /devices/me/channels`: who the token
+ * belongs to and the channels it may use right now (empty without
+ * `channel:read`).
+ */
+export interface DeviceSessionResponse {
+  device: DeviceDto;
+  scopes: string[];
+  expiresAt: string;
+  channels: ChannelDto[];
 }
 
 export interface DeviceListResponse {
@@ -91,10 +116,26 @@ export interface MessageDto {
   cursor: string;
 }
 
-/** Newest first. Pass `nextCursor` as `before` for older messages. */
+/** How far a device has fetched a channel; the basis of read receipts. */
+export interface ReaderDto {
+  deviceId: string;
+  /** Cursor of the newest message the device has fetched. */
+  lastReadCursor: string;
+  lastReadAt: string;
+}
+
+/**
+ * Newest first. Pass `nextCursor` as `before` for older messages. With
+ * `after`, the oldest messages newer than that cursor come back instead.
+ * A bearer-token read also carries `readers` (a message from device A is read
+ * once another device's `lastReadCursor` reaches its `cursor`) and the display
+ * names of the devices involved.
+ */
 export interface MessageListResponse {
   messages: MessageDto[];
   nextCursor: string | null;
+  readers?: ReaderDto[];
+  devices?: { id: string; name: string }[];
 }
 
 /** Structurally matches the domain `Message`, so contracts need no domain import. */

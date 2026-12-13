@@ -11,7 +11,11 @@ login (cookie session plus CSRF) with admin-only HTTP routes for devices,
 credentials, and channels, chat/JSON channels where devices publish and read
 over REST or a WebSocket (`/api/v1/live`, with resume) with bounded retention,
 per-address and per-credential rate limits, an audit trail, plus a React admin
-console (`apps/admin-web`) for managing all of it.
+console (`apps/admin-web`) for managing all of it. Access is device-centred: an admin assigns channels to a device, and the
+device's tokens prove who it is. The same app serves public chat pages:
+`/commut-chat` (sign in with device name + token, sees all its channels) and
+`/commut-chat/new` (login-less: any token plus a chat ID). Read receipts come
+from API fetches.
 
 ## Stack and commands
 
@@ -28,7 +32,7 @@ operator commands. Optional env: `TRUST_PROXY_HOPS`, `DATABASE_CONNECT_TIMEOUT_M
 
 ## Folder map
 
-- [apps/admin-web/](./apps/admin-web/_CONTEXT.md): Admin console app (config and dev proxy). Subfolders: [src/](./apps/admin-web/src/_CONTEXT.md), [src/api/](./apps/admin-web/src/api/_CONTEXT.md), [src/lib/](./apps/admin-web/src/lib/_CONTEXT.md), [src/components/](./apps/admin-web/src/components/_CONTEXT.md), [src/pages/](./apps/admin-web/src/pages/_CONTEXT.md), [src/test/](./apps/admin-web/src/test/_CONTEXT.md).
+- [apps/admin-web/](./apps/admin-web/_CONTEXT.md): Admin console app (config and dev proxy). Subfolders: [src/](./apps/admin-web/src/_CONTEXT.md), [src/chat/](./apps/admin-web/src/chat/_CONTEXT.md) (public chat page), [src/api/](./apps/admin-web/src/api/_CONTEXT.md), [src/lib/](./apps/admin-web/src/lib/_CONTEXT.md), [src/components/](./apps/admin-web/src/components/_CONTEXT.md), [src/pages/](./apps/admin-web/src/pages/_CONTEXT.md), [src/test/](./apps/admin-web/src/test/_CONTEXT.md).
 - [apps/api/](./apps/api/_CONTEXT.md): Server and local command composition.
 - [apps/api/src/](./apps/api/src/_CONTEXT.md): Composition root, Fastify, WebSocket upgrade, configuration, and operator commands. Subfolders: [http/](./apps/api/src/http/_CONTEXT.md), [http/routes/](./apps/api/src/http/routes/_CONTEXT.md).
 - [apps/api/test/](./apps/api/test/_CONTEXT.md): Fastify and configuration tests.
@@ -57,6 +61,7 @@ operator commands. Optional env: `TRUST_PROXY_HOPS`, `DATABASE_CONNECT_TIMEOUT_M
 - Work locally unless the user authorizes branches or pushes.
 - Never edit an applied migration or run migrations implicitly at startup.
 - Authentication failures must stay indistinguishable to the caller.
+- Channel access = the device's assignments (`device_channels`) narrowed by the token's optional `allowedChannelIds` (empty = no narrowing). Deny by default: a device with no assignments reaches nothing. `CredentialService.authenticate` computes this, so `credential.allowedChannelIds` on a principal is the *effective* list.
 - Every state-changing admin route must call `requireAdmin` with `csrf: true` and then record an audit event; audit details must never hold secrets.
 - New audit actions go in `auditActions` (`@hub/domain`) and `lib/audit.ts` in the console. New live frames go in `@hub/contracts` and `parseClientFrame`.
 - The console never imports backend packages (only `@hub/contracts` types) and renders message content as text, never HTML. New `HubApi` methods need a default in `apps/admin-web/src/test/fakeApi.ts`.
@@ -104,6 +109,9 @@ operator commands. Optional env: `TRUST_PROXY_HOPS`, `DATABASE_CONNECT_TIMEOUT_M
 - 2026-12-13 Fastify serves only explicit console pages/assets in production to keep admin cookies and the API on one TLS origin. The Operations view is on demand to avoid waking the database with background polling.
 - 2026-12-13 Production defaults to REST-only (`LIVE_WEBSOCKET_ENABLED=true` opts in after restart); Messages auto-refresh is opt-in and visible-tab only, so idle clients need not keep serverless PostgreSQL awake.
 
+- 2026-12-13 Channel access moved from per-token lists to per-device assignments (migration backfilled existing allowlists), so admins grant a device chats once and every token follows; the device login page lists channels dynamically. Tokens with an empty list now mean "all assigned" instead of "none".
+- 2026-12-13 The public `/commut-chat` page keeps tokens and all personalisation (names, colours, nicknames) only in the visitor's browser. The server stores just read positions (`channel_reads`), so receipts need no per-message rows.
+
 ## Open items
 
 - No MFA, and no password reset over HTTP (operator `admin set-password` only).
@@ -114,3 +122,4 @@ operator commands. Optional env: `TRUST_PROXY_HOPS`, `DATABASE_CONNECT_TIMEOUT_M
 - The console uses manual refresh or optional Messages polling, not a live feed (an admin feed needs a cookie plus `Origin` check against cross-site WebSocket hijacking).
 - Hosted follow-up: verify readiness after sleep, proxy behavior, and usage. Release status and owner-only settings live under `neel/`.
 - Future features: Python client/CLI and JSON-schema or API-bridge channels.
+- Chat page: tokens sit in `localStorage` (readable by any script on the origin, which CSP restricts); no push notifications or typing indicators; read receipts only see REST fetches, not WebSocket-delivered messages.

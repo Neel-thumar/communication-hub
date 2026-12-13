@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import { Link } from "react-router";
 import { listLimits } from "../api/client";
+import { channelIdsOf, deviceIdsOf } from "../lib/access";
 import { errorMessage } from "../components/dialogs";
 import { RefreshIcon } from "../components/icons";
 import {
@@ -60,6 +61,8 @@ export function OverviewPage() {
   const devices = useResource(loadDevices);
   const channels = useResource(loadChannels);
   const credentials = useResource(loadCredentials);
+  const loadAssignments = useCallback(() => api.listAssignments(), [api]);
+  const assignments = useResource(loadAssignments);
   const loadFailedSignIns = useCallback(
     () => api.listAuditEvents({ action: "admin.login.failed", limit: 100 }),
     [api],
@@ -72,11 +75,13 @@ export function OverviewPage() {
     devices.reload();
     channels.reload();
     credentials.reload();
+    assignments.reload();
     failedSignIns.reload();
   };
 
   const now = new Date();
-  const failed = devices.error ?? channels.error ?? credentials.error;
+  const failed =
+    devices.error ?? channels.error ?? credentials.error ?? assignments.error;
   const activeDevices =
     devices.data?.filter((d) => d.status === "active").length ?? 0;
   const activeChannels =
@@ -85,6 +90,15 @@ export function OverviewPage() {
     credentials.data?.filter((c) => credentialStatus(c, now) === "active") ??
     [];
   const expiring = active.filter((c) => expiresSoon(c, now));
+  const links = assignments.data ?? [];
+  const lonelyDevices =
+    devices.data?.filter(
+      (d) => d.status === "active" && channelIdsOf(links, d.id).length === 0,
+    ) ?? [];
+  const lonelyChannels =
+    channels.data?.filter(
+      (c) => c.status === "active" && deviceIdsOf(links, c.id).length === 0,
+    ) ?? [];
   const deviceName = new Map(devices.data?.map((d) => [d.id, d.name]));
   const username = state.status === "authenticated" ? state.admin.username : "";
 
@@ -121,6 +135,11 @@ export function OverviewPage() {
       done: (channels.data?.length ?? 0) > 0,
       label: "Create a channel",
       to: "/channels",
+    },
+    {
+      done: (assignments.data?.length ?? 0) > 0,
+      label: "Give a device a channel",
+      to: "/access",
     },
     {
       done: (credentials.data?.length ?? 0) > 0,
@@ -201,6 +220,72 @@ export function OverviewPage() {
           to="/credentials"
         />
       </div>
+
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <Stat
+          label="Devices without channels"
+          value={
+            assignments.data && devices.data
+              ? String(lonelyDevices.length)
+              : "–"
+          }
+          detail="Active, but can't use any channel yet"
+          to="/access"
+        />
+        <Stat
+          label="Channels without devices"
+          value={
+            assignments.data && channels.data
+              ? String(lonelyChannels.length)
+              : "–"
+          }
+          detail="Active, but nobody can use them yet"
+          to="/access"
+        />
+      </div>
+
+      <Card className="mt-6 p-5">
+        <h2 className="text-sm font-semibold text-slate-900">Quick links</h2>
+        <ul className="mt-3 grid gap-2 text-sm sm:grid-cols-3">
+          <li>
+            <Link
+              to="/access"
+              className="font-medium text-indigo-600 hover:underline"
+            >
+              Access matrix
+            </Link>
+            <span className="block text-xs text-slate-500">
+              Link devices to channels
+            </span>
+          </li>
+          <li>
+            <a
+              href="/commut-chat"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-indigo-600 hover:underline"
+            >
+              Commut Chat (device sign-in)
+            </a>
+            <span className="block text-xs text-slate-500">
+              A device signs in with its name and token
+            </span>
+          </li>
+          <li>
+            <a
+              href="/commut-chat/new"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-indigo-600 hover:underline"
+            >
+              Commut Chat (token + chat ID)
+            </a>
+            <span className="block text-xs text-slate-500">
+              Open to anyone, no sign-in
+            </span>
+          </li>
+        </ul>
+      </Card>
 
       {recentFailures.length > 0 && (
         <Card className="mt-6 p-5">

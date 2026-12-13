@@ -1,14 +1,16 @@
 import { useState, type FormEvent } from "react";
 import type {
+  AssignmentDto,
   ChannelDto,
   DeviceDto,
   IssueCredentialResponse,
 } from "../api/client";
+import { channelIdsOf } from "../lib/access";
 import { useApi } from "../lib/auth";
 import { formatDateTime, scopeInfo } from "../lib/format";
 import { CopyButton } from "./CopyButton";
 import { errorMessage, Modal } from "./dialogs";
-import { Button, ErrorBanner, Field, Select } from "./ui";
+import { Button, ErrorBanner, Field, Select, TextInput } from "./ui";
 
 const lifetimes = [
   { days: 7, label: "7 days" },
@@ -21,12 +23,15 @@ const lifetimes = [
 export function IssueCredentialModal({
   devices,
   channels,
+  assignments = [],
   initialDeviceId,
   onClose,
   onIssued,
 }: {
   devices: DeviceDto[];
   channels: ChannelDto[];
+  /** Which channels each device is assigned; tokens can only narrow these. */
+  assignments?: AssignmentDto[];
   initialDeviceId?: string;
   onClose: () => void;
   /** Called once the token has been created, so the page can refresh. */
@@ -34,12 +39,13 @@ export function IssueCredentialModal({
 }) {
   const api = useApi();
   const activeDevices = devices.filter((d) => d.status === "active");
-  const activeChannels = channels.filter((c) => c.status === "active");
 
   const [deviceId, setDeviceId] = useState(
     initialDeviceId ?? activeDevices[0]?.id ?? "",
   );
   const [scopes, setScopes] = useState<string[]>(["device:read"]);
+  const [label, setLabel] = useState("");
+  const [restrict, setRestrict] = useState(false);
   const [channelIds, setChannelIds] = useState<string[]>([]);
   const [ttlDays, setTtlDays] = useState(90);
   const [busy, setBusy] = useState(false);
@@ -47,6 +53,10 @@ export function IssueCredentialModal({
   const [issued, setIssued] = useState<IssueCredentialResponse | null>(null);
   const [saved, setSaved] = useState(false);
 
+  const assignedIds = channelIdsOf(assignments, deviceId);
+  const assignedChannels = channels.filter(
+    (c) => c.status === "active" && assignedIds.includes(c.id),
+  );
   const usesChannels =
     scopes.includes("channel:read") || scopes.includes("channel:publish");
   const toggle = (list: string[], value: string) =>
@@ -61,8 +71,9 @@ export function IssueCredentialModal({
         await api.issueCredential({
           deviceId,
           scopes,
-          allowedChannelIds: channelIds,
+          allowedChannelIds: restrict ? channelIds : [],
           ttlDays,
+          ...(label.trim() && { label: label.trim() }),
         }),
       );
       onIssued();
@@ -161,7 +172,10 @@ export function IssueCredentialModal({
               id={id}
               aria-describedby={describedBy}
               value={deviceId}
-              onChange={(e) => setDeviceId(e.target.value)}
+              onChange={(e) => {
+                setDeviceId(e.target.value);
+                setChannelIds([]);
+              }}
               required
               disabled={activeDevices.length === 0}
             >
@@ -171,6 +185,21 @@ export function IssueCredentialModal({
                 </option>
               ))}
             </Select>
+          )}
+        </Field>
+
+        <Field
+          label="Label (optional)"
+          hint="A note for you, e.g. “Kitchen Pi”."
+        >
+          {({ id, describedBy }) => (
+            <TextInput
+              id={id}
+              aria-describedby={describedBy}
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+              maxLength={60}
+            />
           )}
         </Field>
 
@@ -207,37 +236,64 @@ export function IssueCredentialModal({
           <legend className="mb-1.5 text-sm font-medium text-slate-700">
             Channels it may use
           </legend>
-          {activeChannels.length === 0 ? (
-            <p className="text-sm text-slate-500">
-              There are no active channels yet. Create one on the Channels page.
-            </p>
-          ) : (
-            <div className="grid gap-1 sm:grid-cols-2">
-              {activeChannels.map((channel) => (
-                <label
-                  key={channel.id}
-                  className="flex items-center gap-3 rounded-lg p-2 hover:bg-slate-50"
-                >
-                  <input
-                    type="checkbox"
-                    checked={channelIds.includes(channel.id)}
-                    onChange={() => setChannelIds((c) => toggle(c, channel.id))}
-                    className="size-4 rounded border-slate-300 text-indigo-600"
-                  />
-                  <span className="text-sm text-slate-900">
-                    {channel.name}{" "}
-                    <span className="text-xs text-slate-500">
-                      ({channel.type})
+          <label className="flex items-center gap-2 text-sm text-slate-800">
+            <input
+              type="radio"
+              name="issue-access"
+              checked={!restrict}
+              onChange={() => setRestrict(false)}
+            />
+            All channels assigned to this device (recommended)
+          </label>
+          <label className="mt-1 flex items-center gap-2 text-sm text-slate-800">
+            <input
+              type="radio"
+              name="issue-access"
+              checked={restrict}
+              onChange={() => setRestrict(true)}
+            />
+            Only specific channels
+          </label>
+          {restrict &&
+            (assignedChannels.length === 0 ? (
+              <p className="mt-2 text-sm text-slate-500">
+                This device has no active channels assigned yet.
+              </p>
+            ) : (
+              <div className="mt-2 grid gap-1 sm:grid-cols-2">
+                {assignedChannels.map((channel) => (
+                  <label
+                    key={channel.id}
+                    className="flex items-center gap-3 rounded-lg p-2 hover:bg-slate-50"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={channelIds.includes(channel.id)}
+                      onChange={() =>
+                        setChannelIds((c) => toggle(c, channel.id))
+                      }
+                      className="size-4 rounded border-slate-300 text-indigo-600"
+                    />
+                    <span className="text-sm text-slate-900">
+                      {channel.name}{" "}
+                      <span className="text-xs text-slate-500">
+                        ({channel.type})
+                      </span>
                     </span>
-                  </span>
-                </label>
-              ))}
-            </div>
-          )}
-          {usesChannels && channelIds.length === 0 && (
+                  </label>
+                ))}
+              </div>
+            ))}
+          {restrict && channelIds.length === 0 && (
             <p role="status" className="mt-2 text-xs text-amber-700">
-              No channel is selected, so this token won't be able to read or
-              publish anywhere. Access is denied unless a channel is listed.
+              Pick at least one channel, or use all of the device's channels.
+            </p>
+          )}
+          {usesChannels && !restrict && assignedIds.length === 0 && (
+            <p role="status" className="mt-2 text-xs text-amber-700">
+              This device has no channels assigned yet, so the token won't be
+              able to read or publish anywhere. Assign channels on the Access
+              page.
             </p>
           )}
         </fieldset>
@@ -270,7 +326,11 @@ export function IssueCredentialModal({
             type="submit"
             variant="primary"
             loading={busy}
-            disabled={scopes.length === 0 || !deviceId}
+            disabled={
+              scopes.length === 0 ||
+              !deviceId ||
+              (restrict && channelIds.length === 0)
+            }
           >
             Issue credential
           </Button>

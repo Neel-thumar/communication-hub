@@ -1,10 +1,16 @@
 import { useCallback, useMemo, useState } from "react";
 import type { CredentialDto } from "../api/client";
+import {
+  AccessSummary,
+  CredentialStatusBadges,
+  ScopeBadges,
+  usedText,
+} from "../components/CredentialParts";
 import { ConfirmDialog, errorMessage } from "../components/dialogs";
+import { EditCredentialModal } from "../components/EditCredentialModal";
 import { PlusIcon } from "../components/icons";
 import { IssueCredentialModal } from "../components/IssueCredentialModal";
 import {
-  Badge,
   Button,
   Card,
   EmptyState,
@@ -14,13 +20,12 @@ import {
   Select,
   tableClasses as t,
 } from "../components/ui";
+import { channelIdsOf } from "../lib/access";
 import { useApi } from "../lib/auth";
 import {
   credentialStatus,
-  expiresSoon,
   formatDateTime,
   formatRelative,
-  scopeShortLabel,
   shortId,
   type CredentialStatus,
 } from "../lib/format";
@@ -38,6 +43,7 @@ export function CredentialsPage() {
   const api = useApi();
   const notify = useToast();
   const [issuing, setIssuing] = useState(false);
+  const [editing, setEditing] = useState<CredentialDto | null>(null);
   const [revoking, setRevoking] = useState<CredentialDto | null>(null);
   const [deviceFilter, setDeviceFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | CredentialStatus>(
@@ -50,14 +56,12 @@ export function CredentialsPage() {
   const credentials = useResource(loadCredentials);
   const devices = useResource(loadDevices);
   const channels = useResource(loadChannels);
+  const loadAssignments = useCallback(() => api.listAssignments(), [api]);
+  const assignments = useResource(loadAssignments);
 
   const deviceName = useMemo(
     () => new Map(devices.data?.map((d) => [d.id, d.name])),
     [devices.data],
-  );
-  const channelName = useMemo(
-    () => new Map(channels.data?.map((c) => [c.id, c.name])),
-    [channels.data],
   );
 
   const now = new Date();
@@ -71,7 +75,7 @@ export function CredentialsPage() {
     <>
       <PageHeader
         title="Credentials"
-        description="Tokens that let devices use the API. Each one has limited permissions, can only use the channels you list, and expires on its own. Revoking takes effect on the very next request."
+        description="Tokens prove which device is talking. Each has limited permissions, reaches the device's assigned channels (or a subset you pick), and expires on its own. Edits and revoking apply on the very next request."
         actions={
           <Button variant="primary" onClick={() => setIssuing(true)}>
             <PlusIcon className="size-4" />
@@ -158,62 +162,43 @@ export function CredentialsPage() {
                 {visible.map((credential) => {
                   const status = credentialStatus(credential, now);
                   const name = deviceName.get(credential.deviceId);
-                  const channelNames = credential.allowedChannelIds.map(
-                    (id) => channelName.get(id) ?? `${shortId(id)}…`,
-                  );
                   return (
                     <tr key={credential.id} className={t.row}>
                       <td className={t.td}>
                         <div className="font-medium text-slate-900">
                           {name ?? "Unknown device"}
                         </div>
+                        {credential.label && (
+                          <div className="text-sm text-slate-700">
+                            {credential.label}
+                          </div>
+                        )}
                         <div className="mt-0.5 text-xs text-slate-500">
                           <span className="font-mono" title={credential.id}>
                             {shortId(credential.id)}…
                           </span>
                           {" · "}
-                          {credential.lastUsedAt
-                            ? `Used ${formatRelative(credential.lastUsedAt, now)}`
-                            : "Never used"}
+                          {usedText(credential, now)}
                         </div>
                       </td>
                       <td className={t.td}>
-                        <div className="flex flex-wrap gap-1">
-                          {credential.scopes.map((scope) => (
-                            <Badge key={scope} tone="indigo">
-                              {scopeShortLabel(scope)}
-                            </Badge>
-                          ))}
-                        </div>
+                        <ScopeBadges credential={credential} />
                         <div className="mt-1.5 max-w-64 text-xs text-slate-500">
-                          {channelNames.length === 0 ? (
-                            "No channels"
-                          ) : (
-                            <>Channels: {channelNames.join(", ")}</>
-                          )}
+                          <AccessSummary
+                            credential={credential}
+                            assignedIds={channelIdsOf(
+                              assignments.data ?? [],
+                              credential.deviceId,
+                            )}
+                            channels={channels.data ?? []}
+                          />
                         </div>
                       </td>
                       <td className={t.td}>
-                        <div className="flex flex-wrap gap-1">
-                          <Badge
-                            tone={
-                              status === "active"
-                                ? "green"
-                                : status === "revoked"
-                                  ? "red"
-                                  : "slate"
-                            }
-                          >
-                            {status === "active"
-                              ? "Active"
-                              : status === "revoked"
-                                ? "Revoked"
-                                : "Expired"}
-                          </Badge>
-                          {expiresSoon(credential, now) && (
-                            <Badge tone="amber">Expires soon</Badge>
-                          )}
-                        </div>
+                        <CredentialStatusBadges
+                          credential={credential}
+                          now={now}
+                        />
                         <div
                           className="mt-1 text-xs whitespace-nowrap text-slate-500"
                           title={formatDateTime(
@@ -229,14 +214,23 @@ export function CredentialsPage() {
                       </td>
                       <td className={`${t.td} text-right`}>
                         {status === "active" && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            aria-label={`Revoke credential for ${name ?? "device"}`}
-                            onClick={() => setRevoking(credential)}
-                          >
-                            Revoke
-                          </Button>
+                          <div className="flex justify-end gap-2">
+                            <Button
+                              size="sm"
+                              aria-label={`Edit credential for ${name ?? "device"}`}
+                              onClick={() => setEditing(credential)}
+                            >
+                              Edit
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              aria-label={`Revoke credential for ${name ?? "device"}`}
+                              onClick={() => setRevoking(credential)}
+                            >
+                              Revoke
+                            </Button>
+                          </div>
                         )}
                       </td>
                     </tr>
@@ -252,8 +246,26 @@ export function CredentialsPage() {
         <IssueCredentialModal
           devices={devices.data}
           channels={channels.data ?? []}
+          assignments={assignments.data ?? []}
           onClose={() => setIssuing(false)}
           onIssued={credentials.reload}
+        />
+      )}
+      {editing && (
+        <EditCredentialModal
+          credential={editing}
+          deviceName={deviceName.get(editing.deviceId) ?? "this device"}
+          assignedChannels={(channels.data ?? []).filter((c) =>
+            channelIdsOf(assignments.data ?? [], editing.deviceId).includes(
+              c.id,
+            ),
+          )}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            notify("Credential updated.");
+            credentials.reload();
+          }}
         />
       )}
       {revoking && (

@@ -9,6 +9,7 @@ import { registerChannelRoutes } from "./http/routes/channels.js";
 import { registerCredentialRoutes } from "./http/routes/credentials.js";
 import { registerDeviceRoutes } from "./http/routes/devices.js";
 import { registerHealthRoutes } from "./http/routes/health.js";
+import { registerAccessRoutes } from "./http/routes/access.js";
 import { registerMessageRoutes } from "./http/routes/messages.js";
 import { registerOperationsRoutes } from "./http/routes/operations.js";
 
@@ -68,6 +69,7 @@ export function buildServer(options: ServerOptions) {
 
   registerHealthRoutes(ctx);
   registerDeviceRoutes(ctx);
+  registerAccessRoutes(ctx);
   registerAdminRoutes(ctx);
   registerAuditRoutes(ctx);
   registerCredentialRoutes(ctx);

@@ -7,6 +7,7 @@ import {
   type ChannelService,
   type CredentialService,
   type DeviceRegistry,
+  type AccessService,
   type MessageService,
   type TokenBucketLimiter,
 } from "@hub/application";
@@ -21,10 +22,14 @@ export interface ServerOptions {
   checkReadiness: () => Promise<void>;
   credentials: Pick<
     CredentialService,
-    "authenticate" | "issue" | "revoke" | "list"
+    "authenticate" | "issue" | "revoke" | "list" | "update"
   >;
-  devices: Pick<DeviceRegistry, "register" | "list" | "disable">;
-  channels: Pick<ChannelService, "create" | "list" | "disable">;
+  devices: Pick<
+    DeviceRegistry,
+    "register" | "list" | "disable" | "update" | "get"
+  >;
+  access: Pick<AccessService, "assign" | "unassign" | "list" | "channelsFor">;
+  channels: Pick<ChannelService, "create" | "list" | "disable" | "update">;
   messages: Pick<MessageService, "publish" | "readAsDevice" | "readAsAdmin">;
   admin: {
     login: (
@@ -109,6 +114,7 @@ export interface HttpContext {
   checkReadiness: ServerOptions["checkReadiness"];
   credentials: ServerOptions["credentials"];
   devices: ServerOptions["devices"];
+  access: ServerOptions["access"];
   channels: ServerOptions["channels"];
   messages: ServerOptions["messages"];
   admin: ServerOptions["admin"];
@@ -137,6 +143,16 @@ export interface HttpContext {
     request: FastifyRequest,
     reply: FastifyReply,
     scope: CredentialScope,
+  ): Promise<AuthenticatedDevice | null>;
+  /**
+   * Device login: the token comes in the body, and the failure is the same
+   * (and counted the same) as any other bad token.
+   */
+  requireDeviceLogin(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    token: string,
+    deviceName: string,
   ): Promise<AuthenticatedDevice | null>;
   /** State-changing admin requests must also echo the session's CSRF token. */
   requireAdmin(
@@ -239,6 +255,25 @@ export function createHttpContext(
     return auth;
   }
 
+  async function requireDeviceLogin(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    token: string,
+    deviceName: string,
+  ): Promise<AuthenticatedDevice | null> {
+    if (authBlocked(request, reply)) return null;
+    const auth = await credentials.authenticate(token);
+    // A wrong name looks exactly like a wrong token.
+    if (
+      !auth ||
+      auth.device.name.trim().toLowerCase() !== deviceName.trim().toLowerCase()
+    ) {
+      authFailed(request, reply);
+      return null;
+    }
+    return auth;
+  }
+
   async function requireAdmin(
     request: FastifyRequest,
     reply: FastifyReply,
@@ -281,6 +316,7 @@ export function createHttpContext(
     checkReadiness: options.checkReadiness,
     credentials,
     devices: options.devices,
+    access: options.access,
     channels: options.channels,
     messages: options.messages,
     admin,
@@ -292,6 +328,7 @@ export function createHttpContext(
     rateLimited,
     sendError,
     requireDevice,
+    requireDeviceLogin,
     requireAdmin,
     sessionCookie,
   };
@@ -305,3 +342,21 @@ export function adminActor(auth: AuthenticatedAdmin) {
     actorLabel: auth.admin.username,
   } as const;
 }
+
+/** The audit actor for an authenticated device. */
+export function deviceActor(auth: AuthenticatedDevice) {
+  return {
+    actorType: "device",
+    actorId: auth.device.id,
+    actorLabel: auth.device.name,
+  } as const;
+}
+
+export const twoIdParams = {
+  type: "object",
+  required: ["id", "channelId"],
+  properties: {
+    id: { type: "string", maxLength: 36 },
+    channelId: { type: "string", maxLength: 36 },
+  },
+} as const;

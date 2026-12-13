@@ -15,10 +15,17 @@ const known: Record<string, Description> = {
   "admin.password_changed": { title: "Admin password changed", tone: "amber" },
   "device.registered": { title: "Device registered", tone: "indigo" },
   "device.disabled": { title: "Device disabled", tone: "amber" },
+  "device.enabled": { title: "Device enabled", tone: "green" },
+  "device.renamed": { title: "Device renamed", tone: "sky" },
+  "device.channel_assigned": { title: "Channel assigned", tone: "indigo" },
+  "device.channel_unassigned": { title: "Channel unassigned", tone: "amber" },
   "credential.issued": { title: "Credential issued", tone: "indigo" },
+  "credential.updated": { title: "Credential edited", tone: "sky" },
   "credential.revoked": { title: "Credential revoked", tone: "amber" },
   "channel.created": { title: "Channel created", tone: "indigo" },
+  "channel.updated": { title: "Channel edited", tone: "sky" },
   "channel.disabled": { title: "Channel disabled", tone: "amber" },
+  "channel.enabled": { title: "Channel enabled", tone: "green" },
 };
 
 const failureReasons: Record<string, string> = {

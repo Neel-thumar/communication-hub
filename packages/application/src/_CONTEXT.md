@@ -9,12 +9,19 @@ Purpose: Define device, credential, and admin operations independently of Postgr
 
 - Exposes: `DeviceRepository`, `DeviceRegistry` (register, get, list, disable), `DeviceInputError`; re-exports `admin.ts`, `channels.ts`, `credentials.ts`, and the error classes.
 - Does: Trims and validates names, bounds list limits (default 50, maximum 100), and normalizes UUIDs before calling storage.
-- Careful: Missing devices are `null`; disable keeps the record.
+- Careful: Missing devices are `null`; disable keeps the record. `update` renames and/or enables/disables.
+- Also: `ChannelService.update` edits name, limits, status (type is fixed); a taken name is a 400.
+
+### access.ts
+
+- Exposes: `AccessService` (`assign`, `unassign`, `list`, `channelsFor(auth)`) and the `AssignmentRepository` port.
+- Careful: `channelsFor` returns only active channels in the principal's effective list. Missing device/channel and missing assignment are `NotFoundError`.
 
 ### credentials.ts
 
 - Exposes: `CredentialService` (`issue`, `revoke`, `authenticate`, `list` with an optional device filter; default 100, maximum 200), the `CredentialRepository` and `CredentialSecrets` ports, `CredentialInputError`.
 - How: Token is `hubt_<credential id without dashes>.<43-char secret>`; the ID selects the row and only the secret is verified. Lifetime defaults to 90 days, maximum 365.
+- Also: `issue`/`update` take a `label` (1-60 chars); `update` changes scopes, channel narrowing, label or restarts the lifetime (`ttlDays`) and fails for revoked tokens. `authenticate` returns the principal with `credential.allowedChannelIds` = assigned channels narrowed by the token's own list.
 - Careful: `authenticate` returns `null` for malformed, unknown, wrong, expired, revoked, and disabled-device cases alike. Raw secrets exist only in the `issue` return value.
 
 ### admin.ts
@@ -25,8 +32,9 @@ Purpose: Define device, credential, and admin operations independently of Postgr
 
 ### channels.ts
 
-- Exposes: `ChannelService` (create, list, disable), `MessageService` (`publish`, `readAsDevice`, `readAsAdmin`, `authorizeChannel`, `replayAsDevice`), the `MessageEvents` port, the `ChannelRepository` and `MessageRepository` ports, and the limit constants.
+- Exposes: `ChannelService` (create, list, disable), `MessageService` (`publish`, `readAsDevice`, `readAsAdmin`, `authorizeChannel`, `replayAsDevice`), the `MessageEvents` port, the `ChannelRepository`, `MessageRepository` and `ReceiptRepository` ports, and the limit constants.
 - How: A device needs the scope first (403), then the channel in its credential's `allowedChannelIds`, then an active channel; the last two failures are both `NotFoundError`. Chat payloads must be exactly `{text}` (trimmed, 1-2000 characters). JSON payloads must be non-null, at most 32 levels deep (checked iteratively) and within the channel's UTF-8 byte limit. Pages fetch `limit + 1` rows to compute `nextCursor`.
+- Read receipts: an optional 4th constructor arg `receipts`. A device read (not `before`, not `peek`) moves that device's read position to the newest message it received, then returns `readers` and device `names`. Receipt failures are swallowed so a read never fails. `after` returns the oldest `limit` messages newer than the cursor (listed newest first, `nextCursor` null).
 - Careful: `MessageEvents.messagePublished` announces stored messages to the live hub; a throwing listener is swallowed so it never fails a publish. `replayAsDevice` returns messages after a cursor (up to `replayLimit` 100, with a truncated flag). An empty `allowedChannelIds` grants no channels. Admins read any channel (even disabled) but never publish. Retention itself is applied by the repository's `append`.
 
 ### errors.ts

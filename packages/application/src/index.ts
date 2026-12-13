@@ -2,6 +2,7 @@ import type { Device } from "@hub/domain";
 import { InputError } from "./errors.js";
 import { normalizeUuid } from "./uuid.js";
 
+export * from "./access.js";
 export * from "./admin.js";
 export * from "./audit.js";
 export * from "./channels.js";
@@ -15,6 +16,10 @@ export interface DeviceRepository {
   /** Newest first. */
   list(limit: number): Promise<Device[]>;
   disable(id: string): Promise<Device | null>;
+  update(
+    id: string,
+    patch: { name?: string; status?: Device["status"] },
+  ): Promise<Device | null>;
 }
 
 export const defaultDeviceListLimit = 50;
@@ -26,6 +31,10 @@ export class DeviceRegistry {
   constructor(private readonly devices: DeviceRepository) {}
 
   async register(name: string): Promise<Device> {
+    return this.devices.create(this.validateName(name));
+  }
+
+  private validateName(name: string): string {
     const normalized = name.trim();
     if (
       normalized.length === 0 ||
@@ -36,7 +45,7 @@ export class DeviceRegistry {
         "Device name must contain 1 to 100 characters without control characters.",
       );
     }
-    return this.devices.create(normalized);
+    return normalized;
   }
 
   async list(limit = defaultDeviceListLimit): Promise<Device[]> {
@@ -52,6 +61,25 @@ export class DeviceRegistry {
 
   async disable(id: string): Promise<Device | null> {
     return this.devices.disable(this.validateId(id));
+  }
+
+  /** Rename and/or enable or disable; null when the device doesn't exist. */
+  async update(
+    id: string,
+    patch: { name?: string; status?: Device["status"] },
+  ): Promise<Device | null> {
+    const change: { name?: string; status?: Device["status"] } = {};
+    if (patch.name !== undefined) change.name = this.validateName(patch.name);
+    if (patch.status !== undefined) {
+      if (patch.status !== "active" && patch.status !== "disabled") {
+        throw new DeviceInputError("Status must be active or disabled.");
+      }
+      change.status = patch.status;
+    }
+    if (Object.keys(change).length === 0) {
+      throw new DeviceInputError("Nothing to change.");
+    }
+    return this.devices.update(this.validateId(id), change);
   }
 
   private validateId(id: string): string {

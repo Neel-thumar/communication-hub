@@ -48,6 +48,15 @@ export const KeyIcon = (p: IconProps) => (
     <path d="M11 12l8-8M16 7l3 3M14 9l2 2" />
   </Icon>
 );
+export const AccessIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <circle cx="6" cy="6" r="2.5" />
+    <circle cx="18" cy="6" r="2.5" />
+    <circle cx="6" cy="18" r="2.5" />
+    <circle cx="18" cy="18" r="2.5" />
+    <path d="M8.5 6h7M6 8.5v7M18 8.5v7M8.5 18h7M8 8l8 8" />
+  </Icon>
+);
 export const ChannelsIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="M9 4L7 20M17 4l-2 16M4 9h17M3 15h17" />

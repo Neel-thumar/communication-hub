@@ -42,7 +42,12 @@ export function registerMessageRoutes(ctx: HttpContext): void {
   // Devices authenticate with a bearer token; otherwise the admin session is used.
   server.get<{
     Params: { id: string };
-    Querystring: { limit?: string; before?: string };
+    Querystring: {
+      limit?: string;
+      before?: string;
+      after?: string;
+      peek?: string;
+    };
   }>(
     "/api/v1/channels/:id/messages",
     {
@@ -53,15 +58,21 @@ export function registerMessageRoutes(ctx: HttpContext): void {
           properties: {
             ...limitQuerySchema.properties,
             before: { type: "string", pattern: "^[0-9]{1,18}$" },
+            after: { type: "string", pattern: "^[0-9]{1,18}$" },
+            peek: { type: "string", enum: ["true", "false"] },
           },
         },
       },
     },
     async (request, reply) => {
-      const { limit, before } = request.query;
+      const { limit, before, after, peek } = request.query;
       const options = {
         ...(limit !== undefined && { limit: Number(limit) }),
         ...(before !== undefined && { before }),
+        ...(after !== undefined && { after }),
+        // Only a device read counts as "read"; peek lets a client look
+        // (e.g. count unread) without marking anything.
+        ...(peek === "true" && { peek: true }),
       };
       let page: MessagePage;
       if (request.headers.authorization !== undefined) {

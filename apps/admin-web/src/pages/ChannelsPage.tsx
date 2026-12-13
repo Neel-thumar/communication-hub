@@ -1,7 +1,8 @@
 import { useCallback, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import type { ChannelDto } from "../api/client";
-import { ConfirmDialog, errorMessage, Modal } from "../components/dialogs";
+import { ChannelDetailModal } from "../components/ChannelDetailModal";
+import { errorMessage, Modal } from "../components/dialogs";
 import { PlusIcon } from "../components/icons";
 import {
   Badge,
@@ -12,10 +13,12 @@ import {
   Field,
   LoadingRows,
   PageHeader,
+  Select,
   tableClasses as t,
   TextInput,
 } from "../components/ui";
 import { useApi } from "../lib/auth";
+import { deviceIdsOf } from "../lib/access";
 import { formatBytes, formatDate } from "../lib/format";
 import { useToast } from "../lib/toast";
 import { useResource } from "../lib/useResource";
@@ -70,7 +73,7 @@ function CreateChannelModal({
   return (
     <Modal
       title="Create a channel"
-      description="A channel is a place where devices exchange messages. Devices can only use channels you explicitly allow on their credentials."
+      description="A channel is a place where devices exchange messages. You then choose which devices may use it."
       onClose={onClose}
       dismissible={!busy}
     >
@@ -185,19 +188,39 @@ function CreateChannelModal({
 }
 
 export function ChannelsPage() {
-  const api = useApi();
   const notify = useToast();
+  const api = useApi();
   const [creating, setCreating] = useState(false);
-  const [disabling, setDisabling] = useState<ChannelDto | null>(null);
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<
+    "all" | ChannelDto["status"]
+  >("all");
 
   const load = useCallback(() => api.listChannels(), [api]);
+  const loadDevices = useCallback(() => api.listDevices(), [api]);
+  const loadAssignments = useCallback(() => api.listAssignments(), [api]);
   const channels = useResource(load);
+  const devices = useResource(loadDevices);
+  const assignments = useResource(loadAssignments);
+
+  const reloadAll = () => {
+    channels.reload();
+    assignments.reload();
+  };
+  const query = search.trim().toLowerCase();
+  const visible = channels.data?.filter(
+    (c) =>
+      (statusFilter === "all" || c.status === statusFilter) &&
+      (!query || c.name.toLowerCase().includes(query)),
+  );
+  const detail = channels.data?.find((c) => c.id === detailId) ?? null;
 
   return (
     <>
       <PageHeader
         title="Channels"
-        description="Where messages are exchanged. Each channel keeps only its newest messages, so storage stays small and predictable."
+        description="Where messages are exchanged. Each channel keeps only its newest messages, so storage stays small and predictable. Open one to edit it or choose which devices can use it."
         actions={
           <Button variant="primary" onClick={() => setCreating(true)}>
             <PlusIcon className="size-4" />
@@ -207,6 +230,31 @@ export function ChannelsPage() {
       />
 
       <Card>
+        <div className="flex flex-wrap gap-3 border-b border-slate-200 p-4">
+          <div className="w-full sm:w-64">
+            <TextInput
+              type="search"
+              aria-label="Search channels"
+              placeholder="Search by name…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+          <div className="w-full sm:w-44">
+            <Select
+              aria-label="Filter by status"
+              value={statusFilter}
+              onChange={(e) =>
+                setStatusFilter(e.target.value as typeof statusFilter)
+              }
+            >
+              <option value="all">All statuses</option>
+              <option value="active">Active</option>
+              <option value="disabled">Disabled</option>
+            </Select>
+          </div>
+        </div>
+
         {channels.error ? (
           <div className="p-5">
             <ErrorBanner
@@ -214,17 +262,22 @@ export function ChannelsPage() {
               onRetry={channels.reload}
             />
           </div>
-        ) : !channels.data ? (
+        ) : !visible ? (
           <LoadingRows />
-        ) : channels.data.length === 0 ? (
+        ) : channels.data?.length === 0 ? (
           <EmptyState
             title="No channels yet"
-            description="Create a chat or JSON channel, then allow it on a device credential."
+            description="Create a chat or JSON channel, then choose which devices can use it."
             action={
               <Button variant="primary" onClick={() => setCreating(true)}>
                 Create channel
               </Button>
             }
+          />
+        ) : visible.length === 0 ? (
+          <EmptyState
+            title="No channels match"
+            description="Try a different search or status."
           />
         ) : (
           <div className={t.wrapper}>
@@ -235,6 +288,9 @@ export function ChannelsPage() {
                     Channel
                   </th>
                   <th scope="col" className={t.th}>
+                    Devices
+                  </th>
+                  <th scope="col" className={t.th}>
                     Retention
                   </th>
                   <th scope="col" className={`${t.th} text-right`}>
@@ -243,8 +299,11 @@ export function ChannelsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {channels.data.map((channel) => {
+                {visible.map((channel) => {
                   const active = channel.status === "active";
+                  const members = assignments.data
+                    ? deviceIdsOf(assignments.data, channel.id).length
+                    : null;
                   return (
                     <tr key={channel.id} className={t.row}>
                       <td className={t.td}>
@@ -261,6 +320,13 @@ export function ChannelsPage() {
                             {active ? "Active" : "Disabled"}
                           </Badge>
                         </div>
+                      </td>
+                      <td className={t.td}>
+                        {members === null
+                          ? "–"
+                          : members === 0
+                            ? "None"
+                            : `${members} ${members === 1 ? "device" : "devices"}`}
                       </td>
                       <td className={t.td}>
                         <div>Newest {channel.retentionCount} messages</div>
@@ -281,12 +347,10 @@ export function ChannelsPage() {
                           </Link>
                           <Button
                             size="sm"
-                            variant="ghost"
-                            disabled={!active}
-                            aria-label={`Disable ${channel.name}`}
-                            onClick={() => setDisabling(channel)}
+                            aria-label={`Manage ${channel.name}`}
+                            onClick={() => setDetailId(channel.id)}
                           >
-                            Disable
+                            Manage
                           </Button>
                         </div>
                       </td>
@@ -299,26 +363,22 @@ export function ChannelsPage() {
         )}
       </Card>
 
+      {detail && devices.data && assignments.data && (
+        <ChannelDetailModal
+          key={detail.id}
+          channel={detail}
+          devices={devices.data}
+          assignments={assignments.data}
+          onChanged={reloadAll}
+          onClose={() => setDetailId(null)}
+        />
+      )}
       {creating && (
         <CreateChannelModal
           onClose={() => setCreating(false)}
           onCreated={(channel) => {
             setCreating(false);
             notify(`Created “${channel.name}”.`);
-            channels.reload();
-          }}
-        />
-      )}
-      {disabling && (
-        <ConfirmDialog
-          title={`Disable “${disabling.name}”?`}
-          message="Devices immediately lose access to this channel. Messages already stored stay visible to administrators."
-          confirmLabel="Disable channel"
-          onClose={() => setDisabling(null)}
-          onConfirm={async () => {
-            await api.disableChannel(disabling.id);
-            setDisabling(null);
-            notify(`Disabled “${disabling.name}”.`);
             channels.reload();
           }}
         />

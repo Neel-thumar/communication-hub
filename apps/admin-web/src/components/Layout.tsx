@@ -1,6 +1,7 @@
 import { NavLink, Outlet } from "react-router";
 import { useAuth } from "../lib/auth";
 import {
+  AccessIcon,
   ChannelsIcon,
   DevicesIcon,
   KeyIcon,
@@ -16,6 +17,7 @@ const navigation = [
   { to: "/devices", label: "Devices", icon: DevicesIcon },
   { to: "/credentials", label: "Credentials", icon: KeyIcon },
   { to: "/channels", label: "Channels", icon: ChannelsIcon },
+  { to: "/access", label: "Access", icon: AccessIcon },
   { to: "/messages", label: "Messages", icon: MessagesIcon },
   { to: "/security", label: "Security", icon: ShieldIcon },
   { to: "/operations", label: "Operations", icon: OperationsIcon },

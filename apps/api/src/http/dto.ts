@@ -23,6 +23,7 @@ export function toCredentialDto(credential: Credential): CredentialDto {
     deviceId: credential.deviceId,
     scopes: [...credential.scopes],
     allowedChannelIds: [...credential.allowedChannelIds],
+    label: credential.label,
     createdAt: credential.createdAt.toISOString(),
     expiresAt: credential.expiresAt.toISOString(),
     revokedAt: credential.revokedAt?.toISOString() ?? null,
@@ -46,6 +47,14 @@ export function toMessageList(page: MessagePage): MessageListResponse {
   return {
     messages: page.messages.map(toMessageDto),
     nextCursor: page.nextCursor,
+    ...(page.readers && {
+      readers: page.readers.map((reader) => ({
+        deviceId: reader.deviceId,
+        lastReadCursor: reader.lastReadCursor,
+        lastReadAt: reader.lastReadAt.toISOString(),
+      })),
+    }),
+    ...(page.devices && { devices: page.devices }),
   };
 }
 

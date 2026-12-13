@@ -1,4 +1,5 @@
 import {
+  AccessService,
   AdminAuthService,
   AuditService,
   ChannelService,
@@ -12,11 +13,13 @@ import {
   checkPostgres,
   createPostgresPool,
   PostgresAdminRepository,
+  PostgresAssignmentRepository,
   PostgresAuditRepository,
   PostgresChannelRepository,
   PostgresCredentialRepository,
   PostgresDeviceRepository,
   PostgresMessageRepository,
+  PostgresReceiptRepository,
   readPostgresStorage,
 } from "@hub/persistence-postgres";
 import { LiveHub } from "@hub/transport-websocket";
@@ -72,6 +75,7 @@ async function main() {
     {
       messagePublished: (message) => hubRef.current?.messagePublished(message),
     },
+    new PostgresReceiptRepository(pool),
   );
   const liveHub = new LiveHub({
     authenticate: (token) => credentials.authenticate(token),
@@ -90,6 +94,10 @@ async function main() {
     credentials,
     devices: new DeviceRegistry(new PostgresDeviceRepository(pool)),
     channels: new ChannelService(channelRepository),
+    access: new AccessService(
+      new PostgresAssignmentRepository(pool),
+      channelRepository,
+    ),
     messages,
     admin: new AdminAuthService(
       new PostgresAdminRepository(pool),

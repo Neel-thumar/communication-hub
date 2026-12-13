@@ -3,6 +3,7 @@ import type {
   AdminRepository,
   AdminSessionRecord,
   AuthenticationRecord,
+  CredentialPatch,
   CredentialRepository,
   DeviceRepository,
   LockoutPolicy,
@@ -18,6 +19,7 @@ import {
 } from "@hub/domain";
 import { Pool } from "pg";
 
+export * from "./access.js";
 export * from "./audit.js";
 export * from "./channels.js";
 
@@ -43,6 +45,7 @@ export async function checkPostgres(pool: Pool): Promise<void> {
     pool.query("SELECT id FROM public.admin_sessions LIMIT 0"),
     pool.query("SELECT id FROM public.channels LIMIT 0"),
     pool.query("SELECT id FROM public.messages LIMIT 0"),
+    pool.query("SELECT device_id FROM public.device_channels LIMIT 0"),
     pool.query("SELECT id FROM public.audit_events LIMIT 0"),
   ]);
 }
@@ -106,6 +109,22 @@ export class PostgresDeviceRepository implements DeviceRepository {
     );
     return row ? toDevice(row) : null;
   }
+
+  async update(
+    id: string,
+    patch: { name?: string; status?: Device["status"] },
+  ): Promise<Device | null> {
+    const {
+      rows: [row],
+    } = await this.client.query<DeviceRow>(
+      `UPDATE public.devices
+       SET name = COALESCE($2, name), status = COALESCE($3, status)
+       WHERE id = $1
+       RETURNING id, name, status, created_at`,
+      [id, patch.name ?? null, patch.status ?? null],
+    );
+    return row ? toDevice(row) : null;
+  }
 }
 
 interface CredentialRow {
@@ -113,6 +132,7 @@ interface CredentialRow {
   device_id: string;
   scopes: string[];
   allowed_channel_ids: string[];
+  label: string | null;
   created_at: Date;
   expires_at: Date;
   revoked_at: Date | null;
@@ -124,9 +144,10 @@ interface AuthenticationRow extends CredentialRow {
   device_name: string;
   device_status: Device["status"];
   device_created_at: Date;
+  assigned_channel_ids: string[];
 }
 
-const credentialColumns = `id, device_id, scopes, allowed_channel_ids, created_at,
+const credentialColumns = `id, device_id, scopes, allowed_channel_ids, label, created_at,
   expires_at, revoked_at, last_used_at`;
 
 function toCredential(row: CredentialRow): Credential {
@@ -136,6 +157,7 @@ function toCredential(row: CredentialRow): Credential {
     // A scope this build doesn't know about grants nothing.
     scopes: row.scopes.filter(isCredentialScope),
     allowedChannelIds: row.allowed_channel_ids,
+    label: row.label,
     createdAt: row.created_at,
     expiresAt: row.expires_at,
     revokedAt: row.revoked_at,
@@ -154,8 +176,8 @@ export class PostgresCredentialRepository implements CredentialRepository {
       rows: [row],
     } = await this.client.query<CredentialRow>(
       `INSERT INTO public.credentials
-         (device_id, token_verifier, scopes, allowed_channel_ids, expires_at)
-       SELECT d.id, $2::bytea, $3::text[], $4::uuid[], $5::timestamptz
+         (device_id, token_verifier, scopes, allowed_channel_ids, expires_at, label)
+       SELECT d.id, $2::bytea, $3::text[], $4::uuid[], $5::timestamptz, $6
        FROM public.devices d
        WHERE d.id = $1 AND d.status = 'active'
        RETURNING ${credentialColumns}`,
@@ -165,6 +187,7 @@ export class PostgresCredentialRepository implements CredentialRepository {
         input.scopes,
         input.allowedChannelIds,
         input.expiresAt,
+        input.label,
       ],
     );
     return row ? toCredential(row) : null;
@@ -177,10 +200,14 @@ export class PostgresCredentialRepository implements CredentialRepository {
       rows: [row],
     } = await this.client.query<AuthenticationRow>(
       `SELECT c.id, c.device_id, c.token_verifier, c.scopes,
-              c.allowed_channel_ids, c.created_at, c.expires_at,
+              c.allowed_channel_ids, c.label, c.created_at, c.expires_at,
               c.revoked_at, c.last_used_at,
               d.name AS device_name, d.status AS device_status,
-              d.created_at AS device_created_at
+              d.created_at AS device_created_at,
+              COALESCE(
+                (SELECT array_agg(dc.channel_id) FROM public.device_channels dc
+                 WHERE dc.device_id = c.device_id),
+                '{}') AS assigned_channel_ids
        FROM public.credentials c
        JOIN public.devices d ON d.id = c.device_id
        WHERE c.id = $1`,
@@ -196,6 +223,7 @@ export class PostgresCredentialRepository implements CredentialRepository {
         status: row.device_status,
         createdAt: row.device_created_at,
       },
+      assignedChannelIds: row.assigned_channel_ids,
     };
   }
 
@@ -206,6 +234,29 @@ export class PostgresCredentialRepository implements CredentialRepository {
       [id, at],
     );
     return result.rowCount === 1;
+  }
+
+  async update(id: string, patch: CredentialPatch): Promise<Credential | null> {
+    const {
+      rows: [row],
+    } = await this.client.query<CredentialRow>(
+      `UPDATE public.credentials SET
+         scopes = COALESCE($2::text[], scopes),
+         allowed_channel_ids = COALESCE($3::uuid[], allowed_channel_ids),
+         label = CASE WHEN $4::boolean THEN $5 ELSE label END,
+         expires_at = COALESCE($6::timestamptz, expires_at)
+       WHERE id = $1 AND revoked_at IS NULL
+       RETURNING ${credentialColumns}`,
+      [
+        id,
+        patch.scopes ?? null,
+        patch.allowedChannelIds ?? null,
+        patch.label !== undefined,
+        patch.label ?? null,
+        patch.expiresAt ?? null,
+      ],
+    );
+    return row ? toCredential(row) : null;
   }
 
   async list(

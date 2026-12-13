@@ -1,4 +1,5 @@
 # apps/admin-web/src/api
+
 > Context note. Follows the Context Notes Protocol: read `AGENTS.md` in the project root before editing this file or the code it describes.
 
 Purpose: The only code that talks to the hub over HTTP.

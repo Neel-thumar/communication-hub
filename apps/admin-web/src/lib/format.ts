@@ -80,6 +80,12 @@ export const scopeInfo = [
     short: "Publish",
     help: "Send messages to the allowed channels.",
   },
+  {
+    value: "device:write",
+    label: "Rename own device",
+    short: "Rename self",
+    help: "Lets the device change its own display name.",
+  },
 ] as const;
 
 export function scopeLabel(scope: string): string {

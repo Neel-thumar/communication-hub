@@ -24,6 +24,17 @@ describe("audit descriptions", () => {
       title: "Sign-in failed",
       tone: "red",
     });
+    for (const action of [
+      "device.enabled",
+      "device.renamed",
+      "device.channel_assigned",
+      "device.channel_unassigned",
+      "credential.updated",
+      "channel.updated",
+      "channel.enabled",
+    ]) {
+      expect(describeAuditEvent(event({ action })).title).not.toBe(action);
+    }
     expect(describeAuditEvent(event({ action: "future.thing" }))).toEqual({
       title: "future.thing",
       tone: "slate",

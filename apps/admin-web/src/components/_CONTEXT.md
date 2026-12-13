@@ -1,4 +1,5 @@
 # apps/admin-web/src/components
+
 > Context note. Follows the Context Notes Protocol: read `AGENTS.md` in the project root before editing this file or the code it describes.
 
 Purpose: Reusable UI building blocks and the app shell.
@@ -17,8 +18,21 @@ Purpose: Reusable UI building blocks and the app shell.
 
 ### IssueCredentialModal.tsx
 
-- Does: Form for device, permissions (default only `device:read`), allowed channels, and lifetime; warns when channel permissions have no channel; then shows the new token once.
-- Careful: After issuing, the dialog is not dismissible and "Done" stays disabled until the admin ticks the confirmation. The token lives only in component state.
+- Does: Issue form (device, optional label, permissions, access, lifetime) then a one-time token reveal that can't be dismissed until acknowledged.
+- Careful: Access is "all channels assigned to the device" (sends an empty `allowedChannelIds`, the default) or "only specific channels", limited to the device's assigned active channels. `assignments` is optional; without it a restriction has nothing to pick.
+
+### DeviceDetailModal.tsx, ChannelDetailModal.tsx
+
+- Does: The per-device and per-channel panels. Device: rename, enable/disable, assigned channels as chips, tokens with Issue/Edit/Revoke (delegated to the page through callbacks). Channel: edit name, retention and (JSON) size, enable/disable (type shown fixed), member devices as chips.
+- Needs: `useAssign` for assign/unassign; the page passes data and reloads through `onChanged`.
+
+### EditCredentialModal.tsx, CredentialParts.tsx
+
+- Does: Edit a live token (label, permissions, all-vs-some channels limited to the device's assigned ones, renew lifetime) sending only changed fields (`label: null` clears). `CredentialParts` has the shared status badges, scope badges, effective-access text and last-used text.
+
+### ChipList.tsx
+
+- Does: Removable chips plus an "Add a <noun>" picker; used for both sides of the device-channel relation.
 
 ### CopyButton.tsx
 
@@ -26,11 +40,11 @@ Purpose: Reusable UI building blocks and the app shell.
 
 ### Layout.tsx
 
-- Does: Sidebar navigation including Operations, signed-in user and sign-out (a top bar with scrollable tabs on small screens), and the page outlet.
+- Does: Sidebar (top bar on mobile) with navigation (Overview, Devices, Credentials, Channels, Access, Messages, Security, Operations), the signed-in admin, and sign out. Renders the page through `<Outlet>`.
 
 ### icons.tsx
 
-- Does: Small inline SVG icons; no icon library.
+- Does: Inline SVG icons (stroke style, `currentColor`), including `AccessIcon`.
 
 ### components.test.tsx
 

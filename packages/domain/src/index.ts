@@ -9,6 +9,7 @@ export const credentialScopes = [
   "device:read",
   "channel:read",
   "channel:publish",
+  "device:write",
 ] as const;
 
 export type CredentialScope = (typeof credentialScopes)[number];
@@ -22,6 +23,13 @@ export interface Credential {
   readonly id: string;
   readonly deviceId: string;
   readonly scopes: readonly CredentialScope[];
+  /** Optional label an admin gave the token, e.g. "Kitchen Pi". */
+  readonly label: string | null;
+  /**
+   * Stored: channels this token is narrowed to (empty means no narrowing).
+   * On an authenticated principal: the effective channels, i.e. the device's
+   * assignments narrowed by that list.
+   */
   readonly allowedChannelIds: readonly string[];
   readonly createdAt: Date;
   readonly expiresAt: Date;
@@ -92,10 +100,17 @@ export const auditActions = [
   "admin.password_changed",
   "device.registered",
   "device.disabled",
+  "device.enabled",
+  "device.renamed",
+  "device.channel_assigned",
+  "device.channel_unassigned",
   "credential.issued",
+  "credential.updated",
   "credential.revoked",
   "channel.created",
+  "channel.updated",
   "channel.disabled",
+  "channel.enabled",
 ] as const;
 
 export type AuditAction = (typeof auditActions)[number];

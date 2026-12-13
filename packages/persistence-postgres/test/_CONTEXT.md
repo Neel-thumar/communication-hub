@@ -21,7 +21,7 @@ Purpose: Verify PostgreSQL behavior against the migrated schema.
 
 - Also tests the Operations snapshot after retention trimming and channel disable.
 
-- Does: Rolled-back transactions covering case-insensitive unique channel names, database CHECK constraints, retention trimming (including retention 1 and other channels untouched), cursor paging, and jsonb round-tripping of every JSON kind.
+- Does: Rolled-back transactions covering case-insensitive unique channel names, database CHECK constraints, retention trimming (including retention 1 and other channels untouched), cursor paging, jsonb round-tripping of every JSON kind, and read positions (forward-only, device names).
 
 ### audit.test.mjs
 

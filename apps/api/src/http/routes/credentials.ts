@@ -44,6 +44,7 @@ export function registerCredentialRoutes(ctx: HttpContext): void {
       scopes: string[];
       allowedChannelIds?: string[];
       ttlDays?: number;
+      label?: string;
     };
   }>(
     "/api/v1/credentials",
@@ -67,6 +68,7 @@ export function registerCredentialRoutes(ctx: HttpContext): void {
               items: { type: "string", maxLength: 36 },
             },
             ttlDays: { type: "integer" },
+            label: { type: "string", maxLength: 200 },
           },
         },
       },
@@ -74,12 +76,14 @@ export function registerCredentialRoutes(ctx: HttpContext): void {
     async (request, reply) => {
       const auth = await requireAdmin(request, reply, { csrf: true });
       if (!auth) return reply;
-      const { deviceId, scopes, allowedChannelIds, ttlDays } = request.body;
+      const { deviceId, scopes, allowedChannelIds, ttlDays, label } =
+        request.body;
       const issued = await credentials.issue({
         deviceId,
         scopes,
         ...(allowedChannelIds !== undefined && { allowedChannelIds }),
         ...(ttlDays !== undefined && { ttlDays }),
+        ...(label !== undefined && { label }),
       });
       await audit(request, {
         action: "credential.issued",
@@ -99,6 +103,64 @@ export function registerCredentialRoutes(ctx: HttpContext): void {
       };
       reply.header("Cache-Control", "no-store");
       return reply.code(201).send(body);
+    },
+  );
+
+  // Edit a live token: label, scopes, channel narrowing, or renew its lifetime.
+  server.patch<{
+    Params: { id: string };
+    Body: {
+      scopes?: string[];
+      allowedChannelIds?: string[];
+      label?: string | null;
+      ttlDays?: number;
+    };
+  }>(
+    "/api/v1/credentials/:id",
+    {
+      bodyLimit: 8192,
+      schema: {
+        params: idParams,
+        body: {
+          type: "object",
+          additionalProperties: false,
+          properties: {
+            scopes: {
+              type: "array",
+              maxItems: 10,
+              items: { type: "string", maxLength: 40 },
+            },
+            allowedChannelIds: {
+              type: "array",
+              maxItems: 50,
+              items: { type: "string", maxLength: 36 },
+            },
+            label: { type: ["string", "null"], maxLength: 200 },
+            ttlDays: { type: "integer" },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      const auth = await requireAdmin(request, reply, { csrf: true });
+      if (!auth) return reply;
+      const credential = await credentials.update(
+        request.params.id,
+        request.body,
+      );
+      await audit(request, {
+        action: "credential.updated",
+        ...adminActor(auth),
+        targetType: "credential",
+        targetId: credential.id,
+        details: {
+          changed: Object.keys(request.body),
+          scopes: [...credential.scopes],
+          expiresAt: credential.expiresAt.toISOString(),
+        },
+      });
+      reply.header("Cache-Control", "no-store");
+      return toCredentialDto(credential);
     },
   );
 

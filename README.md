@@ -68,8 +68,9 @@ a credential, and these commands aren't exposed over HTTP.
 ## Device credentials
 
 A credential is a revocable, expiring bearer token for one active device. It
-carries scopes (`device:read`, `channel:read`, `channel:publish`) and an
-optional list of allowed channel IDs. Issue and revoke as the trusted operator:
+carries scopes (`device:read`, `channel:read`, `channel:publish`,
+`device:write`), an optional label, and an optional list of channel IDs that
+only narrows the channels assigned to its device. Issue and revoke as the trusted operator:
 
 ```sh
 pnpm --silent credentials issue <device-uuid> --scopes device:read [--channels <uuid,uuid>] [--ttl-days 30]
@@ -118,17 +119,17 @@ curl -sS -b jar -H "X-CSRF-Token: $CSRF" -H 'Content-Type: application/json' \
   -d '{"name":"Phone"}' http://127.0.0.1:3000/api/v1/devices
 ```
 
-| Method and path                            | Needs         | Purpose                                                                          |
-| ------------------------------------------ | ------------- | -------------------------------------------------------------------------------- |
-| `POST /api/v1/admin/login`                 | -             | Start a session                                                                  |
-| `GET /api/v1/admin/me`                     | session       | Current admin and CSRF token                                                     |
-| `POST /api/v1/admin/logout`                | session, CSRF | End the session                                                                  |
-| `GET /api/v1/devices?limit=`               | session       | List devices, newest first (default 50, maximum 100)                             |
-| `POST /api/v1/devices`                     | session, CSRF | Register `{"name"}` (201)                                                        |
-| `POST /api/v1/devices/{id}/disable`        | session, CSRF | Disable a device                                                                 |
-| `GET /api/v1/credentials?limit=&deviceId=` | session       | List credentials, newest first (default 100, maximum 200); never includes tokens |
-| `POST /api/v1/credentials`                 | session, CSRF | Issue `{deviceId, scopes, allowedChannelIds?, ttlDays?}`; token once (201)       |
-| `DELETE /api/v1/credentials/{id}`          | session, CSRF | Revoke (204)                                                                     |
+| Method and path                            | Needs         | Purpose                                                                            |
+| ------------------------------------------ | ------------- | ---------------------------------------------------------------------------------- |
+| `POST /api/v1/admin/login`                 | -             | Start a session                                                                    |
+| `GET /api/v1/admin/me`                     | session       | Current admin and CSRF token                                                       |
+| `POST /api/v1/admin/logout`                | session, CSRF | End the session                                                                    |
+| `GET /api/v1/devices?limit=`               | session       | List devices, newest first (default 50, maximum 100)                               |
+| `POST /api/v1/devices`                     | session, CSRF | Register `{"name"}` (201)                                                          |
+| `POST /api/v1/devices/{id}/disable`        | session, CSRF | Disable a device                                                                   |
+| `GET /api/v1/credentials?limit=&deviceId=` | session       | List credentials, newest first (default 100, maximum 200); never includes tokens   |
+| `POST /api/v1/credentials`                 | session, CSRF | Issue `{deviceId, scopes, allowedChannelIds?, ttlDays?, label?}`; token once (201) |
+| `DELETE /api/v1/credentials/{id}`          | session, CSRF | Revoke (204)                                                                       |
 
 State-changing requests need the `X-CSRF-Token` header from login or
 `/admin/me`; without it they return `403`. Without a valid session they return
@@ -151,13 +152,15 @@ the same statement that stores a new message. Admins manage channels:
 | `GET /api/v1/channels?limit=`        | session       | List channels, newest first (maximum 100)                      |
 | `POST /api/v1/channels/{id}/disable` | session, CSRF | Disable a channel; devices lose access, admins can still read  |
 
-Devices use bearer tokens. A token needs the scope **and** the channel in its
-`allowedChannelIds`; a token with no allowed channels can use none:
+Devices use bearer tokens. A token needs the scope **and** the channel must be
+assigned to its device (a device with no assigned channels can use none; a
+token's own `allowedChannelIds` can narrow further):
 
-| Method and path                                     | Needs                                               | Purpose                                                      |
-| --------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------ |
-| `POST /api/v1/channels/{id}/messages`               | bearer, `channel:publish`                           | Publish `{"payload": ...}` (201); returns the stored message |
-| `GET /api/v1/channels/{id}/messages?limit=&before=` | bearer with `channel:read`, **or** an admin session | Newest first; `limit` 1-100 (default 30)                     |
+| Method and path                                     | Needs                                               | Purpose                                                                    |
+| --------------------------------------------------- | --------------------------------------------------- | -------------------------------------------------------------------------- |
+| `POST /api/v1/channels/{id}/messages`               | bearer, `channel:publish`                           | Publish `{"payload": ...}` (201); returns the stored message               |
+| `GET /api/v1/channels/{id}/messages?limit=&before=` | bearer with `channel:read`, **or** an admin session | Newest first; `limit` 1-100 (default 30)                                   |
+| `GET .../messages?after=&peek=`                     | bearer with `channel:read`                          | `after`: oldest messages newer than a cursor; `peek=true`: don't mark read |
 
 ```sh
 curl -sS -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
@@ -170,6 +173,35 @@ Pagination is cursor-based: when more messages exist the reply includes
 caller may not use returns `404`, the same as one that doesn't exist; a token
 missing the scope returns `403`. Admins can read any channel but can't publish.
 Messages are bounded storage, not an archive, and aren't written to logs.
+
+**Read receipts.** A bearer-token `GET` counts as the device reading everything
+it received (unless `peek=true`). The reply then carries `readers` (each
+device's `lastReadCursor` and time) and `devices` (their names); a message sent
+by device A is read once another device's `lastReadCursor` reaches its
+`cursor`. Only the newest read position per device and channel is stored.
+
+**Who may use which channel.** An admin assigns channels to a _device_
+(`PUT /api/v1/devices/{id}/channels/{channelId}`, `DELETE` to remove,
+`GET /api/v1/assignments` to list). A device's tokens reach exactly those
+channels; a token's optional `allowedChannelIds` can only narrow that set
+(empty means all assigned). Changes apply on the next request. Admins can
+also edit: `PATCH /api/v1/devices/{id}` (name, status), `PATCH
+/api/v1/channels/{id}` (name, retention, payload limit, status; not the type)
+and `PATCH /api/v1/credentials/{id}` (label, scopes, narrowing, `ttlDays` to
+renew). Tokens carry an optional `label`. The `device:write` scope lets a
+device rename itself (`PATCH /api/v1/devices/me`).
+
+**Commut Chat.** Two public pages with a messaging-app interface, no admin
+login:
+
+- `/commut-chat` signs in as a device (`POST /api/v1/device/login` with
+  `{deviceName, token}`; a wrong name or token gives the same 401). It then
+  lists every channel the device is assigned (`GET /api/v1/devices/me/channels`)
+  and follows changes.
+- `/commut-chat/new` takes any token plus a chat ID, with no sign-in.
+
+Chat names, avatars, colours, nicknames and tokens are kept only in that
+browser.
 
 ## Live delivery (WebSocket)
 

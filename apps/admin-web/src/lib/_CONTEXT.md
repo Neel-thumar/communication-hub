@@ -1,4 +1,5 @@
 # apps/admin-web/src/lib
+
 > Context note. Follows the Context Notes Protocol: read `AGENTS.md` in the project root before editing this file or the code it describes.
 
 Purpose: Shared state and helpers used by pages and components.
@@ -25,11 +26,19 @@ Purpose: Shared state and helpers used by pages and components.
 - Exposes: date and relative-time formatting, `credentialStatus` (revoked beats expired; the exact expiry instant counts as expired, as on the server), `expiresSoon` (14 days), scope labels, `formatBytes`.
 - Careful: Scope names must match `credentialScopes` in `@hub/domain`; unknown scopes display as-is.
 
+### access.ts, access.test.ts
+
+- Does: Pure helpers for the device-channel relation: `pairKey`, `channelIdsOf`, `deviceIdsOf`, and `effectiveChannelIds` (a token reaches the device's assigned channels, narrowed by its own list; empty means no narrowing).
+
+### useAssign.ts
+
+- Does: Hook that assigns/unassigns a channel for a device through `HubApi`, toasts success or the server's reason, and calls `onChanged`.
+
 ### format.test.ts
 
 - Does: Boundary tests for status, expiry window, relative time, and labels.
 
 ### audit.ts
 
-- Exposes: `describeAuditEvent` (readable title and badge tone; unknown actions show their raw name), `auditActor`, `auditSubject` (target, readable failure reason, scopes), and `auditFilters` for the Security page.
+- Exposes: `describeAuditEvent` (readable title and badge tone; unknown actions show their raw name; covers device enable/rename/assign/unassign, credential update and channel update/enable), `auditActor`, `auditSubject` (target, readable failure reason, scopes), and `auditFilters` for the Security page.
 - Careful: Keep titles in step with `auditActions` in `@hub/domain`.

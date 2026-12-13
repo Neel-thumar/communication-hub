@@ -39,6 +39,7 @@ const issued = {
     deviceId: "d1",
     scopes: ["device:read"],
     allowedChannelIds: [],
+    label: null,
     createdAt: "2026-12-12T00:00:00Z",
     expiresAt: "2027-03-12T00:00:00Z",
     revokedAt: null,
@@ -62,6 +63,11 @@ function renderModal(
         channels={[
           channel("c-a", "General"),
           channel("c-b", "Retired", "disabled"),
+          channel("c-c", "Unassigned"),
+        ]}
+        assignments={[
+          { deviceId: "d1", channelId: "c-a", assignedAt: "" },
+          { deviceId: "d1", channelId: "c-b", assignedAt: "" },
         ]}
         onClose={onClose}
         onIssued={onIssued}
@@ -73,20 +79,24 @@ function renderModal(
 }
 
 describe("IssueCredentialModal", () => {
-  it("offers only active devices and channels, with least-privilege defaults", () => {
+  it("offers only active devices, defaults to all assigned channels, and lists only assigned active ones when restricting", async () => {
     renderModal();
     expect(screen.getByRole("option", { name: "Laptop" })).toBeVisible();
     expect(screen.queryByRole("option", { name: "Old phone" })).toBeNull();
+    expect(screen.getByLabelText(/All channels assigned/)).toBeChecked();
+    expect(screen.queryByLabelText(/General/)).toBeNull();
+    await userEvent.click(screen.getByLabelText(/Only specific channels/));
     expect(screen.getByLabelText(/General/)).toBeVisible();
     expect(screen.queryByLabelText(/Retired/)).toBeNull();
+    expect(screen.queryByLabelText(/Unassigned/)).toBeNull();
     expect(screen.getByLabelText(/Read own device/)).toBeChecked();
     expect(screen.getByLabelText(/Read messages/)).not.toBeChecked();
     expect(screen.getByLabelText(/Publish messages/)).not.toBeChecked();
     expect(screen.getByLabelText("Lifetime")).toHaveValue("90");
   });
 
-  it("warns when channel permissions are chosen without any channel, and blocks an empty permission set", async () => {
-    renderModal();
+  it("warns when a device with no channels gets channel permissions, and blocks an empty permission set or empty restriction", async () => {
+    renderModal(fakeApi(), { assignments: [] });
     expect(
       screen.queryByText(/won't be able to read or publish anywhere/),
     ).toBeNull();
@@ -95,10 +105,11 @@ describe("IssueCredentialModal", () => {
     expect(
       screen.getByText(/won't be able to read or publish anywhere/),
     ).toBeVisible();
-    await userEvent.click(screen.getByLabelText(/General/));
+    await userEvent.click(screen.getByLabelText(/Only specific channels/));
     expect(
-      screen.queryByText(/won't be able to read or publish anywhere/),
-    ).toBeNull();
+      screen.getByRole("button", { name: "Issue credential" }),
+    ).toBeDisabled();
+    await userEvent.click(screen.getByLabelText(/All channels assigned/));
 
     await userEvent.click(screen.getByLabelText(/Read own device/));
     await userEvent.click(screen.getByLabelText(/Publish messages/));
@@ -112,6 +123,8 @@ describe("IssueCredentialModal", () => {
     const { onClose, onIssued } = renderModal(fakeApi({ issueCredential }));
 
     await userEvent.click(screen.getByLabelText(/Read messages/));
+    await userEvent.type(screen.getByLabelText(/Label/), "Kitchen Pi");
+    await userEvent.click(screen.getByLabelText(/Only specific channels/));
     await userEvent.click(screen.getByLabelText(/General/));
     await userEvent.selectOptions(screen.getByLabelText("Lifetime"), "30");
     await userEvent.click(
@@ -123,6 +136,7 @@ describe("IssueCredentialModal", () => {
       scopes: ["device:read", "channel:read"],
       allowedChannelIds: ["c-a"],
       ttlDays: 30,
+      label: "Kitchen Pi",
     });
     expect(onIssued).toHaveBeenCalledTimes(1);
 

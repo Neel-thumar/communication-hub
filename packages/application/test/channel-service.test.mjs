@@ -397,3 +397,97 @@ test("replay needs read access, a valid cursor, and reports truncation", async (
   assert.equal(many.messages.length, 100);
   assert.equal(many.truncated, true);
 });
+
+function receiptSetup(stored) {
+  const marks = [];
+  const receipts = {
+    markRead: async (...args) => marks.push(args),
+    readers: async () => [
+      { deviceId: otherId, lastReadCursor: "7", lastReadAt: now },
+    ],
+    deviceNames: async (ids) => new Map(ids.map((id) => [id, `name-${id[0]}`])),
+  };
+  const state = { stored };
+  const service = new MessageService(
+    { findById: async () => channel() },
+    {
+      recent: async (_id, limit) => state.stored.slice(0, limit),
+      after: async (_id, _after, limit) => state.stored.slice(0, limit),
+    },
+    undefined,
+    receipts,
+  );
+  return { service, marks };
+}
+
+test("a device read records the newest fetched message and returns receipts", async () => {
+  const stored = [
+    { cursor: "9", senderDeviceId: deviceId },
+    { cursor: "8", senderDeviceId: otherId },
+  ];
+  const { service, marks } = receiptSetup(stored);
+  const page = await service.readAsDevice(
+    principal(["channel:read"]),
+    channelId,
+  );
+  assert.deepEqual(marks, [[channelId, deviceId, "9"]]);
+  assert.equal(page.readers[0].deviceId, otherId);
+  assert.deepEqual(
+    page.devices.map((d) => d.id).sort(),
+    [deviceId, otherId].sort(),
+  );
+});
+
+test("peek, older pages and empty pages don't mark anything read", async () => {
+  const { service, marks } = receiptSetup([
+    { cursor: "9", senderDeviceId: deviceId },
+  ]);
+  const auth = principal(["channel:read"]);
+  await service.readAsDevice(auth, channelId, { peek: true });
+  await service.readAsDevice(auth, channelId, { before: "50" });
+  const empty = receiptSetup([]);
+  await empty.service.readAsDevice(auth, channelId);
+  assert.deepEqual([...marks, ...empty.marks], []);
+});
+
+test("after returns the oldest newer messages newest first and rejects before+after", async () => {
+  const { service, marks } = receiptSetup([
+    { cursor: "10", senderDeviceId: otherId },
+    { cursor: "11", senderDeviceId: otherId },
+  ]);
+  const auth = principal(["channel:read"]);
+  const page = await service.readAsDevice(auth, channelId, { after: "9" });
+  assert.deepEqual(
+    page.messages.map((m) => m.cursor),
+    ["11", "10"],
+  );
+  assert.equal(page.nextCursor, null);
+  assert.deepEqual(marks, [[channelId, deviceId, "11"]]);
+  await assert.rejects(
+    service.readAsDevice(auth, channelId, { after: "9", before: "20" }),
+    InputError,
+  );
+  await assert.rejects(
+    service.readAsDevice(auth, channelId, { after: "x" }),
+    InputError,
+  );
+});
+
+test("a failing receipt store never fails the read", async () => {
+  const service = new MessageService(
+    { findById: async () => channel() },
+    { recent: async () => [{ cursor: "1", senderDeviceId: deviceId }] },
+    undefined,
+    {
+      markRead: async () => {
+        throw new Error("down");
+      },
+    },
+  );
+  const page = await service.readAsDevice(
+    principal(["channel:read"]),
+    channelId,
+  );
+  assert.equal(page.messages.length, 1);
+  assert.equal(page.readers, undefined);
+});

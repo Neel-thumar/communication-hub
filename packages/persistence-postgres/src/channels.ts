@@ -1,8 +1,11 @@
 import type {
+  ChannelPatch,
+  ChannelReader,
   ChannelRepository,
   MessageRepository,
   NewChannel,
   NewMessage,
+  ReceiptRepository,
 } from "@hub/application";
 import type { Channel, Message } from "@hub/domain";
 import type { Pool } from "pg";
@@ -102,6 +105,47 @@ export class PostgresChannelRepository implements ChannelRepository {
     );
     return row ? toChannel(row) : null;
   }
+
+  async update(
+    id: string,
+    patch: ChannelPatch,
+  ): Promise<Channel | null | "name_taken"> {
+    try {
+      const {
+        rows: [row],
+      } = await this.client.query<ChannelRow>(
+        `UPDATE public.channels SET
+           name = COALESCE($2, name),
+           retention_count = COALESCE($3, retention_count),
+           max_payload_bytes = COALESCE($4, max_payload_bytes),
+           status = COALESCE($5, status)
+         WHERE id = $1
+         RETURNING ${channelColumns}`,
+        [
+          id,
+          patch.name ?? null,
+          patch.retentionCount ?? null,
+          patch.maxPayloadBytes ?? null,
+          patch.status ?? null,
+        ],
+      );
+      return row ? toChannel(row) : null;
+    } catch (error) {
+      // 23505: the case-insensitive unique name index.
+      if ((error as { code?: string }).code === "23505") return "name_taken";
+      throw error;
+    }
+  }
+
+  async findByIds(ids: readonly string[]): Promise<Channel[]> {
+    if (ids.length === 0) return [];
+    const { rows } = await this.client.query<ChannelRow>(
+      `SELECT ${channelColumns} FROM public.channels
+       WHERE id = ANY($1::uuid[]) ORDER BY lower(name), id`,
+      [ids],
+    );
+    return rows.map(toChannel);
+  }
 }
 
 export class PostgresMessageRepository implements MessageRepository {
@@ -164,5 +208,54 @@ export class PostgresMessageRepository implements MessageRepository {
       [channelId, limit, after],
     );
     return rows.map(toMessage);
+  }
+}
+
+export class PostgresReceiptRepository implements ReceiptRepository {
+  constructor(private readonly client: Pick<Pool, "query">) {}
+
+  // The WHERE clause skips the write when nothing advanced, so repeated
+  // polls of an unchanged channel cost a read, not a row update.
+  async markRead(
+    channelId: string,
+    deviceId: string,
+    cursor: string,
+  ): Promise<void> {
+    await this.client.query(
+      `INSERT INTO public.channel_reads
+         (channel_id, device_id, last_read_seq)
+       VALUES ($1, $2, $3::bigint)
+       ON CONFLICT (channel_id, device_id) DO UPDATE
+         SET last_read_seq = EXCLUDED.last_read_seq, last_read_at = now()
+         WHERE public.channel_reads.last_read_seq < EXCLUDED.last_read_seq`,
+      [channelId, deviceId, cursor],
+    );
+  }
+
+  async readers(channelId: string): Promise<ChannelReader[]> {
+    const { rows } = await this.client.query<{
+      device_id: string;
+      last_read_seq: string;
+      last_read_at: Date;
+    }>(
+      `SELECT device_id, last_read_seq, last_read_at
+       FROM public.channel_reads WHERE channel_id = $1
+       ORDER BY last_read_at DESC LIMIT 100`,
+      [channelId],
+    );
+    return rows.map((row) => ({
+      deviceId: row.device_id,
+      lastReadCursor: row.last_read_seq,
+      lastReadAt: row.last_read_at,
+    }));
+  }
+
+  async deviceNames(ids: string[]): Promise<Map<string, string>> {
+    if (ids.length === 0) return new Map();
+    const { rows } = await this.client.query<{ id: string; name: string }>(
+      `SELECT id, name FROM public.devices WHERE id = ANY($1::uuid[])`,
+      [ids],
+    );
+    return new Map(rows.map((row) => [row.id, row.name]));
   }
 }

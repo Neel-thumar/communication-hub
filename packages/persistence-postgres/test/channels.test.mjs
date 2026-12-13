@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { Buffer } from "node:buffer";
 import { randomUUID } from "node:crypto";
 import process from "node:process";
 import { test } from "node:test";
@@ -7,6 +8,7 @@ import {
   PostgresChannelRepository,
   PostgresDeviceRepository,
   PostgresMessageRepository,
+  PostgresReceiptRepository,
   readPostgresStorage,
 } from "../dist/index.js";
 
@@ -281,4 +283,132 @@ test("after() returns only newer messages, oldest first, for one channel", () =>
     ]);
     assert.deepEqual(await messages.after(chat.id, sent[4].cursor, 10), []);
     assert.deepEqual(await messages.after(randomUUID(), "0", 10), []);
+  }));
+
+test("read positions only move forward and are listed with device names", () =>
+  inRolledBackTransaction(async (client) => {
+    const channels = new PostgresChannelRepository(client);
+    const messages = new PostgresMessageRepository(client);
+    const receipts = new PostgresReceiptRepository(client);
+    const devices = new PostgresDeviceRepository(client);
+    const sender = await devices.create(unique());
+    const reader = await devices.create(unique());
+    const channel = await channels.create({
+      name: unique(),
+      type: "chat",
+      retentionCount: 10,
+      maxPayloadBytes: 1024,
+    });
+    const sent = [];
+    for (const text of ["a", "b"]) {
+      sent.push(
+        await messages.append({
+          channelId: channel.id,
+          senderDeviceId: sender.id,
+          type: "chat.message",
+          payload: { text },
+          retentionCount: 10,
+        }),
+      );
+    }
+    await receipts.markRead(channel.id, reader.id, sent[1].cursor);
+    await receipts.markRead(channel.id, reader.id, sent[0].cursor);
+    const readers = await receipts.readers(channel.id);
+    assert.equal(readers.length, 1);
+    assert.equal(readers[0].deviceId, reader.id);
+    assert.equal(readers[0].lastReadCursor, sent[1].cursor);
+    const names = await receipts.deviceNames([sender.id, reader.id]);
+    assert.equal(names.get(sender.id), sender.name);
+    assert.equal((await receipts.deviceNames([])).size, 0);
+  }));
+
+test("assignments drive a token's channels; channels, devices and tokens can be edited", () =>
+  inRolledBackTransaction(async (client) => {
+    const { PostgresAssignmentRepository, PostgresCredentialRepository } =
+      await import("../dist/index.js");
+    const channels = new PostgresChannelRepository(client);
+    const assignments = new PostgresAssignmentRepository(client);
+    const devices = new PostgresDeviceRepository(client);
+    const credentials = new PostgresCredentialRepository(client);
+    const device = await devices.create(unique());
+    const a = await channels.create({
+      name: unique(),
+      type: "chat",
+      retentionCount: 5,
+      maxPayloadBytes: 1024,
+    });
+    const b = await channels.create({
+      name: unique(),
+      type: "chat",
+      retentionCount: 5,
+      maxPayloadBytes: 1024,
+    });
+
+    assert.equal(await assignments.assign(device.id, a.id), true);
+    assert.equal(
+      await assignments.assign(device.id, a.id),
+      true,
+      "repeat is a no-op",
+    );
+    assert.equal(await assignments.assign(device.id, randomUUID()), false);
+    assert.equal(await assignments.assign(randomUUID(), a.id), false);
+    await assignments.assign(device.id, b.id);
+    assert.equal((await assignments.list({ deviceId: device.id })).length, 2);
+    assert.equal((await assignments.list({ channelId: a.id })).length, 1);
+
+    const token = await credentials.create({
+      deviceId: device.id,
+      verifier: Buffer.alloc(32, 1),
+      scopes: ["channel:read"],
+      allowedChannelIds: [],
+      label: "Kitchen Pi",
+      expiresAt: new Date(Date.now() + 864e5),
+    });
+    assert.equal(token.label, "Kitchen Pi");
+    let record = await credentials.findForAuthentication(token.id);
+    assert.deepEqual(
+      [...record.assignedChannelIds].sort(),
+      [a.id, b.id].sort(),
+    );
+    assert.equal(await assignments.unassign(device.id, b.id), true);
+    assert.equal(await assignments.unassign(device.id, b.id), false);
+    record = await credentials.findForAuthentication(token.id);
+    assert.deepEqual(record.assignedChannelIds, [a.id]);
+
+    const edited = await credentials.update(token.id, {
+      label: null,
+      scopes: ["channel:read", "channel:publish"],
+    });
+    assert.equal(edited.label, null);
+    assert.deepEqual(edited.scopes, ["channel:read", "channel:publish"]);
+    await credentials.revoke(token.id, new Date());
+    assert.equal(await credentials.update(token.id, { label: "x" }), null);
+
+    assert.equal(
+      (await channels.update(a.id, { name: "Renamed", retentionCount: 9 }))
+        .retentionCount,
+      9,
+    );
+    // A unique violation aborts a transaction, so isolate it in a savepoint.
+    await client.query("SAVEPOINT conflict");
+    assert.equal(
+      await channels.update(a.id, { name: b.name.toUpperCase() }),
+      "name_taken",
+    );
+    await client.query("ROLLBACK TO SAVEPOINT conflict");
+    assert.equal(await channels.update(randomUUID(), { name: "x" }), null);
+    assert.equal(
+      (await channels.update(a.id, { status: "disabled" })).status,
+      "disabled",
+    );
+    assert.deepEqual((await channels.findByIds([a.id, b.id])).length, 2);
+    assert.equal(
+      (
+        await devices.update(device.id, {
+          name: "New name",
+          status: "disabled",
+        })
+      ).status,
+      "disabled",
+    );
   }));

@@ -65,16 +65,28 @@ function serverWith(t, overrides = {}) {
       },
       revoke: async () => false,
       list: async () => [],
+      update: async () => {
+        throw new Error("unexpected update");
+      },
     },
     devices: {
       register: async () => device,
       list: async () => [device],
       disable: async () => device,
+      get: async () => device,
+      update: async (_id, patch) => ({ ...device, ...patch }),
+    },
+    access: {
+      assign: async () => {},
+      unassign: async () => {},
+      list: async () => [],
+      channelsFor: async () => [],
     },
     channels: {
       create: async () => channelRecord,
       list: async () => [channelRecord],
       disable: async () => channelRecord,
+      update: async (_id, patch) => ({ ...channelRecord, ...patch }),
     },
     messages: {
       publish: async () => messageRecord,
@@ -918,4 +930,269 @@ test("credential listing is admin-only, filtered, bounded, and never includes to
     });
     assert.equal(bad.statusCode, 400, query);
   }
+});
+
+test("a device read forwards after and peek, and rejects bad values", async (t) => {
+  const readAsDevice = t.mock.fn(async () => ({
+    messages: [],
+    nextCursor: null,
+    readers: [
+      { deviceId: deviceId, lastReadCursor: "5", lastReadAt: new Date(0) },
+    ],
+    devices: [{ id: deviceId, name: "d" }],
+  }));
+  const api = serverWith(t, {
+    credentials: {
+      authenticate: async () => devicePrincipal(["channel:read"]),
+    },
+    messages: {
+      publish: async () => messageRecord,
+      readAsDevice,
+      readAsAdmin: async () => ({ messages: [], nextCursor: null }),
+    },
+  });
+  const url = `/api/v1/channels/${channelId}/messages`;
+  const headers = { authorization: "Bearer hubt_token" };
+  const ok = await api.inject({ url: `${url}?after=9&peek=true`, headers });
+  assert.equal(ok.statusCode, 200);
+  assert.deepEqual(readAsDevice.mock.calls[0].arguments[2], {
+    after: "9",
+    peek: true,
+  });
+  assert.deepEqual(ok.json().readers, [
+    {
+      deviceId,
+      lastReadCursor: "5",
+      lastReadAt: "1970-01-01T00:00:00.000Z",
+    },
+  ]);
+  assert.deepEqual(ok.json().devices, [{ id: deviceId, name: "d" }]);
+  for (const bad of ["after=x", "peek=maybe"]) {
+    const res = await api.inject({ url: `${url}?${bad}`, headers });
+    assert.equal(res.statusCode, 400);
+  }
+});
+
+test("admin edit routes need a session and CSRF, and audit what changed", async (t) => {
+  const events = [];
+  const api = serverWith(t, {
+    audit: {
+      record: async (e) => events.push(e),
+      list: async () => ({ events: [], nextCursor: null }),
+    },
+  });
+  const noCsrf = await api.inject({
+    method: "PATCH",
+    url: `/api/v1/devices/${deviceId}`,
+    headers: { cookie: adminCookie },
+    payload: { name: "New" },
+  });
+  assert.equal(noCsrf.statusCode, 403);
+
+  const renamed = await api.inject({
+    method: "PATCH",
+    url: `/api/v1/devices/${deviceId}`,
+    headers: asAdmin(),
+    payload: { name: "New name", status: "disabled" },
+  });
+  assert.equal(renamed.statusCode, 200);
+  assert.equal(renamed.json().name, "New name");
+  assert.deepEqual(
+    events.map((e) => e.action),
+    ["device.renamed", "device.disabled"],
+  );
+
+  const channel = await api.inject({
+    method: "PATCH",
+    url: `/api/v1/channels/${channelId}`,
+    headers: asAdmin(),
+    payload: { retentionCount: 5 },
+  });
+  assert.equal(channel.statusCode, 200);
+  assert.equal(events.at(-1).action, "channel.updated");
+
+  const badStatus = await api.inject({
+    method: "PATCH",
+    url: `/api/v1/channels/${channelId}`,
+    headers: asAdmin(),
+    payload: { status: "gone" },
+  });
+  assert.equal(badStatus.statusCode, 400);
+});
+
+test("assignments are admin-only, audited, and listed", async (t) => {
+  const calls = [];
+  const events = [];
+  const api = serverWith(t, {
+    audit: {
+      record: async (e) => events.push(e),
+      list: async () => ({ events: [], nextCursor: null }),
+    },
+    access: {
+      assign: async (...a) => calls.push(["assign", ...a]),
+      unassign: async (...a) => calls.push(["unassign", ...a]),
+      list: async () => [{ deviceId, channelId, assignedAt: new Date(0) }],
+      channelsFor: async () => [],
+    },
+  });
+  const url = `/api/v1/devices/${deviceId}/channels/${channelId}`;
+  assert.equal((await api.inject({ method: "PUT", url })).statusCode, 401);
+  assert.equal(
+    (await api.inject({ method: "PUT", url, headers: { cookie: adminCookie } }))
+      .statusCode,
+    403,
+  );
+  assert.equal(
+    (await api.inject({ method: "PUT", url, headers: asAdmin() })).statusCode,
+    204,
+  );
+  assert.equal(
+    (await api.inject({ method: "DELETE", url, headers: asAdmin() }))
+      .statusCode,
+    204,
+  );
+  assert.deepEqual(
+    calls.map((c) => c[0]),
+    ["assign", "unassign"],
+  );
+  assert.deepEqual(
+    events.map((e) => e.action),
+    ["device.channel_assigned", "device.channel_unassigned"],
+  );
+  const list = await api.inject({
+    url: "/api/v1/assignments",
+    headers: { cookie: adminCookie },
+  });
+  assert.equal(
+    list.json().assignments[0].assignedAt,
+    "1970-01-01T00:00:00.000Z",
+  );
+});
+
+test("device login needs the right token and device name, and fails uniformly", async (t) => {
+  const principal = devicePrincipal(["channel:read"]);
+  const api = serverWith(t, {
+    credentials: {
+      authenticate: async (token) => (token === "hubt_good" ? principal : null),
+      issue: async () => null,
+      revoke: async () => false,
+      list: async () => [],
+      update: async () => null,
+    },
+    access: {
+      assign: async () => {},
+      unassign: async () => {},
+      list: async () => [],
+      channelsFor: async () => [channelRecord],
+    },
+  });
+  const login = (payload) =>
+    api.inject({ method: "POST", url: "/api/v1/device/login", payload });
+
+  const ok = await login({
+    deviceName: ` ${principal.device.name.toUpperCase()} `,
+    token: "hubt_good",
+  });
+  assert.equal(ok.statusCode, 200);
+  assert.equal(ok.headers["cache-control"], "no-store");
+  assert.equal(ok.json().device.id, principal.device.id);
+  assert.equal(ok.json().channels[0].id, channelRecord.id);
+  assert.deepEqual(ok.json().scopes, ["channel:read"]);
+
+  const wrongName = await login({
+    deviceName: "someone else",
+    token: "hubt_good",
+  });
+  const wrongToken = await login({
+    deviceName: principal.device.name,
+    token: "hubt_bad",
+  });
+  assert.equal(wrongName.statusCode, 401);
+  assert.deepEqual(
+    { ...wrongName.json(), error: { ...wrongName.json().error, requestId: 0 } },
+    {
+      ...wrongToken.json(),
+      error: { ...wrongToken.json().error, requestId: 0 },
+    },
+  );
+  assert.equal((await login({ deviceName: "x" })).statusCode, 400);
+
+  const refreshed = await api.inject({
+    url: "/api/v1/devices/me/channels",
+    headers: { authorization: "Bearer hubt_good" },
+  });
+  assert.equal(refreshed.json().channels.length, 1);
+});
+
+test("a device renames itself only with device:write", async (t) => {
+  const principal = (scopes) => devicePrincipal(scopes);
+  let scopes = ["channel:read"];
+  const api = serverWith(t, {
+    credentials: {
+      authenticate: async () => principal(scopes),
+      issue: async () => null,
+      revoke: async () => false,
+      list: async () => [],
+      update: async () => null,
+    },
+  });
+  const rename = () =>
+    api.inject({
+      method: "PATCH",
+      url: "/api/v1/devices/me",
+      headers: { authorization: "Bearer hubt_x" },
+      payload: { name: "Mine" },
+    });
+  assert.equal((await rename()).statusCode, 403);
+  scopes = ["device:write"];
+  const ok = await rename();
+  assert.equal(ok.statusCode, 200);
+  assert.equal(ok.json().name, "Mine");
+});
+
+test("credentials can be labelled at issue time and edited later", async (t) => {
+  const seen = [];
+  const credentialRecord = {
+    id: "33333333-3333-4333-8333-333333333333",
+    deviceId,
+    scopes: ["channel:read"],
+    allowedChannelIds: [],
+    label: "Pi",
+    createdAt: new Date(0),
+    expiresAt: new Date(1000),
+    revokedAt: null,
+    lastUsedAt: null,
+  };
+  const api = serverWith(t, {
+    credentials: {
+      authenticate: async () => null,
+      issue: async (input) => {
+        seen.push(["issue", input]);
+        return { credential: credentialRecord, token: "hubt_x" };
+      },
+      revoke: async () => false,
+      list: async () => [],
+      update: async (id, input) => {
+        seen.push(["update", id, input]);
+        return credentialRecord;
+      },
+    },
+  });
+  const issued = await api.inject({
+    method: "POST",
+    url: "/api/v1/credentials",
+    headers: asAdmin(),
+    payload: { deviceId, scopes: ["channel:read"], label: "Pi" },
+  });
+  assert.equal(issued.statusCode, 201);
+  assert.equal(issued.json().credential.label, "Pi");
+  assert.equal(seen[0][1].label, "Pi");
+  const edited = await api.inject({
+    method: "PATCH",
+    url: `/api/v1/credentials/${credentialRecord.id}`,
+    headers: asAdmin(),
+    payload: { label: null, ttlDays: 30 },
+  });
+  assert.equal(edited.statusCode, 200);
+  assert.deepEqual(seen[1][2], { label: null, ttlDays: 30 });
 });

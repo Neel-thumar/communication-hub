@@ -29,3 +29,13 @@ Purpose: Hold the canonical ordered dbmate migrations.
 
 - Does: Creates `public.audit_events` (identity `seq` cursor, action, actor type/id/label, target type/id/label, ip text, jsonb details, `occurred_at`) with indexes for newest-first and per-action listing.
 - Careful: Rows are removed by the application's purge job (`AUDIT_RETENTION_DAYS`), not by the database. Never store secrets in `details`. Its down migration drops the table.
+
+### 20261213000100_create_channel_reads.sql
+
+- Does: Creates `public.channel_reads` (channel and device FKs, primary key `(channel_id, device_id)`, `last_read_seq`, `last_read_at`): the newest message each device has fetched.
+- Careful: A message is "read" once another device's `last_read_seq` reaches its `seq`; retention deleting old messages doesn't affect this. Its down migration drops the table.
+
+### 20261213000200_device_access.sql
+
+- Does: Creates `public.device_channels` (device and channel FKs, primary key `(device_id, channel_id)`) and adds `credentials.label` (1-60 chars). Backfills assignments from every existing token's `allowed_channel_ids`.
+- Careful: Tokens with an empty list now reach all channels assigned to their device. Its down migration drops the table and column.

@@ -19,7 +19,11 @@ Purpose: Verify application rules without PostgreSQL.
 
 ### channel-service.test.mjs
 
-- Does: With fakes, checks channel creation limits and duplicates, scope and allowlist enforcement (and that storage isn't touched), chat shape and normalization, JSON size/depth/null rules including 100,000-level nesting, paging and cursor validation, and admin reads.
+- Does: With fakes, checks channel creation limits and duplicates, scope and allowlist enforcement (and that storage isn't touched), chat shape and normalization, JSON size/depth/null rules including 100,000-level nesting, paging and cursor validation, admin reads, and read receipts (marking, `peek`, `before`, `after`, a failing receipt store).
+
+### access-service.test.mjs
+
+- Does: Assignment id handling, effective channels for a device, and channel update validation and conflicts.
 
 ### rate-limit.test.mjs
 

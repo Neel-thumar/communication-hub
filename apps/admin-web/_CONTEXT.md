@@ -5,6 +5,8 @@ Purpose: The administration console, a React, TypeScript, Vite and Tailwind sing
 
 ## Files
 
+The public chat page lives in `src/chat/` (see its own note); the rest is the admin console.
+
 ### package.json, tsconfig.json
 
 - Does: Workspace config. Depends only on `@hub/contracts` (types), never on backend packages. Strict TypeScript with `noEmit`; Vite does the bundling.

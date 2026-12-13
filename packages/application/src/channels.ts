@@ -23,6 +23,19 @@ export interface ChannelRepository {
   /** Newest first. */
   list(limit: number): Promise<Channel[]>;
   disable(id: string): Promise<Channel | null>;
+  /** Null when missing; "name_taken" when another channel has that name. */
+  update(
+    id: string,
+    patch: ChannelPatch,
+  ): Promise<Channel | null | "name_taken">;
+  findByIds(ids: readonly string[]): Promise<Channel[]>;
+}
+
+export interface ChannelPatch {
+  readonly name?: string;
+  readonly retentionCount?: number;
+  readonly maxPayloadBytes?: number;
+  readonly status?: Channel["status"];
 }
 
 export interface NewMessage {
@@ -40,6 +53,22 @@ export interface MessageRepository {
   recent(channelId: string, limit: number, before?: string): Promise<Message[]>;
   /** Oldest first: messages newer than `after`, a cursor from an earlier result. */
   after(channelId: string, after: string, limit: number): Promise<Message[]>;
+}
+
+export interface ChannelReader {
+  readonly deviceId: string;
+  /** Cursor of the newest message this device has fetched. */
+  readonly lastReadCursor: string;
+  readonly lastReadAt: Date;
+}
+
+/** Who has fetched how far, for read receipts. */
+export interface ReceiptRepository {
+  /** Moves the device's read position forward; it never moves back. */
+  markRead(channelId: string, deviceId: string, cursor: string): Promise<void>;
+  readers(channelId: string): Promise<ChannelReader[]>;
+  /** Device display names by id; unknown ids are absent. */
+  deviceNames(ids: string[]): Promise<Map<string, string>>;
 }
 
 /** Told about every stored message so live transports can deliver it. */
@@ -61,6 +90,10 @@ export interface MessagePage {
   readonly messages: Message[];
   /** Pass as `before` for the next older page; null at the end. */
   readonly nextCursor: string | null;
+  /** Device reads only: how far each device has read (receipts). */
+  readonly readers?: ChannelReader[];
+  /** Device reads only: names of the senders and readers in this page. */
+  readonly devices?: { id: string; name: string }[];
 }
 
 export interface CreateChannelInput {
@@ -73,6 +106,13 @@ export interface CreateChannelInput {
 export interface ReadMessagesOptions {
   readonly limit?: number;
   readonly before?: string;
+  /**
+   * Instead of the newest page, the oldest `limit` messages newer than this
+   * cursor (still listed newest first). Cheap polling for new messages.
+   */
+  readonly after?: string;
+  /** Device reads only: don't record the fetch as a read. */
+  readonly peek?: boolean;
 }
 
 export const defaultRetentionCount = 30;
@@ -197,6 +237,58 @@ export class ChannelService {
     );
   }
 
+  /** The type is fixed at creation; everything else may be edited. */
+  async update(id: string, input: ChannelPatch): Promise<Channel> {
+    const channelId = normalizeUuid(id);
+    const patch: { -readonly [K in keyof ChannelPatch]: ChannelPatch[K] } = {};
+    if (input.name !== undefined) {
+      const name = input.name.trim();
+      if (
+        name.length === 0 ||
+        Array.from(name).length > 100 ||
+        /\p{Cc}/u.test(name)
+      ) {
+        throw new InputError(
+          "Channel name must contain 1 to 100 characters without control characters.",
+        );
+      }
+      patch.name = name;
+    }
+    if (input.retentionCount !== undefined) {
+      patch.retentionCount = validateInt(
+        input.retentionCount,
+        defaultRetentionCount,
+        maxRetentionCount,
+        "Retention count",
+      );
+    }
+    if (input.maxPayloadBytes !== undefined) {
+      patch.maxPayloadBytes = validateInt(
+        input.maxPayloadBytes,
+        maxPayloadBytesLimit,
+        maxPayloadBytesLimit,
+        "Maximum payload size",
+      );
+    }
+    if (input.status !== undefined) {
+      if (input.status !== "active" && input.status !== "disabled") {
+        throw new InputError("Status must be active or disabled.");
+      }
+      patch.status = input.status;
+    }
+    if (Object.keys(patch).length === 0) {
+      throw new InputError("Nothing to change.");
+    }
+    const result = channelId
+      ? await this.channels.update(channelId, patch)
+      : null;
+    if (result === "name_taken") {
+      throw new InputError("A channel with that name already exists.");
+    }
+    if (!result) throw new NotFoundError("Channel not found.");
+    return result;
+  }
+
   async disable(id: string): Promise<Channel> {
     const channelId = normalizeUuid(id);
     const channel = channelId ? await this.channels.disable(channelId) : null;
@@ -210,6 +302,7 @@ export class MessageService {
     private readonly channels: ChannelRepository,
     private readonly messages: MessageRepository,
     private readonly events?: MessageEvents,
+    private readonly receipts?: ReceiptRepository,
   ) {}
 
   async publish(
@@ -249,7 +342,8 @@ export class MessageService {
       channelId,
       "channel:read",
     );
-    return this.page(channel.id, options);
+    const page = await this.page(channel.id, options);
+    return this.withReceipts(auth, channel.id, page, options);
   }
 
   /** Messages a reconnecting device missed since `after`, oldest first. */
@@ -306,9 +400,44 @@ export class MessageService {
     return channel;
   }
 
+  /**
+   * Fetching is reading: a device's own fetch moves its read position to the
+   * newest message it received, unless it only peeked. Receipts are best
+   * effort; a storage hiccup must never fail the read itself.
+   */
+  private async withReceipts(
+    auth: AuthenticatedDevice,
+    channelId: string,
+    page: MessagePage,
+    { before, peek }: ReadMessagesOptions,
+  ): Promise<MessagePage> {
+    const receipts = this.receipts;
+    if (!receipts) return page;
+    try {
+      // Messages are newest first, so the first one is the newest received.
+      const newest = page.messages[0];
+      if (newest && !peek && before === undefined) {
+        await receipts.markRead(channelId, auth.device.id, newest.cursor);
+      }
+      const readers = await receipts.readers(channelId);
+      const ids = new Set([
+        ...page.messages.map((m) => m.senderDeviceId),
+        ...readers.map((r) => r.deviceId),
+      ]);
+      const names = await receipts.deviceNames([...ids]);
+      return {
+        ...page,
+        readers,
+        devices: [...names].map(([id, name]) => ({ id, name })),
+      };
+    } catch {
+      return page;
+    }
+  }
+
   private async page(
     channelId: string,
-    { limit, before }: ReadMessagesOptions,
+    { limit, before, after }: ReadMessagesOptions,
   ): Promise<MessagePage> {
     const size = validateInt(
       limit,
@@ -316,8 +445,18 @@ export class MessageService {
       maxMessageLimit,
       "Limit",
     );
-    if (before !== undefined && !cursorPattern.test(before)) {
+    if (
+      (before !== undefined && !cursorPattern.test(before)) ||
+      (after !== undefined && !cursorPattern.test(after))
+    ) {
       throw new InputError("Cursor is not valid.");
+    }
+    if (before !== undefined && after !== undefined) {
+      throw new InputError("Use either before or after, not both.");
+    }
+    if (after !== undefined) {
+      const rows = await this.messages.after(channelId, after, size);
+      return { messages: rows.reverse(), nextCursor: null };
     }
     const rows = await this.messages.recent(channelId, size + 1, before);
     const messages = rows.slice(0, size);

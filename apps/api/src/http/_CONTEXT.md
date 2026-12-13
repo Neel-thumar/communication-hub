@@ -18,7 +18,7 @@ Purpose: Shared pieces every HTTP route module uses.
 ### console.ts
 
 - Does: Serves only known SPA pages, the favicon and fingerprinted CSS/JS using `@fastify/static` with automatic serving disabled. HTML has CSP and no-store.
-- Careful: Update the route allowlist with console routes. Never mount the repository as a static root.
+- Careful: Update the route allowlist with console routes (includes the public `/commut-chat` page). Never mount the repository as a static root.
 
 ### client-address.ts
 

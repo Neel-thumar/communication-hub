@@ -1,8 +1,10 @@
 import { useCallback, useState, type FormEvent } from "react";
-import type { DeviceDto } from "../api/client";
+import type { CredentialDto, DeviceDto } from "../api/client";
 import { CopyButton } from "../components/CopyButton";
 import { ConfirmDialog, errorMessage, Modal } from "../components/dialogs";
 import { PlusIcon } from "../components/icons";
+import { DeviceDetailModal } from "../components/DeviceDetailModal";
+import { EditCredentialModal } from "../components/EditCredentialModal";
 import { IssueCredentialModal } from "../components/IssueCredentialModal";
 import {
   Badge,
@@ -13,10 +15,12 @@ import {
   Field,
   LoadingRows,
   PageHeader,
+  Select,
   tableClasses as t,
   TextInput,
 } from "../components/ui";
 import { useApi } from "../lib/auth";
+import { channelIdsOf } from "../lib/access";
 import { credentialStatus, formatDate, shortId } from "../lib/format";
 import { useToast } from "../lib/toast";
 import { useResource } from "../lib/useResource";
@@ -24,7 +28,8 @@ import { useResource } from "../lib/useResource";
 type Dialog =
   | { kind: "register" }
   | { kind: "issue"; deviceId?: string }
-  | { kind: "disable"; device: DeviceDto };
+  | { kind: "edit-token"; credential: CredentialDto }
+  | { kind: "revoke"; credential: CredentialDto };
 
 function RegisterDeviceModal({
   onClose,
@@ -97,28 +102,50 @@ export function DevicesPage() {
   const api = useApi();
   const notify = useToast();
   const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | DeviceDto["status"]>(
+    "all",
+  );
 
   const loadDevices = useCallback(() => api.listDevices(), [api]);
   const loadCredentials = useCallback(() => api.listCredentials(), [api]);
   const loadChannels = useCallback(() => api.listChannels(), [api]);
+  const loadAssignments = useCallback(() => api.listAssignments(), [api]);
   const devices = useResource(loadDevices);
   const credentials = useResource(loadCredentials);
   const channels = useResource(loadChannels);
+  const assignments = useResource(loadAssignments);
 
   const reloadAll = () => {
     devices.reload();
     credentials.reload();
+    assignments.reload();
   };
   const activeCredentials = (deviceId: string) =>
     credentials.data?.filter(
       (c) => c.deviceId === deviceId && credentialStatus(c) === "active",
     ).length;
+  const channelName = (id: string) =>
+    channels.data?.find((c) => c.id === id)?.name ?? `${shortId(id)}…`;
+
+  const query = search.trim().toLowerCase();
+  const visible = devices.data?.filter(
+    (d) =>
+      (statusFilter === "all" || d.status === statusFilter) &&
+      (!query || d.name.toLowerCase().includes(query)),
+  );
+  const detail = devices.data?.find((d) => d.id === detailId) ?? null;
+  const assignedTo = (credential: CredentialDto) =>
+    channels.data?.filter((c) =>
+      channelIdsOf(assignments.data ?? [], credential.deviceId).includes(c.id),
+    ) ?? [];
 
   return (
     <>
       <PageHeader
         title="Devices"
-        description="The laptops, phones and scripts allowed to connect. Disabling a device stops all of its credentials immediately."
+        description="A device is like a user: it is assigned channels and holds tokens that prove who it is. Open a device to rename it, change its channels, or manage its tokens."
         actions={
           <Button
             variant="primary"
@@ -131,6 +158,31 @@ export function DevicesPage() {
       />
 
       <Card>
+        <div className="flex flex-wrap gap-3 border-b border-slate-200 p-4">
+          <div className="w-full sm:w-64">
+            <TextInput
+              type="search"
+              aria-label="Search devices"
+              placeholder="Search by name…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+          <div className="w-full sm:w-44">
+            <Select
+              aria-label="Filter by status"
+              value={statusFilter}
+              onChange={(e) =>
+                setStatusFilter(e.target.value as typeof statusFilter)
+              }
+            >
+              <option value="all">All statuses</option>
+              <option value="active">Active</option>
+              <option value="disabled">Disabled</option>
+            </Select>
+          </div>
+        </div>
+
         {devices.error ? (
           <div className="p-5">
             <ErrorBanner
@@ -138,12 +190,12 @@ export function DevicesPage() {
               onRetry={devices.reload}
             />
           </div>
-        ) : !devices.data ? (
+        ) : !visible ? (
           <LoadingRows />
-        ) : devices.data.length === 0 ? (
+        ) : devices.data?.length === 0 ? (
           <EmptyState
             title="No devices yet"
-            description="Register your first device, then issue it a credential so it can connect."
+            description="Register your first device, give it channels on the Access page, then issue it a token."
             action={
               <Button
                 variant="primary"
@@ -152,6 +204,11 @@ export function DevicesPage() {
                 Register device
               </Button>
             }
+          />
+        ) : visible.length === 0 ? (
+          <EmptyState
+            title="No devices match"
+            description="Try a different search or status."
           />
         ) : (
           <div className={t.wrapper}>
@@ -165,7 +222,10 @@ export function DevicesPage() {
                     Status
                   </th>
                   <th scope="col" className={t.th}>
-                    Credentials
+                    Channels
+                  </th>
+                  <th scope="col" className={t.th}>
+                    Tokens
                   </th>
                   <th scope="col" className={`${t.th} text-right`}>
                     Actions
@@ -173,8 +233,12 @@ export function DevicesPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {devices.data.map((device) => {
+                {visible.map((device) => {
                   const active = device.status === "active";
+                  const assigned = channelIdsOf(
+                    assignments.data ?? [],
+                    device.id,
+                  );
                   return (
                     <tr key={device.id} className={t.row}>
                       <td className={t.td}>
@@ -202,6 +266,19 @@ export function DevicesPage() {
                         </Badge>
                       </td>
                       <td className={t.td}>
+                        {!assignments.data ? (
+                          "–"
+                        ) : assigned.length === 0 ? (
+                          <span className="text-slate-500">None</span>
+                        ) : (
+                          <span title={assigned.map(channelName).join(", ")}>
+                            {assigned.slice(0, 2).map(channelName).join(", ")}
+                            {assigned.length > 2 &&
+                              ` +${assigned.length - 2} more`}
+                          </span>
+                        )}
+                      </td>
+                      <td className={t.td}>
                         {activeCredentials(device.id) === undefined
                           ? "–"
                           : `${activeCredentials(device.id)} active`}
@@ -210,24 +287,20 @@ export function DevicesPage() {
                         <div className="flex justify-end gap-2">
                           <Button
                             size="sm"
+                            aria-label={`Manage ${device.name}`}
+                            onClick={() => setDetailId(device.id)}
+                          >
+                            Manage
+                          </Button>
+                          <Button
+                            size="sm"
                             disabled={!active}
                             aria-label={`Issue credential for ${device.name}`}
                             onClick={() =>
                               setDialog({ kind: "issue", deviceId: device.id })
                             }
                           >
-                            Issue credential
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            disabled={!active}
-                            aria-label={`Disable ${device.name}`}
-                            onClick={() =>
-                              setDialog({ kind: "disable", device })
-                            }
-                          >
-                            Disable
+                            Issue token
                           </Button>
                         </div>
                       </td>
@@ -240,6 +313,23 @@ export function DevicesPage() {
         )}
       </Card>
 
+      {detail && channels.data && assignments.data && credentials.data && (
+        <DeviceDetailModal
+          device={detail}
+          channels={channels.data}
+          assignments={assignments.data}
+          credentials={credentials.data}
+          onChanged={reloadAll}
+          onClose={() => setDetailId(null)}
+          onIssue={() => setDialog({ kind: "issue", deviceId: detail.id })}
+          onEditCredential={(credential) =>
+            setDialog({ kind: "edit-token", credential })
+          }
+          onRevokeCredential={(credential) =>
+            setDialog({ kind: "revoke", credential })
+          }
+        />
+      )}
       {dialog?.kind === "register" && (
         <RegisterDeviceModal
           onClose={() => setDialog(null)}
@@ -254,21 +344,38 @@ export function DevicesPage() {
         <IssueCredentialModal
           devices={devices.data}
           channels={channels.data ?? []}
+          assignments={assignments.data ?? []}
           {...(dialog.deviceId && { initialDeviceId: dialog.deviceId })}
           onClose={() => setDialog(null)}
           onIssued={reloadAll}
         />
       )}
-      {dialog?.kind === "disable" && (
+      {dialog?.kind === "edit-token" && (
+        <EditCredentialModal
+          credential={dialog.credential}
+          deviceName={
+            devices.data?.find((d) => d.id === dialog.credential.deviceId)
+              ?.name ?? "this device"
+          }
+          assignedChannels={assignedTo(dialog.credential)}
+          onClose={() => setDialog(null)}
+          onSaved={() => {
+            setDialog(null);
+            notify("Token updated.");
+            reloadAll();
+          }}
+        />
+      )}
+      {dialog?.kind === "revoke" && (
         <ConfirmDialog
-          title={`Disable “${dialog.device.name}”?`}
-          message="Every credential for this device stops working immediately and no new ones can be issued. This can't be undone from the console."
-          confirmLabel="Disable device"
+          title="Revoke this token?"
+          message="It stops working immediately. The device will need a newly issued token to sign in again."
+          confirmLabel="Revoke token"
           onClose={() => setDialog(null)}
           onConfirm={async () => {
-            await api.disableDevice(dialog.device.id);
+            await api.revokeCredential(dialog.credential.id);
             setDialog(null);
-            notify(`Disabled “${dialog.device.name}”.`);
+            notify("Token revoked.");
             reloadAll();
           }}
         />

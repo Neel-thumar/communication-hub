@@ -1,9 +1,17 @@
-import { BrowserRouter, Navigate, Route, Routes } from "react-router";
+import {
+  BrowserRouter,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+} from "react-router";
 import type { HubApi } from "./api/client";
+import { ChatApp } from "./chat/ChatApp";
 import { Layout } from "./components/Layout";
 import { Button } from "./components/ui";
 import { AuthProvider, useAuth } from "./lib/auth";
 import { ToastProvider } from "./lib/toast";
+import { AccessPage } from "./pages/AccessPage";
 import { ChannelsPage } from "./pages/ChannelsPage";
 import { CredentialsPage } from "./pages/CredentialsPage";
 import { DevicesPage } from "./pages/DevicesPage";
@@ -51,6 +59,7 @@ function Gate() {
         <Route path="devices" element={<DevicesPage />} />
         <Route path="credentials" element={<CredentialsPage />} />
         <Route path="channels" element={<ChannelsPage />} />
+        <Route path="access" element={<AccessPage />} />
         <Route path="messages" element={<MessagesPage />} />
         <Route path="security" element={<SecurityPage />} />
         <Route path="operations" element={<OperationsPage />} />
@@ -60,14 +69,27 @@ function Gate() {
   );
 }
 
+/** The public chat page sits outside the admin session: no /admin/me call. */
+function Root({ api }: { api: HubApi }) {
+  const { pathname } = useLocation();
+  // /commut-chat signs in as a device; /commut-chat/new takes a token and a
+  // chat ID with no sign-in. Both are public and skip the admin session.
+  const chatPath = pathname.replace(/\/$/, "");
+  if (chatPath === "/commut-chat") return <ChatApp mode="device" />;
+  if (chatPath === "/commut-chat/new") return <ChatApp mode="token" />;
+  return (
+    <AuthProvider api={api}>
+      <ToastProvider>
+        <Gate />
+      </ToastProvider>
+    </AuthProvider>
+  );
+}
+
 export function App({ api }: { api: HubApi }) {
   return (
     <BrowserRouter>
-      <AuthProvider api={api}>
-        <ToastProvider>
-          <Gate />
-        </ToastProvider>
-      </AuthProvider>
+      <Root api={api} />
     </BrowserRouter>
   );
 }
