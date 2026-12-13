@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
 import { DocsApp } from "./DocsApp";
@@ -59,11 +59,23 @@ describe("use-case card stack", () => {
     expect(
       screen.getByRole("button", { name: /Example: Healthcare/ }),
     ).toBeTruthy();
+    // A click during the 0.9s rotation is ignored on purpose; wait it out.
     fireEvent.click(
       screen.getByRole("button", { name: "Show Agriculture example" }),
     );
     expect(
-      screen.getByRole("button", { name: /Example: Agriculture/ }),
-    ).toBeTruthy();
+      screen.queryByRole("button", { name: /Example: Agriculture/ }),
+    ).toBeNull();
+    await waitFor(
+      () => {
+        fireEvent.click(
+          screen.getByRole("button", { name: "Show Agriculture example" }),
+        );
+        expect(
+          screen.getByRole("button", { name: /Example: Agriculture/ }),
+        ).toBeTruthy();
+      },
+      { timeout: 2500 },
+    );
   });
 });

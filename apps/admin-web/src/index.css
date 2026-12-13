@@ -144,3 +144,41 @@ html {
     scroll-behavior: auto;
   }
 }
+
+/* Hero card stack: the front card slides out, becomes invisible while it
+   changes place, then fades in at the back. The end state equals the back
+   slot's classes, so there is no snap when the animation finishes. Tailwind
+   v4 uses the individual translate/rotate/scale properties. */
+@keyframes card-cycle {
+  0% {
+    translate: 0 0;
+    rotate: 0deg;
+    scale: 1;
+    opacity: 1;
+    z-index: 40;
+  }
+  38% {
+    translate: 62% -1.25rem;
+    rotate: 12deg;
+    scale: 0.97;
+    opacity: 0;
+    z-index: 40;
+  }
+  40% {
+    translate: 0.25rem 1.5rem;
+    rotate: 6deg;
+    scale: 0.86;
+    opacity: 0;
+    z-index: 0;
+  }
+  100% {
+    translate: 0.25rem 2rem;
+    rotate: 6deg;
+    scale: 0.88;
+    opacity: 0.7;
+    z-index: 0;
+  }
+}
+@theme {
+  --animate-card-cycle: card-cycle 0.9s cubic-bezier(0.4, 0, 0.2, 1) both;
+}

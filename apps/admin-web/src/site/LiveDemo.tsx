@@ -129,7 +129,9 @@ const scenarios: Scenario[] = [
 const N = scenarios.length;
 const LINE_MS = 1400; // a new message
 const HOLD_MS = 2600; // after the last message, before rotating
-const LEAVE_MS = 380; // front card flies off before rejoining at the back
+const CYCLE_MS = 900; // matches --animate-card-cycle
+const SWAP_MS = 360; // old front card is invisible here: safe to change content
+const PREVIEW = 2; // lines a waiting card shows, so promotion never changes it
 
 // Position of a card by its distance from the front. Only transform and
 // opacity change, so the browser composites the motion without layout.
@@ -139,8 +141,6 @@ const slots = [
   "z-10 -translate-x-4 translate-y-5 -rotate-[3deg] scale-[0.92] opacity-90",
   "z-0 translate-x-1 translate-y-8 rotate-[6deg] scale-[0.88] opacity-70",
 ];
-const leaving =
-  "z-40 translate-x-[70%] -translate-y-6 rotate-[14deg] scale-95 opacity-0";
 
 const bubble = {
   device: "bg-slate-100 font-mono text-[12px] text-slate-800",
@@ -226,33 +226,46 @@ function Card({
 export function LiveDemo() {
   const reduce = prefersReducedMotion();
   const [front, setFront] = useState(0);
-  const [shown, setShown] = useState(reduce ? scenarios[0]!.lines.length : 1);
-  const [exiting, setExiting] = useState<number | null>(null);
+  const [shown, setShown] = useState(
+    reduce ? scenarios[0]!.lines.length : PREVIEW,
+  );
+  // The card flying to the back keeps the lines it had until it is invisible.
+  const [exiting, setExiting] = useState<{
+    index: number;
+    shown: number;
+  } | null>(null);
   const [hovered, setHovered] = useState(false);
   const [visible, setVisible] = useState(true);
   const root = useRef<HTMLDivElement | null>(null);
-  const leaveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
-    undefined,
-  );
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   const go = useCallback(
     (target?: number) => {
+      // One rotation at a time: a click mid-flight is ignored, never glitchy.
+      if (exiting !== null) return;
       const next = target ?? (front + 1) % N;
       if (next === front) return;
-      // The rest of the stack moves up at once while the old front card
-      // flies off; it then settles at the back.
+      const nextLines = scenarios[next]!.lines.length;
       setFront(next);
-      setShown(reduce ? scenarios[next]!.lines.length : 1);
+      // The new front already shows PREVIEW lines; keep them, type the rest.
+      setShown(reduce ? nextLines : Math.min(PREVIEW, nextLines));
       if (reduce) return;
-      // A click during a rotation takes over: the earlier card just settles.
-      clearTimeout(leaveTimer.current);
-      setExiting(front);
-      leaveTimer.current = setTimeout(() => setExiting(null), LEAVE_MS);
+      setExiting({ index: front, shown });
+      timers.current.push(
+        setTimeout(
+          () => setExiting((e) => (e ? { ...e, shown: PREVIEW } : e)),
+          SWAP_MS,
+        ),
+        setTimeout(() => setExiting(null), CYCLE_MS),
+      );
     },
-    [front, reduce],
+    [exiting, front, reduce, shown],
   );
 
-  useEffect(() => () => clearTimeout(leaveTimer.current), []);
+  useEffect(() => {
+    const pending = timers.current;
+    return () => pending.forEach(clearTimeout);
+  }, []);
 
   // Pause when scrolled away or the tab is hidden: no work nobody sees.
   useEffect(() => {
@@ -308,13 +321,19 @@ export function LiveDemo() {
             <div
               key={s.channel}
               aria-hidden="true"
-              className={`col-start-1 row-start-1 h-[26rem] origin-bottom transition-[transform,opacity] duration-500 ease-[cubic-bezier(0.2,0.8,0.2,1)] will-change-transform ${
-                exiting === i ? leaving : slots[slot]
-              }`}
+              className={`col-start-1 row-start-1 h-[26rem] origin-bottom transition-[translate,rotate,scale,opacity] duration-[900ms] ease-[cubic-bezier(0.4,0,0.2,1)] will-change-[translate,rotate,scale,opacity] ${`${slots[slot]} ${exiting?.index === i ? "animate-card-cycle" : ""}`}`}
             >
               <Card
                 s={s}
-                shown={isFront ? shown : s.lines.length}
+                shown={
+                  exiting?.index === i
+                    ? exiting.shown
+                    : isFront
+                      ? shown
+                      : reduce
+                        ? s.lines.length
+                        : PREVIEW
+                }
                 typing={isFront && !reduce && shown < s.lines.length}
               />
             </div>
