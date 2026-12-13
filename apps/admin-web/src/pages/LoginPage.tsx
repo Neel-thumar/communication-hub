@@ -104,6 +104,11 @@ export function LoginPage({ notice }: { notice?: string | undefined }) {
           <ShieldIcon className="size-4" />
           Private administration area. Sessions end after 8 hours.
         </p>
+        <p className="mt-3 text-center text-xs">
+          <a className="text-indigo-700 underline" href="/docs">
+            Documentation
+          </a>
+        </p>
       </div>
     </div>
   );

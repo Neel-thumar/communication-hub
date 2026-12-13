@@ -41,6 +41,10 @@ export async function registerConsole(server: FastifyInstance, root: string) {
     "/commut-chat",
     "/commut-chat/new",
     "/access",
+    "/docs",
+    "/docs/guide",
+    "/docs/api",
+    "/docs/agents",
   ]) {
     server.get(path, (_request, reply) =>
       reply
@@ -54,6 +58,13 @@ export async function registerConsole(server: FastifyInstance, root: string) {
   }
   server.get("/favicon.svg", (_request, reply) =>
     reply.sendFile("favicon.svg"),
+  );
+  // Plain-text API reference for AI agents (copied from public/ by Vite).
+  server.get("/llms.txt", (_request, reply) =>
+    reply
+      .type("text/plain; charset=utf-8")
+      .header("Cache-Control", "public, max-age=300")
+      .sendFile("llms.txt", { cacheControl: false }),
   );
   server.get<{ Params: { file: string } }>(
     "/assets/:file",

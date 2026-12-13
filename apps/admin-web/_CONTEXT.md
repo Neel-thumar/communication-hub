@@ -22,6 +22,11 @@ The public chat page lives in `src/chat/` (see its own note); the rest is the ad
 - Does: Page shell (no-referrer, noindex) and the logo.
 - Careful: Production CSP is set by the API when it serves the built shell.
 
+### public/llms.txt
+
+- Does: Plain-text API reference for AI agents, served at `/llms.txt` (copied to the build root by Vite; the API route is in `http/console.ts`).
+- Careful: Hand-written; update it whenever the API or the `src/docs/` pages change.
+
 ## Decisions
 
 - 2026-12-12 Separate SPA behind the public API, with an injectable `HubApi`, because the guide forbids the UI touching internals and tests need a network-free fake (see docs/adr/0007).

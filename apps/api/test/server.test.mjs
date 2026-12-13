@@ -125,13 +125,14 @@ test("production console serves only defined pages and hashed assets with browse
   await mkdir(join(root, "assets"), { recursive: true });
   await Promise.all([
     writeFile(join(root, "index.html"), "<h1>Console</h1>"),
+    writeFile(join(root, "llms.txt"), "# Hub docs"),
     writeFile(join(root, "assets/index-hash1234.js"), "export {};"),
     writeFile(join(root, "assets/unlisted.txt"), "not public"),
     writeFile(join(root, ".env"), "not public"),
     writeFile(join(temp, "private.txt"), "not public"),
   ]);
   const api = serverWith(t, { consoleRoot: root });
-  for (const path of ["/", "/security", "/operations"]) {
+  for (const path of ["/", "/security", "/operations", "/docs", "/docs/api"]) {
     const response = await api.inject(path);
     assert.equal(response.statusCode, 200);
     assert.match(response.body, /Console/);
@@ -150,6 +151,10 @@ test("production console serves only defined pages and hashed assets with browse
     (await api.inject({ method: "HEAD", url: "/security" })).body,
     "",
   );
+  const llms = await api.inject("/llms.txt");
+  assert.equal(llms.statusCode, 200);
+  assert.match(llms.headers["content-type"], /^text\/plain/);
+  assert.match(llms.body, /Hub docs/);
   const asset = await api.inject("/assets/index-hash1234.js");
   assert.equal(asset.statusCode, 200);
   assert.match(asset.headers["cache-control"], /immutable/);

@@ -12,6 +12,9 @@ import {
   ShieldIcon,
 } from "./icons";
 
+// Docs are a separate public page: a plain link in a new tab, not a route.
+const docsLink = { href: "/docs", label: "Docs" };
+
 const navigation = [
   { to: "/", label: "Overview", icon: OverviewIcon, end: true },
   { to: "/devices", label: "Devices", icon: DevicesIcon },
@@ -78,6 +81,15 @@ export function Layout() {
               {label}
             </NavLink>
           ))}
+          <a
+            href={docsLink.href}
+            target="_blank"
+            rel="noreferrer"
+            className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap text-slate-300 transition-colors hover:bg-slate-800/60 hover:text-white"
+          >
+            <MessagesIcon />
+            {docsLink.label}
+          </a>
         </nav>
 
         <div className="hidden border-t border-slate-800 p-4 md:block">

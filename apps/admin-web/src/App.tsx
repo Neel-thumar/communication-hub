@@ -8,6 +8,7 @@ import {
 import type { HubApi } from "./api/client";
 import { ChatApp } from "./chat/ChatApp";
 import { Layout } from "./components/Layout";
+import { DocsApp } from "./docs/DocsApp";
 import { Button } from "./components/ui";
 import { AuthProvider, useAuth } from "./lib/auth";
 import { ToastProvider } from "./lib/toast";
@@ -77,6 +78,8 @@ function Root({ api }: { api: HubApi }) {
   const chatPath = pathname.replace(/\/$/, "");
   if (chatPath === "/commut-chat") return <ChatApp mode="device" />;
   if (chatPath === "/commut-chat/new") return <ChatApp mode="token" />;
+  // Public documentation, also outside the admin session.
+  if (chatPath === "/docs" || chatPath.startsWith("/docs/")) return <DocsApp />;
   return (
     <AuthProvider api={api}>
       <ToastProvider>

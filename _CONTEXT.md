@@ -15,7 +15,8 @@ console (`apps/admin-web`) for managing all of it. Access is device-centred: an 
 device's tokens prove who it is. The same app serves public chat pages:
 `/commut-chat` (sign in with device name + token, sees all its channels) and
 `/commut-chat/new` (login-less: any token plus a chat ID). Read receipts come
-from API fetches.
+from API fetches. Public docs live at `/docs`, `/docs/guide`, `/docs/api`,
+`/docs/agents`, plus plain-text `/llms.txt` for AI agents.
 
 ## Stack and commands
 
@@ -32,7 +33,7 @@ operator commands. Optional env: `TRUST_PROXY_HOPS`, `DATABASE_CONNECT_TIMEOUT_M
 
 ## Folder map
 
-- [apps/admin-web/](./apps/admin-web/_CONTEXT.md): Admin console app (config and dev proxy). Subfolders: [src/](./apps/admin-web/src/_CONTEXT.md), [src/chat/](./apps/admin-web/src/chat/_CONTEXT.md) (public chat page), [src/api/](./apps/admin-web/src/api/_CONTEXT.md), [src/lib/](./apps/admin-web/src/lib/_CONTEXT.md), [src/components/](./apps/admin-web/src/components/_CONTEXT.md), [src/pages/](./apps/admin-web/src/pages/_CONTEXT.md), [src/test/](./apps/admin-web/src/test/_CONTEXT.md).
+- [apps/admin-web/](./apps/admin-web/_CONTEXT.md): Admin console app (config and dev proxy). Subfolders: [src/](./apps/admin-web/src/_CONTEXT.md), [src/chat/](./apps/admin-web/src/chat/_CONTEXT.md) (public chat page), [src/docs/](./apps/admin-web/src/docs/_CONTEXT.md) (public documentation), [src/api/](./apps/admin-web/src/api/_CONTEXT.md), [src/lib/](./apps/admin-web/src/lib/_CONTEXT.md), [src/components/](./apps/admin-web/src/components/_CONTEXT.md), [src/pages/](./apps/admin-web/src/pages/_CONTEXT.md), [src/test/](./apps/admin-web/src/test/_CONTEXT.md).
 - [apps/api/](./apps/api/_CONTEXT.md): Server and local command composition.
 - [apps/api/src/](./apps/api/src/_CONTEXT.md): Composition root, Fastify, WebSocket upgrade, configuration, and operator commands. Subfolders: [http/](./apps/api/src/http/_CONTEXT.md), [http/routes/](./apps/api/src/http/routes/_CONTEXT.md).
 - [apps/api/test/](./apps/api/test/_CONTEXT.md): Fastify and configuration tests.
@@ -97,6 +98,8 @@ operator commands. Optional env: `TRUST_PROXY_HOPS`, `DATABASE_CONNECT_TIMEOUT_M
 - Does: Document the context protocol, engineering guidance, and milestone scope.
 
 ## Decisions
+
+- 2026-12-13 Documentation is public static pages in the console plus `apps/admin-web/public/llms.txt`; keep both in step with API changes (see src/docs note).
 
 - 2026-12-12 Keep operator commands local until admin authorization exists; reuse the application services for future authorized transports.
 - 2026-12-12 Device credentials are bearer tokens with a peppered HMAC verifier (see docs/adr/0004).
