@@ -39,3 +39,38 @@ Purpose: Hold the canonical ordered dbmate migrations.
 
 - Does: Creates `public.device_channels` (device and channel FKs, primary key `(device_id, channel_id)`) and adds `credentials.label` (1-60 chars). Backfills assignments from every existing token's `allowed_channel_ids`.
 - Careful: Tokens with an empty list now reach all channels assigned to their device. Its down migration drops the table and column.
+
+### 20261213000500_channel_invites.sql
+
+- Does: Adds `devices.kind` (device|guest), `channel_members.history_from_seq`, and the tables `channel_invites`, `channel_guests`, `channel_join_requests` (one pending account request per channel) and `channel_blocks`.
+- Careful: Additive, safe on Neon. A guest is a device owned by the channel owner; its role and history floor live in `channel_guests`.
+
+### 20261213000400_channel_members.sql
+
+- Does: Creates `channel_members` (channel, account, role owner|member|readonly, joined_at; one owner per channel via a partial unique index) and backfills each channel's owner.
+- Careful: A device may use a channel only while its owner is a member; removing a member must also delete their `device_channels` rows (done in one statement by the repository). Down drops the table.
+
+### 20261213000300_accounts.sql
+
+- Does: Renames `admin_accounts`/`admin_sessions` to `accounts` (new `role` user|admin, existing rows become admin, `invited_via`) and `account_sessions` (`account_id`); adds `owner_id` (NOT NULL, FK) to `devices` and `channels`; makes channel names unique per owner; changes the audit actor type `admin` to `account`; creates `signup_links` (verifier, max uses, use count, expiry, revoke).
+- Careful: Deliberately TRUNCATES messages, reads, assignments, credentials, channels, devices and audit events (test data) so `owner_id` can be NOT NULL. Accounts and sessions survive. The down path fails if two owners share a channel name.
+
+### 20261213000600_message_reply_to.sql
+
+- Does: Adds nullable `messages.reply_to uuid` (the answered message's public `id`).
+- Careful: No foreign key on purpose: retention deletes old rows and the reply must keep its pointer. Additive, safe on Neon. Down drops the column.
+
+### 20261213000700_channel_encrypted.sql
+
+- Does: Adds `channels.encrypted boolean NOT NULL DEFAULT false`.
+- Careful: A client hint plus the envelope check on publish; the server holds no keys. Additive, safe on Neon. Down drops the column.
+
+### 20261213000800_admin_extras.sql
+
+- Does: `accounts.max_devices`/`max_channels` (NULL = default), `password_reset_links` (verifier only, single use, cascades with the account), `channel_reports` (reason up to 500 chars, one OPEN report per person and channel, cascades with the channel).
+- Careful: Additive, safe on Neon. Down drops all three.
+
+### 20261213000900_device_pairing.sql
+
+- Does: `pairing_codes` (keyed hash of the code, owner, device, scopes, ttl, expiry, used_at); cascades with the account and the device.
+- Careful: Additive, safe on Neon. Down drops the table.
