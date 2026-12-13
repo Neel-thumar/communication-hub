@@ -27,7 +27,7 @@ describe("signing in", () => {
     });
     render(<App api={api} />);
 
-    await screen.findByRole("heading", { name: "Communication Hub" });
+    await screen.findByRole("heading", { name: "Linkwell" });
     await userEvent.type(screen.getByLabelText("Username"), "neel");
     await userEvent.type(screen.getByLabelText("Password"), "a long password");
     await userEvent.click(screen.getByRole("button", { name: "Sign in" }));

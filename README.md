@@ -1,4 +1,4 @@
-# Personal Communication Hub
+# Linkwell
 
 Private, API-first communication hub for trusted devices and scripts. The local
 foundation has an API process, versioned health probes, a PostgreSQL
@@ -191,7 +191,7 @@ and `PATCH /api/v1/credentials/{id}` (label, scopes, narrowing, `ttlDays` to
 renew). Tokens carry an optional `label`. The `device:write` scope lets a
 device rename itself (`PATCH /api/v1/devices/me`).
 
-**Commut Chat.** Two public pages with a messaging-app interface, no admin
+**Linkwell Chat.** Two public pages with a messaging-app interface, no admin
 login:
 
 - `/commut-chat` signs in as a device (`POST /api/v1/device/login` with

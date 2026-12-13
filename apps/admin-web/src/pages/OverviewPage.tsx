@@ -265,7 +265,7 @@ export function OverviewPage() {
               rel="noopener noreferrer"
               className="font-medium text-indigo-600 hover:underline"
             >
-              Commut Chat (device sign-in)
+              Linkwell Chat (device sign-in)
             </a>
             <span className="block text-xs text-slate-500">
               A device signs in with its name and token
@@ -278,7 +278,7 @@ export function OverviewPage() {
               rel="noopener noreferrer"
               className="font-medium text-indigo-600 hover:underline"
             >
-              Commut Chat (token + chat ID)
+              Linkwell Chat (token + chat ID)
             </a>
             <span className="block text-xs text-slate-500">
               Open to anyone, no sign-in

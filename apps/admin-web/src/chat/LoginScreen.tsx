@@ -65,7 +65,7 @@ export function LoginScreen({
             💬
           </div>
           <h1 className="mt-4 text-2xl font-bold tracking-tight">
-            Commut Chat
+            Linkwell Chat
           </h1>
           <p className="mt-1 text-sm text-[var(--cc-muted)]">
             Sign in as your device to see all of its chats.

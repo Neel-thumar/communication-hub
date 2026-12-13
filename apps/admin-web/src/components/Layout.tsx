@@ -31,9 +31,7 @@ function Brand() {
     <div className="flex items-center gap-3">
       <img src="/favicon.svg" alt="" className="size-9 rounded-lg" />
       <div className="leading-tight">
-        <div className="text-sm font-semibold text-white">
-          Communication Hub
-        </div>
+        <div className="text-sm font-semibold text-white">Linkwell</div>
         <div className="text-xs text-slate-400">Admin console</div>
       </div>
     </div>

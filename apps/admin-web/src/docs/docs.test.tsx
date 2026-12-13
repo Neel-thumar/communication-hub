@@ -13,7 +13,7 @@ function at(path: string) {
 
 describe("public docs", () => {
   it.each([
-    ["/docs", "Communication Hub documentation"],
+    ["/docs", "Linkwell documentation"],
     ["/docs/guide", "User guide"],
     ["/docs/api", "API reference"],
     ["/docs/agents", "For AI agents and chat bots"],

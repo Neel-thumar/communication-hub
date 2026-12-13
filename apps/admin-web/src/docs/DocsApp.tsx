@@ -72,7 +72,7 @@ export function DocsApp() {
   const next = pages[index + 1];
 
   useEffect(() => {
-    document.title = `${pages[index]?.label ?? "Docs"} · Communication Hub docs`;
+    document.title = `${pages[index]?.label ?? "Docs"} · Linkwell docs`;
     window.scrollTo(0, 0);
   }, [index]);
 

@@ -10,10 +10,12 @@ const nav = [
 
 export function Logo() {
   return (
-    <a href="/" className="flex items-center gap-2.5">
-      <img src="/favicon.svg" alt="" className="size-8 rounded-lg" />
-      <span className="text-[15px] font-semibold tracking-tight text-slate-900">
-        Communication Hub
+    <a href="/" className="flex items-center" aria-label="Linkwell">
+      <span className="text-xl font-bold tracking-tight">
+        <span className="text-slate-900">Link</span>
+        <span className="bg-gradient-to-r from-indigo-600 to-violet-500 bg-clip-text text-transparent">
+          well
+        </span>
       </span>
     </a>
   );
@@ -167,7 +169,7 @@ export function SiteFooter() {
         ))}
       </div>
       <div className="border-t border-slate-100 py-5 text-center text-xs text-slate-500">
-        Communication Hub · private by design
+        Linkwell · private by design
       </div>
     </footer>
   );

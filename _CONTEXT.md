@@ -1,4 +1,4 @@
-# Communication Hub
+# Linkwell
 > Context note. Follows the Context Notes Protocol: read `AGENTS.md` in the project root before editing this file or the code it describes.
 
 Purpose: Map the implementation and point to its source notes.

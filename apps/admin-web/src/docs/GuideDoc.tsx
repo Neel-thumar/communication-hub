@@ -6,7 +6,7 @@ export function GuideDoc() {
       <H1>User guide</H1>
       <Lead>
         How to use the website: the admin console for administrators and the
-        public Commut Chat pages for everyone else.
+        public Linkwell Chat pages for everyone else.
       </Lead>
 
       <Section id="console" title="Admin console">
@@ -90,7 +90,7 @@ export function GuideDoc() {
         </Callout>
       </Section>
 
-      <Section id="chat" title="Commut Chat (public pages)">
+      <Section id="chat" title="Linkwell Chat (public pages)">
         <p>Two messaging-style pages that need no admin account:</p>
         <ul className="list-disc space-y-1 pl-5">
           <li>

@@ -155,7 +155,7 @@ function CodeTabs() {
 export function LandingPage() {
   useEffect(() => {
     document.title =
-      "Communication Hub · A private message hub for devices and AI agents";
+      "Linkwell · A private message hub for devices and AI agents";
   }, []);
 
   return (

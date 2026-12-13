@@ -4,7 +4,7 @@ import { Callout, Code, H1, Lead, Pre, Section, Table, origin } from "./parts";
 export function OverviewDoc() {
   return (
     <>
-      <H1>Communication Hub documentation</H1>
+      <H1>Linkwell documentation</H1>
       <Lead>
         A private, API-first message hub. Trusted devices, scripts and AI agents
         publish and read messages in named channels over REST (or WebSocket); an

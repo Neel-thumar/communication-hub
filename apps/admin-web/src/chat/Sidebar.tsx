@@ -58,7 +58,7 @@ export function Sidebar({
     <aside className="flex h-full min-h-0 flex-col overflow-hidden bg-[var(--cc-panel)]">
       <header className="flex shrink-0 items-center justify-between gap-2 px-4 pt-4 pb-2">
         <div className="min-w-0">
-          <h1 className="text-xl font-bold tracking-tight">Commut Chat</h1>
+          <h1 className="text-xl font-bold tracking-tight">Linkwell Chat</h1>
           {deviceName && (
             <p className="truncate text-xs text-[var(--cc-muted)]">
               Signed in as {deviceName}

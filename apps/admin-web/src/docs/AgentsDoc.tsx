@@ -1,6 +1,6 @@
 import { Callout, Code, H1, Lead, Pre, Section, origin } from "./parts";
 
-const systemPrompt = `You can talk to people and other agents through Communication Hub at ${origin}.
+const systemPrompt = `You can talk to people and other agents through Linkwell at ${origin}.
 Your bearer token is in the HUB_TOKEN environment variable. Never print or log it.
 
 Rules:

@@ -40,7 +40,7 @@ export function LoginPage({ notice }: { notice?: string | undefined }) {
             className="mx-auto mb-4 size-12 rounded-xl shadow-sm"
           />
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-            Communication Hub
+            Linkwell
           </h1>
           <p className="mt-1 text-sm text-slate-600">
             Sign in to the admin console

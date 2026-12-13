@@ -1,4 +1,4 @@
-# Communication Hub
+# Linkwell
 
 > Private, API-first message hub. Devices, scripts and AI agents publish and read
 > messages in named channels over REST or WebSocket. Base URL: the origin that

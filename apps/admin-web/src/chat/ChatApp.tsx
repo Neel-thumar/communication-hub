@@ -194,7 +194,9 @@ export function ChatApp({
   }, [mode, session?.token, visible]);
 
   useEffect(() => {
-    document.title = active ? `${active.name} · Commut Chat` : "Commut Chat";
+    document.title = active
+      ? `${active.name} · Linkwell Chat`
+      : "Linkwell Chat";
   }, [active]);
 
   const setDraft = useCallback(
@@ -281,7 +283,7 @@ export function ChatApp({
           <div className="cc-wall cc-wall-dots grid h-full place-items-center p-6 text-center">
             <div className="cc-fade-in">
               <div className="text-5xl">💬</div>
-              <h2 className="mt-3 text-xl font-semibold">Commut Chat</h2>
+              <h2 className="mt-3 text-xl font-semibold">Linkwell Chat</h2>
               <p className="mx-auto mt-1 max-w-xs text-sm text-[var(--cc-muted)]">
                 Pick a chat, or add one with a token and a chat ID.
               </p>

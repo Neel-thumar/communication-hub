@@ -81,7 +81,7 @@ function session(
   };
 }
 
-describe("Commut Chat", () => {
+describe("Linkwell Chat", () => {
   beforeEach(() => localStorage.clear());
 
   async function addChat(user: ReturnType<typeof userEvent.setup>) {
@@ -149,7 +149,7 @@ describe("Commut Chat", () => {
   });
 });
 
-describe("Commut Chat device sign-in", () => {
+describe("Linkwell Chat device sign-in", () => {
   beforeEach(() => localStorage.clear());
 
   async function signIn(
