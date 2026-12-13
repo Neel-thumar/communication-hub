@@ -9,7 +9,9 @@ Purpose: The public marketing home page (`/`) and the shared site header/footer,
 - Careful: Static copy; keep claims (limits, scopes) in line with the README and `src/docs/`. Links to the admin console go to `/overview`.
 
 ### LiveDemo.tsx
-- Does: Decorative looping chat preview (`aria-hidden`); shows the full conversation at once under reduced motion.
+- Does: Hero stack of 4 use-case channels (data centre, healthcare, logistics, agriculture), each with its own accent. The front card types its messages, holds, then flies off and rejoins at the back; a click or a dot rotates at once.
+- How: One timer drives typing and rotation. It pauses off screen or in a hidden tab, and hover/focus holds a finished card. Under reduced motion: full conversations, no auto-rotate, clicks still swap.
+- Careful: Animate only `transform`/`opacity` (slot classes) to stay on the compositor; keep accent classes as full literal strings for Tailwind. Inactive cards render static.
 
 ### SiteShell.tsx
 - Exposes: `SiteHeader` (sticky, blur on scroll, mobile menu), `SiteFooter`, `Logo`.

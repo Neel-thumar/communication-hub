@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
 import { DocsApp } from "./DocsApp";
@@ -47,5 +47,23 @@ describe("landing page", () => {
     expect(
       screen.getAllByRole("link", { name: /llms\.txt/ }).length,
     ).toBeGreaterThan(0);
+  });
+});
+
+describe("use-case card stack", () => {
+  it("rotates to the next example on click and jumps with the dots", async () => {
+    const { LiveDemo } = await import("../site/LiveDemo");
+    render(<LiveDemo />);
+    const stack = screen.getByRole("button", { name: /Example: Data centre/ });
+    fireEvent.click(stack);
+    expect(
+      screen.getByRole("button", { name: /Example: Healthcare/ }),
+    ).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Show Agriculture example" }),
+    );
+    expect(
+      screen.getByRole("button", { name: /Example: Agriculture/ }),
+    ).toBeTruthy();
   });
 });
