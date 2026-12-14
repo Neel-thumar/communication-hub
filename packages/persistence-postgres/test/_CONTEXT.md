@@ -34,3 +34,7 @@ Purpose: Verify PostgreSQL behavior against the migrated schema.
 ### audit.test.mjs
 
 - Does: Rolled-back transactions covering newest-first listing, action and prefix filters (a `%` prefix matches literally), cursor paging, and batched deletion of old events.
+
+### platform.test.mjs (settings and stats)
+
+- Does: The seeded settings table, atomic batch upsert with the changer's name, new keys without a migration, bad key rejected; dashboard stats (14 daily buckets, 24 h messages, channel types).

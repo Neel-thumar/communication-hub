@@ -32,6 +32,11 @@ export function fakeApi(overrides: Partial<HubApi> = {}): HubApi & {
     deleteAccount: unexpected("deleteAccount"),
     createResetLink: unexpected("createResetLink"),
     platformStats: unexpected("platformStats"),
+    publicConfig: vi.fn(() =>
+      Promise.resolve({ signupEnabled: true, readOnly: false, notice: "" }),
+    ),
+    listSettings: vi.fn(() => Promise.resolve([])),
+    updateSettings: unexpected("updateSettings"),
     listReports: vi.fn(() => Promise.resolve([])),
     resolveReport: unexpected("resolveReport"),
     reportChannel: unexpected("reportChannel"),

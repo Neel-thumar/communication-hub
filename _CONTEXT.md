@@ -8,8 +8,7 @@ Purpose: Map the implementation and point to its source notes.
 Private, API-first hub for trusted devices and scripts. The current slice
 provides health probes, invite-only accounts (one login; role `user` or
 `admin`; cookie session plus CSRF), per-account device registries, scoped device
-credentials and channels (each account sees only its own; admins add signup
-links, an account list, audit and operations but never see messages),
+credentials and channels (each account sees only its own; admins are operators only: they cannot own devices or chats, and get a dashboard, users, DB-backed settings flags, audit and system pages but never see messages),
 chat/JSON channels where devices publish and read
 over REST or a WebSocket (`/api/v1/live`, with resume) with bounded retention,
 per-address and per-credential rate limits, an audit trail, plus a React
@@ -136,8 +135,13 @@ operator commands. Optional env: `TRUST_PROXY_HOPS`, `DATABASE_CONNECT_TIMEOUT_M
 
 - 2026-12-13 One sign-in address `/login` for admins and users (role decides what they see); device/token chat logins stay separate pages but are linked from it, because they use different credentials, not a different account system.
 
+- 2026-12-14 Admins are operators, not users: `requireAccount` rejects the admin role unless a route passes `allowAdmin: true` (auth me/logout, `/admin/*`), so a new owner-scoped route is closed to admins by default. The console shows admins only Dashboard, Users, Settings, Audit trail and System. Admin accounts that already own devices keep them working through device tokens; the data is just unreachable from the admin login.
+- 2026-12-14 Platform configuration lives in the `app_settings` table (value per key) with types, ranges and defaults in `packages/application/src/settings.ts`; admins flip flags at `/settings` with no redeploy (cached 5 s per process). A missing or invalid row means the default, so adding a flag needs no migration. Flags today: sign-up, guest links, pairing codes, welcome chat, default device/channel limits, read-only mode and a members' notice.
+
 ## Open items
 
+- Profile page for everyone (change username if free, display name, password, sessions, preferences) is designed but not built; admins can still only change their password with `accounts set-password`.
+- Read-only mode does not block open WebSocket publishing or device REST writes; only members' account actions.
 - No MFA. Admins reset their own password only with `accounts set-password`; users get an admin-issued reset link.
 - Only device and channel counts are limited per account (default 50 each); no message-storage or member quotas. Suspending an account does not drop an already open WebSocket until the hub's periodic revalidation.
 - Expired account sessions are never deleted; add a cleanup job.

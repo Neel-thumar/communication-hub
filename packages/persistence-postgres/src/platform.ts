@@ -249,6 +249,17 @@ export class PostgresPlatformRepository implements PlatformRepository {
          (SELECT count(*) FROM public.accounts WHERE role = 'admin')::int AS accounts_admins,
          (SELECT count(*) FROM public.accounts
            WHERE created_at > $1::timestamptz - interval '7 days')::int AS signups_7d,
+         (SELECT count(*) FROM public.accounts
+           WHERE created_at > $1::timestamptz - interval '30 days')::int AS signups_30d,
+         (SELECT count(DISTINCT account_id) FROM public.account_sessions
+           WHERE created_at > $1::timestamptz - interval '7 days')::int AS active_7d,
+         (SELECT count(*) FROM public.channels WHERE type = 'chat')::int AS channels_chat,
+         (SELECT count(*) FROM public.channels WHERE type = 'json')::int AS channels_json,
+         (SELECT count(*) FROM public.messages
+           WHERE created_at > $1::timestamptz - interval '24 hours')::int AS messages_24h,
+         (SELECT count(*) FROM public.signup_links
+           WHERE revoked_at IS NULL AND expires_at > $1::timestamptz
+             AND use_count < max_uses)::int AS open_invitations,
          (SELECT count(*) FROM public.devices WHERE kind <> 'guest')::int AS devices_total,
          (SELECT count(*) FROM public.devices
            WHERE kind <> 'guest' AND status = 'active')::int AS devices_active,
@@ -269,6 +280,26 @@ export class PostgresPlatformRepository implements PlatformRepository {
        GROUP BY action ORDER BY count DESC, action LIMIT 20`,
       [now],
     );
+    const { rows: days } = await this.client.query<{
+      day: string;
+      signups: number;
+      messages: number;
+      sign_ins: number;
+    }>(
+      `SELECT to_char(d, 'YYYY-MM-DD') AS day,
+              (SELECT count(*) FROM public.accounts
+                WHERE (created_at AT TIME ZONE 'UTC')::date = d)::int AS signups,
+              (SELECT count(*) FROM public.messages
+                WHERE (created_at AT TIME ZONE 'UTC')::date = d)::int AS messages,
+              (SELECT count(*) FROM public.audit_events
+                WHERE action = 'account.login.succeeded'
+                  AND (occurred_at AT TIME ZONE 'UTC')::date = d)::int AS sign_ins
+       FROM generate_series(
+              ($1::timestamptz AT TIME ZONE 'UTC')::date - 13,
+              ($1::timestamptz AT TIME ZONE 'UTC')::date, interval '1 day') AS g(d)
+       ORDER BY d`,
+      [now],
+    );
     const n = (key: string) => c?.[key] ?? 0;
     return {
       accounts: {
@@ -277,16 +308,28 @@ export class PostgresPlatformRepository implements PlatformRepository {
         suspended: n("accounts_suspended"),
         admins: n("accounts_admins"),
         signupsLast7Days: n("signups_7d"),
+        signupsLast30Days: n("signups_30d"),
+        activeLast7Days: n("active_7d"),
       },
       devices: { total: n("devices_total"), active: n("devices_active") },
       channels: {
         total: n("channels_total"),
         active: n("channels_active"),
         encrypted: n("channels_encrypted"),
+        chat: n("channels_chat"),
+        json: n("channels_json"),
       },
       guests: n("guests"),
       messages: n("messages"),
+      messagesLast24h: n("messages_24h"),
       openReports: n("open_reports"),
+      openInvitations: n("open_invitations"),
+      daily: days.map((r) => ({
+        date: r.day,
+        signups: r.signups,
+        messages: r.messages,
+        signIns: r.sign_ins,
+      })),
       events24h: events,
     };
   }

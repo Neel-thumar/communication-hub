@@ -34,3 +34,8 @@ Purpose: Verify API behavior without a database.
 ### audit.test.mjs
 
 - Does: Every state-changing admin route records one event with the admin actor and client address and no token; rejected requests record nothing; the list route is admin-only and passes filters and cursor; malformed queries are 400.
+
+### settings.test.mjs
+
+- Does: With an in-memory settings repository: admins get 403 on every owner-scoped route but still use `/auth/me`, logout and `/admin/*`; settings routes are admin-only, CSRF-protected, validated all-or-nothing and audited only on a real change; `signup.enabled` off is 403 before the invitation is touched; read-only mode returns 503 with the notice for members' changes but not reads, admins or sign-out.
+- Careful: `audit.test.mjs` now acts as a member (`hubs_user`) for device/credential/channel actions, because admins cannot do those.

@@ -44,6 +44,10 @@ Purpose: Isolate PostgreSQL details from application operations.
 - How: `list` filters by exact action or action prefix (`LIKE` with escaped wildcards) and pages by the `seq` identity value; `deleteOlderThan` deletes at most `batchSize` rows through a `seq IN (subselect)`.
 - Careful: Details are sent as `JSON.stringify(...)::jsonb`. Inside one transaction `now()` is constant, so order by `seq`, never by time.
 
+### settings.ts
+
+- Exposes: `PostgresSettingsRepository` (`loadAll` joins the changer's username; `saveMany` is one upsert statement from a JSON array, so a batch is atomic).
+
 ### platform.ts
 
 - Exposes: `PostgresPlatformRepository`.

@@ -242,6 +242,17 @@ export function registerInviteRoutes(ctx: HttpContext): void {
     },
     async (request, reply) => {
       if (!budget(request, reply)) return reply;
+      if (
+        ctx.settings &&
+        !(await ctx.settings.get<boolean>("guests.enabled"))
+      ) {
+        return sendError(
+          request,
+          reply,
+          403,
+          "Guest links are switched off right now.",
+        );
+      }
       const result = await invites.joinAsGuest(
         request.body.token,
         request.body.displayName,

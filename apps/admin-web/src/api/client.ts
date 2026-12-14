@@ -5,6 +5,9 @@ import type {
   CreateSignupLinkResponse,
   PairingCodeResponse,
   PlatformStatsResponse,
+  PublicConfigResponse,
+  SettingDto,
+  SettingsResponse,
   ReportDto,
   ReportListResponse,
   ResetLinkResponse,
@@ -44,6 +47,8 @@ export type {
   AdminAccountDto,
   PairingCodeResponse,
   PlatformStatsResponse,
+  PublicConfigResponse,
+  SettingDto,
   ReportDto,
   ResetLinkResponse,
   AcceptInviteResponse,
@@ -199,6 +204,13 @@ export interface HubApi {
   deleteAccount(id: string): Promise<void>;
   createResetLink(id: string): Promise<ResetLinkResponse>;
   platformStats(): Promise<PlatformStatsResponse>;
+  /** Public: sign-up open? read-only? notice. No session needed. */
+  publicConfig(): Promise<PublicConfigResponse>;
+  listSettings(): Promise<SettingDto[]>;
+  /** Saves only the given keys; returns every setting afterwards. */
+  updateSettings(
+    changes: Record<string, boolean | number | string>,
+  ): Promise<SettingDto[]>;
   listReports(): Promise<ReportDto[]>;
   resolveReport(
     id: string,
@@ -403,6 +415,17 @@ export function createHttpApi(
       ),
     platformStats: () =>
       request<PlatformStatsResponse>("GET", "/api/v1/admin/stats"),
+    publicConfig: () =>
+      request<PublicConfigResponse>("GET", "/api/v1/public-config"),
+    listSettings: async () =>
+      (await request<SettingsResponse>("GET", "/api/v1/admin/settings"))
+        .settings,
+    updateSettings: async (changes) =>
+      (
+        await request<SettingsResponse>("PATCH", "/api/v1/admin/settings", {
+          changes,
+        })
+      ).settings,
     listReports: async () =>
       (await request<ReportListResponse>("GET", "/api/v1/admin/reports"))
         .reports,

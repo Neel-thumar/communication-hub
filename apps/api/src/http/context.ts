@@ -13,6 +13,7 @@ import {
   type MessageService,
   type PairingService,
   type PlatformService,
+  type SettingsService,
   type TokenBucketLimiter,
 } from "@hub/application";
 import type { ErrorResponse, OperationsResponse } from "@hub/contracts";
@@ -79,6 +80,7 @@ export interface ServerOptions {
   platform: Pick<
     PlatformService,
     | "list"
+    | "defaults"
     | "setStatus"
     | "setQuotas"
     | "deleteAccount"
@@ -87,6 +89,11 @@ export interface ServerOptions {
     | "listReports"
     | "resolveReport"
   >;
+  /**
+   * Platform flags. Without it every flag has its default (used by most unit
+   * tests).
+   */
+  settings?: Pick<SettingsService, "get" | "publicConfig" | "list" | "update">;
   /** Adds the Secure attribute to the session cookie; required behind TLS. */
   cookieSecure: boolean;
   /** Without it nothing is audited and the audit list is empty. */
@@ -153,7 +160,7 @@ export function constantTimeEqual(a: string, b: string): boolean {
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
-export type ErrorStatus = 400 | 401 | 403 | 404 | 429 | 500;
+export type ErrorStatus = 400 | 401 | 403 | 404 | 429 | 500 | 503;
 
 /** Everything a route module needs; built once in `buildServer`. */
 export interface HttpContext {
@@ -168,6 +175,7 @@ export interface HttpContext {
   messages: ServerOptions["messages"];
   accounts: ServerOptions["accounts"];
   platform: ServerOptions["platform"];
+  settings: ServerOptions["settings"];
   pairing: ServerOptions["pairing"];
   auditLog: ServerOptions["audit"];
   clientIp(request: FastifyRequest): string;
@@ -213,7 +221,7 @@ export interface HttpContext {
   requireAccount(
     request: FastifyRequest,
     reply: FastifyReply,
-    options: { csrf: boolean },
+    options: { csrf: boolean; allowAdmin?: boolean },
   ): Promise<AuthenticatedAccount | null>;
   /** Like `requireAccount`, but 403 unless the account's role is admin. */
   requireAdmin(
@@ -231,6 +239,7 @@ const statusCodes = {
   404: "not_found",
   429: "rate_limited",
   500: "internal_error",
+  503: "unavailable",
 } as const;
 
 export function createHttpContext(
@@ -338,7 +347,7 @@ export function createHttpContext(
   async function requireAccount(
     request: FastifyRequest,
     reply: FastifyReply,
-    { csrf }: { csrf: boolean },
+    { csrf, allowAdmin = false }: { csrf: boolean; allowAdmin?: boolean },
   ): Promise<AuthenticatedAccount | null> {
     if (authBlocked(request, reply)) return null;
     const token = readCookie(request.headers.cookie, sessionCookieName);
@@ -358,6 +367,33 @@ export function createHttpContext(
       sendError(request, reply, 403, "CSRF token missing or invalid.");
       return null;
     }
+    if (auth.account.role === "admin" && !allowAdmin) {
+      // Admins run the platform; they do not own devices, chats or messages.
+      sendError(
+        request,
+        reply,
+        403,
+        "Administrators manage the platform and cannot use devices or chats. Sign in with a member account for that.",
+      );
+      return null;
+    }
+    // Read-only mode: members may look but not change anything. Admins and
+    // the auth routes (sign-out) are exempt.
+    if (
+      csrf &&
+      !allowAdmin &&
+      options.settings &&
+      (await options.settings.get<boolean>("maintenance.read_only"))
+    ) {
+      const notice = await options.settings.get<string>("maintenance.message");
+      sendError(
+        request,
+        reply,
+        503,
+        notice || "The hub is read-only right now. Try again later.",
+      );
+      return null;
+    }
     return auth;
   }
 
@@ -366,7 +402,10 @@ export function createHttpContext(
     reply: FastifyReply,
     options: { csrf: boolean },
   ): Promise<AuthenticatedAccount | null> {
-    const auth = await requireAccount(request, reply, options);
+    const auth = await requireAccount(request, reply, {
+      ...options,
+      allowAdmin: true,
+    });
     if (!auth) return null;
     if (auth.account.role !== "admin") {
       sendError(request, reply, 403, "Administrator access required.");
@@ -398,6 +437,7 @@ export function createHttpContext(
     messages: options.messages,
     accounts,
     platform: options.platform,
+    settings: options.settings,
     pairing: options.pairing,
     auditLog: options.audit,
     clientIp,

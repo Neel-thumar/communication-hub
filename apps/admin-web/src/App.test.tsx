@@ -12,8 +12,13 @@ import { App } from "./App";
 import { fakeApi } from "./test/fakeApi";
 
 const session = {
-  account: { id: "a1", username: "neel", role: "admin" as const },
+  account: { id: "u1", username: "neel", role: "user" as const },
   csrfToken: "csrf-1",
+};
+
+const adminSession = {
+  account: { id: "a1", username: "root", role: "admin" as const },
+  csrfToken: "csrf-a",
 };
 
 beforeEach(() => {
@@ -128,7 +133,10 @@ describe("while signed in", () => {
       });
     render(
       <App
-        api={fakeApi({ me: vi.fn().mockResolvedValue(session), operations })}
+        api={fakeApi({
+          me: vi.fn().mockResolvedValue(adminSession),
+          operations,
+        })}
       />,
     );
     expect(await screen.findByText("Sensor")).toBeVisible();
@@ -330,7 +338,7 @@ describe("while signed in", () => {
         ),
     );
     const api = fakeApi({
-      me: vi.fn(() => Promise.resolve(session)),
+      me: vi.fn(() => Promise.resolve(adminSession)),
       listAuditEvents,
     });
     window.history.pushState({}, "", "/security");
@@ -356,43 +364,6 @@ describe("while signed in", () => {
         action: "account.login.failed",
         limit: 50,
       }),
-    );
-  });
-
-  it("flags recent failed sign-ins on the overview but not old ones", async () => {
-    const failure = (occurredAt: string) => ({
-      id: occurredAt,
-      cursor: "1",
-      occurredAt,
-      action: "account.login.failed",
-      actorType: "anonymous" as const,
-      actorId: null,
-      actorLabel: null,
-      targetType: null,
-      targetId: null,
-      targetLabel: null,
-      ip: null,
-      details: {},
-    });
-    const recent = new Date(Date.now() - 3_600_000).toISOString();
-    const api = fakeApi({
-      me: vi.fn(() => Promise.resolve(session)),
-      listAuditEvents: vi.fn(() =>
-        Promise.resolve({
-          events: [failure(recent), failure("2020-01-01T00:00:00Z")],
-          nextCursor: null,
-        }),
-      ),
-    });
-    render(<App api={api} />);
-
-    const card = (await screen.findByText("Failed sign-ins")).closest(
-      "div",
-    )!.parentElement!;
-    expect(card).toHaveTextContent("1 in the last 24 hours");
-    expect(screen.getByRole("link", { name: "Review" })).toHaveAttribute(
-      "href",
-      "/security?filter=failed",
     );
   });
 });

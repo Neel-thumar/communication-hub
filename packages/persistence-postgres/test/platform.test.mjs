@@ -13,6 +13,7 @@ import {
   PostgresMemberRepository,
   PostgresMessageRepository,
   PostgresPlatformRepository,
+  PostgresSettingsRepository,
 } from "../dist/index.js";
 
 async function inRolledBackTransaction(run) {
@@ -541,4 +542,64 @@ test("stats are counts only", () =>
       after.events24h.some((e) => e.action === "account.login.succeeded"),
     );
     assert.equal(JSON.stringify(after).includes("hello"), false);
+
+    // Dashboard numbers: today's message and sign-up land in the last bucket.
+    assert.equal(after.messagesLast24h, before.messagesLast24h + 1);
+    assert.equal(after.channels.chat, before.channels.chat + 1);
+    assert.equal(
+      after.accounts.signupsLast30Days,
+      before.accounts.signupsLast30Days + 2,
+    );
+    assert.equal(after.daily.length, 14);
+    const today = after.daily.at(-1);
+    const was = before.daily.at(-1);
+    assert.equal(today.messages, was.messages + 1);
+    assert.equal(today.signups, was.signups + 2);
+    assert.equal(today.signIns, was.signIns + 1);
+    assert.ok(
+      after.daily.every((d, i, all) => i === 0 || d.date > all[i - 1].date),
+    );
+  }));
+
+test("settings: a seeded table, batched upserts, who changed it", () =>
+  inRolledBackTransaction(async (client) => {
+    const r = repos(client);
+    const settings = new PostgresSettingsRepository(client);
+    const admin = await makeAccount(r, "admin");
+    const seeded = await settings.loadAll();
+    assert.equal(seeded.get("signup.enabled")?.value, true);
+    assert.equal(seeded.get("limits.default_devices")?.value, 50);
+
+    const at = new Date("2026-12-14T10:00:00Z");
+    await settings.saveMany(
+      [
+        { key: "signup.enabled", value: false },
+        { key: "maintenance.message", value: "Back soon" },
+        { key: "brand.new_key", value: 7 },
+      ],
+      admin.id,
+      at,
+    );
+    const after = await settings.loadAll();
+    assert.equal(after.get("signup.enabled")?.value, false);
+    assert.equal(after.get("maintenance.message")?.value, "Back soon");
+    assert.equal(
+      after.get("brand.new_key")?.value,
+      7,
+      "a new key needs no migration",
+    );
+    assert.equal(after.get("signup.enabled")?.updatedByName, admin.username);
+    assert.equal(
+      after.get("signup.enabled")?.updatedAt.toISOString(),
+      at.toISOString(),
+    );
+    assert.equal(
+      after.get("pairing.enabled")?.value,
+      true,
+      "untouched rows stay",
+    );
+    await assert.rejects(
+      () => settings.saveMany([{ key: "Bad Key!", value: 1 }], admin.id, at),
+      /check/i,
+    );
   }));

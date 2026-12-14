@@ -126,6 +126,7 @@ function pairingService(overrides = {}) {
 function platformService(overrides = {}) {
   return {
     list: async () => [],
+    defaults: async () => ({ maxDevices: 50, maxChannels: 50 }),
     setStatus: async () => {
       throw new Error("unexpected setStatus");
     },
@@ -2409,12 +2410,17 @@ test("platform admin routes: admin only, CSRF on changes, own-account guards liv
       suspended: 0,
       admins: 1,
       signupsLast7Days: 1,
+      signupsLast30Days: 2,
+      activeLast7Days: 2,
     },
     devices: { total: 4, active: 4 },
-    channels: { total: 2, active: 2, encrypted: 1 },
+    channels: { total: 2, active: 2, encrypted: 1, chat: 1, json: 1 },
     guests: 0,
     messages: 12,
+    messagesLast24h: 3,
     openReports: 1,
+    openInvitations: 1,
+    daily: [{ date: "2026-12-14", signups: 1, messages: 3, signIns: 2 }],
     events24h: [{ action: "account.login.succeeded", count: 5 }],
   }));
   const resolveReport = t.mock.fn(async () => ({

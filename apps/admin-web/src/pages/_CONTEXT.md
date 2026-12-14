@@ -30,9 +30,9 @@ Purpose: One component per screen of the console.
 
 ### OverviewPage.tsx
 
-- Careful: Admin-only calls (audit events for the failed-sign-ins card) are skipped for non-admins. Routed at `/overview` (`/` is the public landing page).
+- Careful: Members only (admins are redirected to `/dashboard`). Routed at `/overview` (`/` is the public landing page).
 
-- Does: Service status, counts, relationship stats (active devices without channels, active channels without devices, both link to Access), quick links (Access, the public `/linkwell-chat` device sign-in and `/linkwell-chat/new` token page, opened in a new tab), credentials expiring within 14 days, a failed-sign-ins card, and a getting-started checklist (register, create channel, give a device a channel, issue a credential). Counts show "N+" at the list caps.
+- Does: Service status, counts, relationship stats (active devices without channels, active channels without devices, both link to Access), quick links (Access, the public `/linkwell-chat` device sign-in and `/linkwell-chat/new` token page, opened in a new tab), credentials expiring within 14 days, and a getting-started checklist (register, create channel, give a device a channel, issue a credential). Counts show "N+" at the list caps.
 
 ### DevicesPage.tsx
 
@@ -65,7 +65,7 @@ Purpose: One component per screen of the console.
 
 ### OperationsPage.tsx
 
-- Does: Admin-only. Shows each channel by owner, never name. Reads a snapshot on navigation and manual refresh: WebSocket availability, connected devices/subscriptions, relation sizes, audit retention and retained message counts against channel limits.
+- Does: Admin-only, shown as "System" (platform numbers moved to the Dashboard). Shows each channel by owner, never name. Reads a snapshot on navigation and manual refresh: WebSocket availability, connected devices/subscriptions, relation sizes, audit retention and retained message counts against channel limits.
 - Careful: Not a provider quota view; no polling, so it does not keep the database awake.
 
 ## Decisions
@@ -80,3 +80,12 @@ Purpose: One component per screen of the console.
 
 - Does: Guided setup at `/start`: pick a kind and name, pick or create a chat, then make a pairing code. Creates the device, the chat and the assignment on "Set it up"; kept in state so a retry after a failure makes no duplicates. Linked from the Overview "Get started" card and the nav.
 - Also: `AccessPage` lets you drag a device name (row header) onto a channel heading to assign it (active devices only; no-op if already assigned); checkboxes remain the keyboard path. `DevicesPage` register dialog has the preset cards and goes straight to Connect.
+
+### AdminDashboardPage.tsx
+
+- Does: Admin home at `/dashboard`: attention strip (open reports, suspended accounts, many failed sign-ins), count tiles (accounts, active this week, signups, invitations, devices, channels, messages today, failed sign-ins), a 14-day bar chart (messages / sign-ins / new accounts, with a screen-reader table), channels by type, and the last 24 h of events. Reads only `platformStats`; counts, never content.
+
+### SettingsPage.tsx
+
+- Does: Admin `/settings`: every platform flag from `listSettings` grouped (Access, Limits, Features, Maintenance) with a switch, number or text field, "Use default", and Unsaved/Changed badges. One Save sends only the changed keys (`updateSettings`); out-of-range numbers disable Save before the server sees them.
+- Careful: Labels and ranges come from the server definitions, so a new flag shows up here without a console change.

@@ -204,6 +204,7 @@ export const auditActions = [
   "account.password_reset",
   "channel.reported",
   "report.resolved",
+  "settings.changed",
   "signup_link.created",
   "signup_link.revoked",
   "device.registered",

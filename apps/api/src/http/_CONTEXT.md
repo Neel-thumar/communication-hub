@@ -8,8 +8,9 @@ Purpose: Shared pieces every HTTP route module uses.
 
 ### context.ts
 
-- Does: `ServerOptions` (the narrow service types `buildServer` accepts), `HttpContext` (what route modules receive), auth helpers `requireAccount` (any role, scopes everything to `auth.account.id`) / `requireAdmin` (role admin, else 403) / `requireDevice`, `sendError`, rate-limit helpers, `accountActor(auth)` for audit, shared schema fragments.
+- Does: `ServerOptions` (the narrow service types `buildServer` accepts), `HttpContext` (what route modules receive), auth helpers `requireAccount` (scopes everything to `auth.account.id`; **members only by default**: an admin gets 403 unless the route passes `allowAdmin: true`, which only `auth.ts` me/logout and `requireAdmin` do) / `requireAdmin` (role admin, else 403) / `requireDevice`, `sendError`, rate-limit helpers, `accountActor(auth)` for audit, shared schema fragments.
 - How: `requireAccount(request, reply, {csrf})` (and `requireAdmin`, which adds the role check) reads the `hub_session` cookie and, for state changes, a constant-time match of `X-CSRF-Token`. `requireDevice` checks the bearer token and scope; it peeks the failed-auth limiter before lookup and takes a token only on failure, so successful clients cost nothing. `audit(request, event)` adds the client address and never throws.
+- Careful: Read-only mode (`maintenance.read_only` setting) is enforced in `requireAccount`: a member's state-changing request (`csrf: true`) gets 503 with the admin's notice; admins and the auth routes are exempt. Open WebSocket publishing is not covered. `settings` is optional in `ServerOptions` (absent = every flag at its default, as in most unit tests).
 - Careful: Services are injected as `Pick` types so tests use fakes. `live` and `audit` are optional; without them nothing is notified or recorded.
 
 ### dto.ts

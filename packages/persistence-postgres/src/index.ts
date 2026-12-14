@@ -33,6 +33,7 @@ export * from "./invites.js";
 export * from "./members.js";
 export * from "./pairing.js";
 export * from "./platform.js";
+export * from "./settings.js";
 
 export { readPostgresStorage } from "./operations.js";
 

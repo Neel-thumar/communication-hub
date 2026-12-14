@@ -15,6 +15,7 @@ export interface ErrorResponse {
   error: {
     code:
       | "unauthorized"
+      | "unavailable"
       | "forbidden"
       | "not_found"
       | "rate_limited"
@@ -145,13 +146,56 @@ export interface PlatformStatsResponse {
     suspended: number;
     admins: number;
     signupsLast7Days: number;
+    signupsLast30Days: number;
+    activeLast7Days: number;
   };
   devices: { total: number; active: number };
-  channels: { total: number; active: number; encrypted: number };
+  channels: {
+    total: number;
+    active: number;
+    encrypted: number;
+    chat: number;
+    json: number;
+  };
   guests: number;
   messages: number;
+  messagesLast24h: number;
   openReports: number;
+  openInvitations: number;
+  /** Last 14 days, oldest first (UTC dates). */
+  daily: { date: string; signups: number; messages: number; signIns: number }[];
   events24h: { action: string; count: number }[];
+}
+
+export type SettingGroup = "access" | "limits" | "features" | "maintenance";
+
+/** One platform flag with its current value and how it may be edited. */
+export interface SettingDto {
+  key: string;
+  group: SettingGroup;
+  label: string;
+  description: string;
+  type: "boolean" | "integer" | "text";
+  value: boolean | number | string;
+  default: boolean | number | string;
+  /** True when the value equals the built-in default. */
+  isDefault: boolean;
+  min?: number;
+  max?: number;
+  maxLength?: number;
+  updatedAt: string | null;
+  updatedBy: string | null;
+}
+
+export interface SettingsResponse {
+  settings: SettingDto[];
+}
+
+/** Public: what the sign-in and sign-up pages and the banner need. */
+export interface PublicConfigResponse {
+  signupEnabled: boolean;
+  readOnly: boolean;
+  notice: string;
 }
 
 /** Metadata only: never the channel's name, members' words or messages. */

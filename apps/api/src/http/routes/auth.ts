@@ -145,6 +145,17 @@ export function registerAuthRoutes(ctx: HttpContext): void {
       if (blocked && !blocked.allowed) {
         return rateLimited(request, reply, blocked.retryAfterMs);
       }
+      if (
+        ctx.settings &&
+        !(await ctx.settings.get<boolean>("signup.enabled"))
+      ) {
+        return sendError(
+          request,
+          reply,
+          403,
+          "Sign-ups are paused right now. Ask an admin.",
+        );
+      }
       const { invite, username, password } = request.body;
       const login = await accounts.signUp(invite, username, password, { ip });
       if (!login) {
@@ -159,20 +170,27 @@ export function registerAuthRoutes(ctx: HttpContext): void {
       // A fresh account starts with one chat so there is something to join in
       // with. Best effort: a failure here must never fail the signup.
       try {
-        const welcome = await channels.create(login.account.id, {
-          type: "chat",
-          name: "General",
-        });
-        await audit(request, {
-          action: "channel.created",
-          actorType: "account",
-          actorId: login.account.id,
-          actorLabel: login.account.username,
-          targetType: "channel",
-          targetId: welcome.id,
-          targetLabel: welcome.name,
-          details: { type: welcome.type, welcome: true },
-        });
+        const welcomeOn =
+          !ctx.settings ||
+          (await ctx.settings.get<boolean>("welcome_chat.enabled"));
+        const welcome = !welcomeOn
+          ? null
+          : await channels.create(login.account.id, {
+              type: "chat",
+              name: "General",
+            });
+        if (welcome) {
+          await audit(request, {
+            action: "channel.created",
+            actorType: "account",
+            actorId: login.account.id,
+            actorLabel: login.account.username,
+            targetType: "channel",
+            targetId: welcome.id,
+            targetLabel: welcome.name,
+            details: { type: welcome.type, welcome: true },
+          });
+        }
       } catch (error) {
         request.log.warn({ err: error }, "Could not create the welcome chat");
       }
@@ -188,14 +206,20 @@ export function registerAuthRoutes(ctx: HttpContext): void {
   );
 
   server.get("/api/v1/auth/me", async (request, reply) => {
-    const auth = await requireAccount(request, reply, { csrf: false });
+    const auth = await requireAccount(request, reply, {
+      csrf: false,
+      allowAdmin: true,
+    });
     if (!auth) return reply;
     reply.header("Cache-Control", "no-store");
     return sessionBody(auth.account, auth.session.csrfToken);
   });
 
   server.post("/api/v1/auth/logout", async (request, reply) => {
-    const auth = await requireAccount(request, reply, { csrf: true });
+    const auth = await requireAccount(request, reply, {
+      csrf: true,
+      allowAdmin: true,
+    });
     if (!auth) return reply;
     await accounts.logout(auth.session.id);
     await audit(request, { action: "account.logout", ...accountActor(auth) });

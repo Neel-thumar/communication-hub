@@ -1,5 +1,6 @@
 import type { Account } from "@hub/domain";
 import { ForbiddenError, InputError, NotFoundError } from "./errors.js";
+import type { SettingsService } from "./settings.js";
 import { normalizeUuid } from "./uuid.js";
 
 /** What an account may own unless an admin sets its own limit. */
@@ -35,16 +36,31 @@ export interface PlatformStats {
     readonly suspended: number;
     readonly admins: number;
     readonly signupsLast7Days: number;
+    readonly signupsLast30Days: number;
+    /** Distinct accounts that signed in during the last 7 days. */
+    readonly activeLast7Days: number;
   };
   readonly devices: { readonly total: number; readonly active: number };
   readonly channels: {
     readonly total: number;
     readonly active: number;
     readonly encrypted: number;
+    readonly chat: number;
+    readonly json: number;
   };
   readonly guests: number;
   readonly messages: number;
+  readonly messagesLast24h: number;
   readonly openReports: number;
+  /** Invitations that can still be used. */
+  readonly openInvitations: number;
+  /** One entry per day for the last 14 days, oldest first (UTC dates). */
+  readonly daily: readonly {
+    readonly date: string;
+    readonly signups: number;
+    readonly messages: number;
+    readonly signIns: number;
+  }[];
   /** Audit events in the last 24 hours by action, most frequent first. */
   readonly events24h: readonly { action: string; count: number }[];
 }
@@ -133,7 +149,21 @@ export class PlatformService {
   constructor(
     private readonly repo: PlatformRepository,
     private readonly now: () => Date = () => new Date(),
+    /** Source of the default limits; without it the built-in 50 apply. */
+    private readonly settings?: Pick<SettingsService, "get">,
   ) {}
+
+  /** The limits an account gets unless an admin set its own. */
+  async defaults(): Promise<{ maxDevices: number; maxChannels: number }> {
+    if (!this.settings) {
+      return { maxDevices: defaultMaxDevices, maxChannels: defaultMaxChannels };
+    }
+    const [maxDevices, maxChannels] = await Promise.all([
+      this.settings.get<number>("limits.default_devices"),
+      this.settings.get<number>("limits.default_channels"),
+    ]);
+    return { maxDevices, maxChannels };
+  }
 
   list(limit = 200): Promise<AccountOverview[]> {
     if (!Number.isInteger(limit) || limit < 1 || limit > 500) {
@@ -208,10 +238,11 @@ export class PlatformService {
   async assertRoom(ownerId: string, kind: QuotaKind): Promise<void> {
     const usage = await this.repo.usage(uuid(ownerId, "Account not found."));
     if (!usage) throw new NotFoundError("Account not found.");
+    const defaults = await this.defaults();
     const limit =
       kind === "devices"
-        ? (usage.maxDevices ?? defaultMaxDevices)
-        : (usage.maxChannels ?? defaultMaxChannels);
+        ? (usage.maxDevices ?? defaults.maxDevices)
+        : (usage.maxChannels ?? defaults.maxChannels);
     const used = kind === "devices" ? usage.deviceCount : usage.channelCount;
     if (used >= limit) {
       throw new ForbiddenError(

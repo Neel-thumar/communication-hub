@@ -179,24 +179,11 @@ describe("channel reports", () => {
   });
 });
 
-describe("platform numbers", () => {
-  it("shows counts and recent events on the Operations page", async () => {
-    window.history.pushState({}, "", "/operations");
+describe("admin dashboard", () => {
+  it("shows platform-wide counts, the 14-day chart and recent events", async () => {
+    window.history.pushState({}, "", "/dashboard");
     const api = fakeApi({
       me: vi.fn().mockResolvedValue(admin),
-      operations: vi.fn(() =>
-        Promise.resolve({
-          liveEnabled: false,
-          live: { connectionLimit: 10, subscriptions: 0, devices: [] },
-          storage: {
-            messagesBytes: 0,
-            auditBytes: 0,
-            auditRetentionDays: 30,
-            moreChannels: false,
-            channels: [],
-          },
-        }),
-      ),
       platformStats: vi.fn(() =>
         Promise.resolve({
           accounts: {
@@ -205,21 +192,136 @@ describe("platform numbers", () => {
             suspended: 1,
             admins: 1,
             signupsLast7Days: 2,
+            signupsLast30Days: 3,
+            activeLast7Days: 2,
           },
           devices: { total: 9, active: 8 },
-          channels: { total: 5, active: 5, encrypted: 2 },
+          channels: { total: 5, active: 5, encrypted: 2, chat: 4, json: 1 },
           guests: 1,
           messages: 123,
+          messagesLast24h: 7,
           openReports: 1,
+          openInvitations: 2,
+          daily: [
+            { date: "2026-12-13", signups: 1, messages: 4, signIns: 2 },
+            { date: "2026-12-14", signups: 0, messages: 3, signIns: 1 },
+          ],
           events24h: [{ action: "account.suspended", count: 2 }],
         }),
       ),
     });
     render(<App api={api} />);
-    expect(await screen.findByText("123")).toBeVisible();
-    expect(screen.getByText(/1 suspended · 2 new this week/)).toBeVisible();
+    expect(await screen.findByText("123 stored in total")).toBeVisible();
+    expect(screen.getByText(/1 suspended account/)).toBeVisible();
     expect(screen.getByText(/2 encrypted/)).toBeVisible();
     expect(screen.getByText("Account suspended")).toBeVisible();
+    // The chart switches metric and keeps a table for screen readers.
+    await userEvent.click(screen.getByRole("button", { name: "New accounts" }));
+    expect(screen.getByText("1 in total (UTC days)")).toBeVisible();
+  });
+});
+
+describe("settings page", () => {
+  const setting = (over: object) => ({
+    key: "signup.enabled",
+    group: "access" as const,
+    label: "Allow sign-ups",
+    description: "Invitation links work.",
+    type: "boolean" as const,
+    value: true,
+    default: true,
+    isDefault: true,
+    updatedAt: null,
+    updatedBy: null,
+    ...over,
+  });
+
+  it("saves only what changed and shows the stored result", async () => {
+    window.history.pushState({}, "", "/settings");
+    const updateSettings = vi.fn(() =>
+      Promise.resolve([
+        setting({
+          value: false,
+          isDefault: false,
+          updatedAt: new Date().toISOString(),
+          updatedBy: "neel",
+        }),
+        setting({
+          key: "limits.default_devices",
+          group: "limits" as const,
+          label: "Default device limit",
+          type: "integer" as const,
+          value: 50,
+          default: 50,
+          min: 0,
+          max: 10000,
+        }),
+      ]),
+    );
+    const api = fakeApi({
+      me: vi.fn().mockResolvedValue(admin),
+      listSettings: vi.fn(() =>
+        Promise.resolve([
+          setting({}),
+          setting({
+            key: "limits.default_devices",
+            group: "limits" as const,
+            label: "Default device limit",
+            type: "integer" as const,
+            value: 50,
+            default: 50,
+            min: 0,
+            max: 10000,
+          }),
+        ]),
+      ),
+      updateSettings,
+    });
+    render(<App api={api} />);
+    const save = await screen.findByRole("button", { name: "Save" });
+    expect(save).toBeDisabled();
+
+    await userEvent.click(
+      screen.getByRole("switch", { name: "Allow sign-ups" }),
+    );
+    expect(screen.getByText("Unsaved")).toBeVisible();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Save 1 change" }),
+    );
+
+    expect(updateSettings).toHaveBeenCalledWith({ "signup.enabled": false });
+    expect(await screen.findByText("Changed")).toBeVisible();
+    expect(
+      screen.getByRole("switch", { name: "Allow sign-ups" }),
+    ).toHaveAttribute("aria-checked", "false");
+  });
+
+  it("blocks an out-of-range number before it reaches the server", async () => {
+    window.history.pushState({}, "", "/settings");
+    const api = fakeApi({
+      me: vi.fn().mockResolvedValue(admin),
+      listSettings: vi.fn(() =>
+        Promise.resolve([
+          setting({
+            key: "limits.default_devices",
+            group: "limits" as const,
+            label: "Default device limit",
+            type: "integer" as const,
+            value: 50,
+            default: 50,
+            min: 0,
+            max: 10000,
+          }),
+        ]),
+      ),
+    });
+    render(<App api={api} />);
+    const input = await screen.findByLabelText("Default device limit");
+    await userEvent.clear(input);
+    await userEvent.type(input, "99999");
+    expect(
+      screen.getByRole("button", { name: "Save 1 change" }),
+    ).toBeDisabled();
   });
 });
 

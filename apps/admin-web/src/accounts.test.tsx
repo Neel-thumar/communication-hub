@@ -30,31 +30,72 @@ const link = (overrides = {}) => ({
 });
 
 describe("navigation by role", () => {
-  it("shows People, Security and Operations to an admin and loads the audit log", async () => {
-    const api = fakeApi({ me: vi.fn().mockResolvedValue(admin) });
+  it("gives an admin only platform pages, never devices or chats", async () => {
+    const api = fakeApi({
+      me: vi.fn().mockResolvedValue(admin),
+      platformStats: vi.fn(() => new Promise<never>(() => {})),
+    });
     render(<App api={api} />);
-    await screen.findByRole("heading", { name: /Welcome back, neel/ });
+    await screen.findByRole("heading", { name: "Dashboard" });
+    expect(window.location.pathname).toBe("/dashboard");
     const nav = screen.getByRole("navigation", { name: "Main" });
-    for (const name of ["People", "Security", "Operations"]) {
+    for (const name of [
+      "Dashboard",
+      "Users",
+      "Settings",
+      "Audit trail",
+      "System",
+    ]) {
       expect(within(nav).getByRole("link", { name })).toBeVisible();
     }
-    await waitFor(() => expect(api.listAuditEvents).toHaveBeenCalled());
+    for (const name of [
+      "Devices",
+      "Channels",
+      "Credentials",
+      "Messages",
+      "Overview",
+    ]) {
+      expect(within(nav).queryByRole("link", { name })).toBeNull();
+    }
+    expect(api.listDevices).not.toHaveBeenCalled();
   });
 
-  it("hides them from a user and never calls admin-only endpoints", async () => {
+  it.each(["/overview", "/devices", "/channels"])(
+    "sends an admin who opens %s to the dashboard",
+    async (path) => {
+      window.history.pushState({}, "", path);
+      const api = fakeApi({
+        me: vi.fn().mockResolvedValue(admin),
+        platformStats: vi.fn(() => new Promise<never>(() => {})),
+      });
+      render(<App api={api} />);
+      await screen.findByRole("heading", { name: "Dashboard" });
+      expect(window.location.pathname).toBe("/dashboard");
+      expect(api.listDevices).not.toHaveBeenCalled();
+    },
+  );
+
+  it("hides the admin pages from a user and never calls admin-only endpoints", async () => {
     const api = fakeApi({ me: vi.fn().mockResolvedValue(user) });
     render(<App api={api} />);
     await screen.findByRole("heading", { name: /Welcome back, alice/ });
     const nav = screen.getByRole("navigation", { name: "Main" });
-    for (const name of ["People", "Security", "Operations"]) {
+    for (const name of [
+      "Dashboard",
+      "Users",
+      "Settings",
+      "Audit trail",
+      "System",
+    ]) {
       expect(within(nav).queryByRole("link", { name })).toBeNull();
     }
     expect(within(nav).getByRole("link", { name: "Devices" })).toBeVisible();
     expect(api.listAuditEvents).not.toHaveBeenCalled();
     expect(api.operations).not.toHaveBeenCalled();
+    expect(api.platformStats).not.toHaveBeenCalled();
   });
 
-  it.each(["/people", "/security", "/operations"])(
+  it.each(["/people", "/security", "/operations", "/dashboard", "/settings"])(
     "sends a user who opens %s to the overview",
     async (path) => {
       window.history.pushState({}, "", path);

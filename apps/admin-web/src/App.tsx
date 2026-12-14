@@ -19,6 +19,8 @@ import { CredentialsPage } from "./pages/CredentialsPage";
 import { DevicesPage } from "./pages/DevicesPage";
 import { LoginPage } from "./pages/LoginPage";
 import { MessagesPage } from "./pages/MessagesPage";
+import { AdminDashboardPage } from "./pages/AdminDashboardPage";
+import { SettingsPage } from "./pages/SettingsPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { PeoplePage } from "./pages/PeoplePage";
 import { JoinPage } from "./pages/JoinPage";
@@ -59,7 +61,22 @@ function Gate() {
 
   if (state.status === "anonymous") return <LoginPage notice={state.notice} />;
 
-  const isAdmin = state.account.role === "admin";
+  // Admins run the platform (dashboard, users, settings); members use devices
+  // and chats. The API enforces the same split, so this is only the map.
+  if (state.account.role === "admin") {
+    return (
+      <Routes>
+        <Route element={<Layout />}>
+          <Route path="dashboard" element={<AdminDashboardPage />} />
+          <Route path="people" element={<PeoplePage />} />
+          <Route path="settings" element={<SettingsPage />} />
+          <Route path="security" element={<SecurityPage />} />
+          <Route path="operations" element={<OperationsPage />} />
+          <Route path="*" element={<Navigate to="/dashboard" replace />} />
+        </Route>
+      </Routes>
+    );
+  }
   return (
     <Routes>
       <Route element={<Layout />}>
@@ -70,13 +87,6 @@ function Gate() {
         <Route path="channels" element={<ChannelsPage />} />
         <Route path="access" element={<AccessPage />} />
         <Route path="messages" element={<MessagesPage />} />
-        {isAdmin ? (
-          <>
-            <Route path="people" element={<PeoplePage />} />
-            <Route path="security" element={<SecurityPage />} />
-            <Route path="operations" element={<OperationsPage />} />
-          </>
-        ) : null}
         <Route path="*" element={<Navigate to="/overview" replace />} />
       </Route>
     </Routes>

@@ -463,7 +463,24 @@ async function decrypt(keyB64, envelope) {
             [
               ep("GET", "/admin/stats"),
               "–",
-              "Admin: counts (accounts, devices, channels, messages, guests, open reports) and audit events of the last 24 h. No content.",
+              "Admin: counts (accounts, devices, channels, messages, guests, open reports, invitations), a 14-day daily series and audit events of the last 24 h. No content.",
+            ],
+            [
+              ep("GET", "/admin/settings"),
+              "–",
+              "Admin: every platform flag with its type, range, default and current value.",
+            ],
+            [
+              ep("PATCH", "/admin/settings"),
+              <>
+                <Code>{'{"changes": {"signup.enabled": false}}'}</Code>
+              </>,
+              "Admin: change flags (all or nothing, audited). Applies within seconds, no restart.",
+            ],
+            [
+              ep("GET", "/public-config"),
+              "–",
+              "No sign-in: whether sign-up is open, whether the hub is read-only, and the admin's notice.",
             ],
             [
               ep("GET", "/admin/reports"),

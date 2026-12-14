@@ -4,12 +4,14 @@ import type {
   MessagePage,
   AccountOverview,
   ReportView,
+  SettingView,
 } from "@hub/application";
 import {
   toMessageDto,
   type AccountDto,
   type AdminAccountDto,
   type ReportDto,
+  type SettingDto,
   type BlockDto,
   type GuestDto,
   type InviteDto,
@@ -216,3 +218,21 @@ export function toMessageList(page: MessagePage): MessageListResponse {
 }
 
 export { toMessageDto };
+
+export function toSettingDto(view: SettingView): SettingDto {
+  const def = view.definition;
+  return {
+    key: def.key,
+    group: def.group,
+    label: def.label,
+    description: def.description,
+    type: def.type,
+    value: view.value,
+    default: def.default,
+    isDefault: view.isDefault,
+    ...(def.type === "integer" && { min: def.min, max: def.max }),
+    ...(def.type === "text" && { maxLength: def.maxLength }),
+    updatedAt: view.updatedAt?.toISOString() ?? null,
+    updatedBy: view.updatedByName,
+  };
+}

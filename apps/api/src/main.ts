@@ -10,6 +10,7 @@ import {
   MessageService,
   PairingService,
   PlatformService,
+  SettingsService,
   TokenBucketLimiter,
 } from "@hub/application";
 import { HmacCredentialSecrets, ScryptPasswordHasher } from "@hub/auth";
@@ -27,6 +28,7 @@ import {
   PostgresMessageRepository,
   PostgresPairingRepository,
   PostgresPlatformRepository,
+  PostgresSettingsRepository,
   PostgresReceiptRepository,
   readPostgresStorage,
 } from "@hub/persistence-postgres";
@@ -97,7 +99,12 @@ async function main() {
   // through the server once that has been created.
   const audit = new AuditService(new PostgresAuditRepository(pool), logger);
 
-  const platform = new PlatformService(new PostgresPlatformRepository(pool));
+  const settings = new SettingsService(new PostgresSettingsRepository(pool));
+  const platform = new PlatformService(
+    new PostgresPlatformRepository(pool),
+    () => new Date(),
+    settings,
+  );
 
   const server = buildServer({
     checkReadiness: () => checkPostgres(pool),
@@ -105,6 +112,7 @@ async function main() {
     devices: new DeviceRegistry(new PostgresDeviceRepository(pool), platform),
     channels: new ChannelService(channelRepository, platform),
     platform,
+    settings,
     pairing: new PairingService(
       new PostgresPairingRepository(pool),
       credentials,

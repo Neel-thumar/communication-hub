@@ -29,6 +29,7 @@ const known: Record<string, Description> = {
   "account.password_reset": { title: "Password reset", tone: "amber" },
   "channel.reported": { title: "Channel reported", tone: "amber" },
   "report.resolved": { title: "Report resolved", tone: "slate" },
+  "settings.changed": { title: "Settings changed", tone: "amber" },
   "signup_link.created": { title: "Invitation created", tone: "indigo" },
   "signup_link.revoked": { title: "Invitation revoked", tone: "amber" },
   "device.registered": { title: "Device registered", tone: "indigo" },

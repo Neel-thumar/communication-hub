@@ -52,37 +52,23 @@ function Stat({
 
 export function OverviewPage() {
   const api = useApi();
-  const { state } = useAuth();
   const loadStatus = useCallback(() => api.status(), [api]);
   const loadDevices = useCallback(() => api.listDevices(), [api]);
   const loadChannels = useCallback(() => api.listChannels(), [api]);
   const loadCredentials = useCallback(() => api.listCredentials(), [api]);
+  const { state } = useAuth();
   const status = useResource(loadStatus);
   const devices = useResource(loadDevices);
   const channels = useResource(loadChannels);
   const credentials = useResource(loadCredentials);
   const loadAssignments = useCallback(() => api.listAssignments(), [api]);
   const assignments = useResource(loadAssignments);
-  const isAdmin =
-    state.status === "authenticated" && state.account.role === "admin";
-  // The audit log is admin only: other people never trigger the call.
-  const loadFailedSignIns = useCallback(
-    () =>
-      isAdmin
-        ? api.listAuditEvents({ action: "account.login.failed", limit: 100 })
-        : Promise.resolve({ events: [], nextCursor: null }),
-    [api, isAdmin],
-  );
-  // Best effort: the dashboard stays useful if the audit log can't be read.
-  const failedSignIns = useResource(loadFailedSignIns);
-
   const refresh = () => {
     status.reload();
     devices.reload();
     channels.reload();
     credentials.reload();
     assignments.reload();
-    failedSignIns.reload();
   };
 
   const now = new Date();
@@ -125,11 +111,6 @@ export function OverviewPage() {
             ok: true,
             detail: "The API and database are working.",
           };
-
-  const recentFailures =
-    failedSignIns.data?.events.filter(
-      (e) => now.getTime() - new Date(e.occurredAt).getTime() < 86_400_000,
-    ) ?? [];
 
   const loaded = devices.data && channels.data && credentials.data;
   const setupSteps = [
@@ -293,29 +274,6 @@ export function OverviewPage() {
           </li>
         </ul>
       </Card>
-
-      {recentFailures.length > 0 && (
-        <Card className="mt-6 p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-semibold text-slate-900">
-                Failed sign-ins
-              </h2>
-              <p className="text-sm text-slate-500">
-                {recentFailures.length >= 100 ? "100+" : recentFailures.length}{" "}
-                in the last 24 hours. Most recent{" "}
-                {formatRelative(recentFailures[0]?.occurredAt ?? "", now)}.
-              </p>
-            </div>
-            <Link
-              to="/security?filter=failed"
-              className="text-sm font-medium text-indigo-600 hover:underline"
-            >
-              Review
-            </Link>
-          </div>
-        </Card>
-      )}
 
       {loaded && setupSteps.some((s) => !s.done) && (
         <Card className="mt-6 p-5">

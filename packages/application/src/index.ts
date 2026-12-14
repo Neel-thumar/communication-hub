@@ -12,6 +12,7 @@ export * from "./members.js";
 export * from "./pairing.js";
 export * from "./platform.js";
 export * from "./rate-limit.js";
+export * from "./settings.js";
 export { ForbiddenError, InputError, NotFoundError } from "./errors.js";
 
 /** Every method is scoped to one owner; another account's device is "not found". */

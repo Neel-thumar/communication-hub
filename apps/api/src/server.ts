@@ -13,6 +13,7 @@ import { registerHealthRoutes } from "./http/routes/health.js";
 import { registerAccessRoutes } from "./http/routes/access.js";
 import { registerInviteRoutes } from "./http/routes/invites.js";
 import { registerMemberRoutes } from "./http/routes/members.js";
+import { registerSettingsRoutes } from "./http/routes/settings.js";
 import { registerPairingRoutes } from "./http/routes/pairing.js";
 import { registerViewRoutes } from "./http/routes/view.js";
 import { registerMessageRoutes } from "./http/routes/messages.js";
@@ -77,6 +78,7 @@ export function buildServer(options: ServerOptions) {
   registerAccessRoutes(ctx);
   registerAuthRoutes(ctx);
   registerAdminRoutes(ctx);
+  registerSettingsRoutes(ctx);
   registerAuditRoutes(ctx);
   registerCredentialRoutes(ctx);
   registerChannelRoutes(ctx);

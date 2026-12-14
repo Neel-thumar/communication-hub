@@ -1,4 +1,3 @@
-import { PlatformStatsCard } from "../components/PlatformStatsCard";
 import { useCallback } from "react";
 import { errorMessage } from "../components/dialogs";
 import { RefreshIcon } from "../components/icons";
@@ -28,7 +27,7 @@ export function OperationsPage() {
   return (
     <>
       <PageHeader
-        title="Operations"
+        title="System"
         description="Live device connections, PostgreSQL storage, and retention. Updates on request only."
         actions={
           <Button onClick={reload} loading={loading}>
@@ -45,7 +44,6 @@ export function OperationsPage() {
         </Card>
       ) : (
         <div className="space-y-6">
-          <PlatformStatsCard />
           <Card>
             <div className="border-b border-slate-200 px-5 py-4">
               <h2 className="font-semibold text-slate-900">Live connections</h2>

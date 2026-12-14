@@ -74,3 +74,8 @@ Purpose: Hold the canonical ordered dbmate migrations.
 
 - Does: `pairing_codes` (keyed hash of the code, owner, device, scopes, ttl, expiry, used_at); cascades with the account and the device.
 - Careful: Additive, safe on Neon. Down drops the table.
+
+### 20261214000100_app_settings.sql
+
+- Does: `app_settings(key, value jsonb, updated_at, updated_by)` seeded with today's behaviour (sign-up, guests, pairing, welcome chat on; default limits 50; read-only off).
+- Careful: Additive, safe on Neon. Keys are validated by the application, not the table, so new flags need no migration. Down drops the table.

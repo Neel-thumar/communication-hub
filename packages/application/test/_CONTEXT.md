@@ -40,3 +40,7 @@ Purpose: Verify application rules without PostgreSQL.
 ### audit.test.mjs
 
 - Does: With an in-memory repository: unknown actions, label clipping, secret-key stripping, size caps, `record` swallowing storage errors, list validation and paging, purge batching.
+
+### settings-service.test.mjs
+
+- Does: Default fallback for missing or invalid rows, batch validation before saving, change detection, last-known value when the database fails, and `PlatformService.assertRoom` using the settings default but a personal limit first.

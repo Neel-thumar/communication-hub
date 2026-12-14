@@ -68,7 +68,7 @@ export function OverviewDoc() {
             ],
             [
               "Account",
-              "A person who signs in to the console (cookie session; signup is by invitation) and owns devices, channels and tokens. You see only your own. Admins also manage invitations but never see other people's messages. Signed-in people can read their channels but cannot publish.",
+              "A person who signs in to the console (cookie session; signup is by invitation) and owns devices, channels and tokens. You see only your own. Admins are operators only: they manage invitations, users and settings, cannot own devices or chats, and never see other people's messages. Signed-in people can read their channels but cannot publish.",
             ],
           ]}
         />

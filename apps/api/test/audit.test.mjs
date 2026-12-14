@@ -8,7 +8,6 @@ const credentialId = "33333333-3333-4333-8333-333333333333";
 const channelId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const csrf = "csrf-value";
 const cookie = "hub_session=hubs_token";
-const adminHeaders = { cookie, "x-csrf-token": csrf };
 
 const device = {
   id: deviceId,
@@ -127,7 +126,10 @@ test("state-changing account actions are audited with the acting account and cli
       method,
       url,
       payload,
-      headers: adminHeaders,
+      headers: {
+        cookie: "hub_session=hubs_user",
+        "x-csrf-token": csrf,
+      },
       remoteAddress: "10.0.0.5",
     });
 
@@ -156,8 +158,8 @@ test("state-changing account actions are audited with the acting account and cli
   );
   for (const event of recorded) {
     assert.equal(event.actorType, "account");
-    assert.equal(event.actorId, "a1");
-    assert.equal(event.actorLabel, "root");
+    assert.equal(event.actorId, "u1");
+    assert.equal(event.actorLabel, "pat");
     assert.equal(event.ip, "10.0.0.5");
   }
   assert.equal(

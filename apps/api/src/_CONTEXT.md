@@ -9,6 +9,7 @@ Purpose: Wire the HTTP/WebSocket server and trusted local operator commands to i
 ### main.ts
 
 - Does: Composition root; wires services, pool, conditional live upgrades, Operations WebSocket availability/storage snapshot, production bundle path and hourly audit purge. Closes pool on shutdown.
+- How: `SettingsService` (DB-backed flags) is built here and passed to both `PlatformService` (default limits) and the server.
 - How: `MessageService` and `LiveHub` need each other, so `hubRef` is filled after the hub exists. `logRef` does the same for the audit logger (the server logger exists only after `buildServer`). The `live` notifier passed to the server is how REST revoke/disable cuts open sockets at once.
 - Careful: Limits are per process: login 10 burst + 1/6 s per address, auth failures 20 + 1/3 s, publish 60 + 20/s per credential.
 

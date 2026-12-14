@@ -45,6 +45,17 @@ export function registerPairingRoutes(ctx: HttpContext): void {
     async (request, reply) => {
       const auth = await requireAccount(request, reply, { csrf: true });
       if (!auth) return reply;
+      if (
+        ctx.settings &&
+        !(await ctx.settings.get<boolean>("pairing.enabled"))
+      ) {
+        return sendError(
+          request,
+          reply,
+          403,
+          "Pairing codes are switched off right now. Connect with a token instead.",
+        );
+      }
       const { scopes, ttlDays } = request.body;
       const made = await pairing.create(auth.account.id, request.params.id, {
         ...(scopes !== undefined && { scopes }),
@@ -89,6 +100,17 @@ export function registerPairingRoutes(ctx: HttpContext): void {
       const blocked = limits?.authFailures.peek(ip);
       if (blocked && !blocked.allowed) {
         return rateLimited(request, reply, blocked.retryAfterMs);
+      }
+      if (
+        ctx.settings &&
+        !(await ctx.settings.get<boolean>("pairing.enabled"))
+      ) {
+        return sendError(
+          request,
+          reply,
+          403,
+          "Pairing codes are switched off right now. Connect with a token instead.",
+        );
       }
       const paired = await pairing.redeem(request.body.code);
       if (!paired) {

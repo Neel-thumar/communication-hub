@@ -44,7 +44,7 @@ Purpose: Reusable UI building blocks and the app shell.
 
 ### Layout.tsx
 
-- Does: Sidebar (top bar on mobile) with navigation (Overview at `/overview`, Devices, Credentials, Channels, Access, Messages; People, Security and Operations only for admins), the signed-in account with its role, sign out, and a Docs link (new tab, to `/docs`). Renders the page through `<Outlet>`.
+- Does: Sidebar (top bar on mobile) with role-specific navigation: members get Overview, Set up a device, Devices, Channels and Advanced (Credentials, Access, Messages); admins get only Dashboard, Users, Settings, Audit trail and System (`userOnly` / `adminOnly` flags on each item). A `NoticeBanner` (from `publicConfig`) shows read-only mode and the admin's notice above every page, the signed-in account with its role, sign out, and a Docs link (new tab, to `/docs`). Renders the page through `<Outlet>`.
 
 ### icons.tsx
 
@@ -63,9 +63,9 @@ Purpose: Reusable UI building blocks and the app shell.
 
 - Does: The shared "shown once, copy it" box for invitation links and guest tokens.
 
-### AccountActions.tsx, ReportsCard.tsx, PlatformStatsCard.tsx, ChannelReport.tsx
+### AccountActions.tsx, ReportsCard.tsx, ChannelReport.tsx
 
-- Does: People page admin pieces. `AccountActions` is the row menu for a user (limits dialog, one-time reset link, suspend with confirmation, reactivate, delete that needs the username typed); admins and the signed-in person show "Command line only". `ReportsCard` lists reports (metadata only) with dismiss and disable. `PlatformStatsCard` (Operations page) shows counts and 24 h events. `ChannelReport` is the member's "Report this channel" form (not shown to the owner).
+- Does: People page admin pieces. `AccountActions` is the row menu for a user (limits dialog, one-time reset link, suspend with confirmation, reactivate, delete that needs the username typed); admins and the signed-in person show "Command line only". `ReportsCard` lists reports (metadata only) with dismiss and disable. `ChannelReport` is the member's "Report this channel" form (not shown to the owner).
 
 ### ChannelEncryption.tsx
 

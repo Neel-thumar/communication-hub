@@ -32,8 +32,13 @@ Purpose: Define device, credential, and admin operations independently of Postgr
 
 ### platform.ts
 
-- Does: `PlatformService` (admin side beyond signup): `list` (accounts with limits and usage counts), `setStatus` (suspend or reactivate users, never yourself or admins), `setQuotas` (0-10000, null = default), `deleteAccount` (users only), `assertRoom(ownerId, "devices"|"channels")` (the quota gate used by `DeviceRegistry.register` and `ChannelService.create`; `ForbiddenError` at the limit), `stats`, `report`, `listReports`, `resolveReport`. Defaults 50 devices and 50 channels.
+- Does: `PlatformService` (admin side beyond signup): `list` (accounts with limits and usage counts), `setStatus` (suspend or reactivate users, never yourself or admins), `setQuotas` (0-10000, null = default), `deleteAccount` (users only), `assertRoom(ownerId, "devices"|"channels")` (the quota gate used by `DeviceRegistry.register` and `ChannelService.create`; `ForbiddenError` at the limit), `stats`, `report`, `listReports`, `resolveReport`. Default limits come from the `limits.default_*` settings via `defaults()` (50 each without a settings service). `stats` also returns 14-day daily series, 7/30-day signups, active accounts, messages in 24 h, channel types and open invitations.
 - Careful: Returns counts or the reporter's own words, never channel names or messages. The quota check is count-then-insert, not a lock: two simultaneous creates can overshoot by one.
+
+### settings.ts
+
+- Does: Platform flags as data. `settingDefinitions` is the registry (key, group, type boolean/integer/text, default, range, label, description); the DB stores values only. `SettingsService`: `get(key)` (cached 5 s per process; an invalid or missing row reads as the default; a DB failure keeps the last known value), `publicConfig`, `list` (fresh), `update(actorId, {key: value})` (validates the whole batch, saves together, returns only real changes for the audit trail).
+- Careful: Cache is per process, so another API replica sees a change within about 5 s. Adding a flag needs no migration (a missing row = default). Never put secrets in a setting.
 
 ### accounts.ts
 

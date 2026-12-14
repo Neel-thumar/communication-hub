@@ -1,4 +1,3 @@
-import { defaultMaxChannels, defaultMaxDevices } from "@hub/application";
 import type {
   AccountListResponse,
   CreateSignupLinkResponse,
@@ -24,8 +23,7 @@ export function registerAdminRoutes(ctx: HttpContext): void {
     const body: AccountListResponse = {
       accounts: (await platform.list()).map(toAdminAccountDto),
       defaults: {
-        maxDevices: defaultMaxDevices,
-        maxChannels: defaultMaxChannels,
+        ...(await platform.defaults()),
       },
     };
     reply.header("Cache-Control", "no-store");
@@ -229,6 +227,7 @@ export function registerAdminRoutes(ctx: HttpContext): void {
     const body: PlatformStatsResponse = await platform.stats().then((s) => ({
       ...s,
       events24h: [...s.events24h],
+      daily: [...s.daily],
     }));
     reply.header("Cache-Control", "no-store");
     return body;

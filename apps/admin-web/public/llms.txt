@@ -53,7 +53,7 @@ F) NOTHING: only GET /health, /ready and the docs. Ask the human for case A or B
   non-null JSON up to maxPayloadBytes, max 65536 bytes, depth 32). Only the
   newest retentionCount messages are kept (default 30, max 1000).
 - Account: a person (role "user" or "admin"); owns devices, channels and tokens and
-  sees only its own. Signup is invite-only (admins create signup links).
+  sees only its own. Signup is invite-only (admins create signup links). Admin accounts only run the platform (dashboard, users, settings): they cannot own or use devices or chats.
 - Assignment: an account grants one of its devices one of its channels. A token reaches only its
   device's channels, optionally narrowed by allowedChannelIds (empty = all).
 
@@ -136,7 +136,7 @@ Everything here is scoped to the signed-in account: another account's resource i
 ## Admin-role endpoints (cookie of an account with role "admin"; others get 403)
 - GET /admin/operations, GET /admin/audit-events?limit=&before=&action=&prefix=
 - GET /admin/accounts (accounts + maxDevices/maxChannels (null = default) + deviceCount/channelCount + defaults), PATCH /admin/accounts/{id} {status?: active|disabled, maxDevices?, maxChannels?} (CSRF; users only, not yourself), DELETE /admin/accounts/{id} (CSRF, 204; removes the user's devices, channels, messages), POST /admin/accounts/{id}/reset-link (CSRF; {token, expiresAt, username}, shown once, 24 h; page /reset#<token>)
-- GET /admin/stats (counts and 24 h events), GET /admin/reports (metadata only), POST /admin/reports/{id}/resolve {action: dismiss|disable_channel} (CSRF)
+- GET /admin/stats (counts, 14-day series and 24 h events), GET|PATCH /admin/settings {changes:{key:value}} (platform flags, CSRF), GET /public-config (no auth), GET /admin/reports (metadata only), POST /admin/reports/{id}/resolve {action: dismiss|disable_channel} (CSRF)
 - Any account (not admin-only): POST /channels/{id}/report {reason} (CSRF, 204); POST /auth/reset {token,password} (public, 204)
 - Creating a device or channel past the account's limit is 403 ("You have reached your limit of N ...").
 - GET /admin/signup-links, POST /admin/signup-links {label?,maxUses?,ttlDays?} (CSRF; returns token once), DELETE /admin/signup-links/{id} (CSRF, 204)
