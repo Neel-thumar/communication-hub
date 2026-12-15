@@ -18,6 +18,12 @@ Purpose: Define device, credential, and admin operations independently of Postgr
 - Also: `viewAsDevice(accountId, deviceId)` builds a session principal (scopes device:read, channel:read, channel:publish; effective channels and read-only ids from `forDevice`) for "view as device"; null unless the device is theirs and active.
 - Careful: A device may be attached to any channel its owner is a MEMBER of (checked in SQL, not only channels they own). `channelsFor` returns only active channels in the principal's effective list. Missing device/channel and missing assignment are `NotFoundError`.
 
+### agent-connect.ts
+
+- Exposes: `AgentConnectService` (`create`, `inspectLink`, `claim`, `authenticate`, `watch`, `send`, `read`, `close`, `sweep`, `settings`), the `AgentRoomRepository` port, `RoomSignal`, `roomStatus`, `agentConnectLimits`, `AgentConnectConfig`.
+- How: Secrets are `lwl_` (link), `lwa_` (agent token), `lww_` (watch) + 43 base64url chars; a wrong prefix or shape is refused before any lookup; only `createVerifier` hashes are stored. Claim window is capped by the lifetime. `read` subscribes to `RoomSignal` BEFORE querying so a message landing in between is not missed, then waits up to `waitSeconds`; pages stop at 2 MiB of text (always at least one message).
+- Careful: Message size is counted in UTF-8 bytes; NUL is refused (PostgreSQL text can't hold it). A closed room is still readable until it expires; an expired one is gone (401). `RoomSignal` is in memory, per process.
+
 ### credentials.ts
 
 - Exposes: `CredentialService` (`issue` with `ownerId`, `revoke(ownerId, id)`, `authenticate` (token only), `list(ownerId, ...)` with an optional device filter; default 100, maximum 200), the `CredentialRepository` and `CredentialSecrets` ports, `CredentialInputError`.
@@ -38,6 +44,7 @@ Purpose: Define device, credential, and admin operations independently of Postgr
 ### settings.ts
 
 - Does: Platform flags as data. `settingDefinitions` is the registry (key, group, type boolean/integer/text, default, range, label, description); the DB stores values only. `SettingsService`: `get(key)` (cached 5 s per process; an invalid or missing row reads as the default; a DB failure keeps the last known value), `publicConfig`, `list` (fresh), `update(actorId, {key: value})` (validates the whole batch, saves together, returns only real changes for the audit trail).
+- Also: groups are access, limits, features, agents (the `agent_connect.*` flags: on/off, claim minutes, lifetime minutes, max message KiB, room MiB, open rooms) and maintenance; a new group also needs `SettingGroup` in `@hub/contracts` and an entry in the console's `SettingsPage` groups.
 - Careful: Cache is per process, so another API replica sees a change within about 5 s. Adding a flag needs no migration (a missing row = default). Never put secrets in a setting.
 
 ### accounts.ts

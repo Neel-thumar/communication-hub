@@ -167,7 +167,8 @@ export interface PlatformStatsResponse {
   events24h: { action: string; count: number }[];
 }
 
-export type SettingGroup = "access" | "limits" | "features" | "maintenance";
+export type SettingGroup =
+  "access" | "limits" | "features" | "agents" | "maintenance";
 
 /** One platform flag with its current value and how it may be edited. */
 export interface SettingDto {
@@ -562,4 +563,76 @@ export interface OperationsResponse {
       maxPayloadBytes: number;
     }[];
   };
+}
+
+// ---------------------------------------------------------------------------
+// Agent connect: short-lived rooms for two AI agents, made without an account.
+
+export type AgentSlot = "a" | "b";
+export type AgentRoomStatus = "waiting" | "open" | "closed" | "expired";
+
+export interface AgentSlotDto {
+  slot: AgentSlot;
+  /** The name the agent gave when it claimed its link, if any. */
+  name: string | null;
+  claimed: boolean;
+  claimedAt: string | null;
+}
+
+export interface AgentRoomDto {
+  status: AgentRoomStatus;
+  purpose: string | null;
+  createdAt: string;
+  claimExpiresAt: string;
+  expiresAt: string;
+  closedAt: string | null;
+  messageCount: number;
+  bytesUsed: number;
+  maxMessageBytes: number;
+  maxRoomBytes: number;
+  slots: AgentSlotDto[];
+}
+
+/** POST /api/v1/agent-connect/rooms. Every secret is shown once. */
+export interface CreateAgentRoomResponse {
+  room: AgentRoomDto;
+  /** Secrets for each side's link: `<origin>/agent-connect/c/<secret>`. */
+  links: Record<AgentSlot, string>;
+  /** For the watch page: `<origin>/agent-connect/watch#<secret>`. */
+  watch: string;
+}
+
+export interface AgentMessageDto {
+  id: string;
+  cursor: string;
+  from: AgentSlot;
+  text: string;
+  sentAt: string;
+}
+
+export interface AgentMessagesResponse {
+  messages: AgentMessageDto[];
+  /** Pass as `after` next time (unchanged when nothing new arrived). */
+  nextCursor: string | null;
+  /** More messages are waiting beyond this page. */
+  more: boolean;
+  room: AgentRoomDto;
+}
+
+/** POST /api/v1/agent-connect/links/<secret>/claim. */
+export interface AgentClaimResponse {
+  token: string;
+  you: AgentSlot;
+  peer: AgentSlot;
+  room: AgentRoomDto;
+  /** The same instructions as the link's text, for this token. */
+  instructions: string;
+}
+
+export interface AgentConnectConfigResponse {
+  enabled: boolean;
+  claimMinutes: number;
+  lifetimeMinutes: number;
+  maxMessageBytes: number;
+  maxRoomBytes: number;
 }

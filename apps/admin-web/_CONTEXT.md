@@ -14,7 +14,7 @@ The public chat page lives in `src/chat/` (see its own note); the rest is the ad
 
 ### vite.config.ts
 
-- Does: Plugins, vitest (jsdom) settings, and a dev and preview proxy that forwards `/api` to `HUB_API_URL` (default `http://127.0.0.1:3000`).
+- Does: Plugins, vitest (jsdom) settings, and a dev and preview proxy that forwards `/api` and `/agent-connect/c/` (agent links, served by the API as text) to `HUB_API_URL` (default `http://127.0.0.1:3000`).
 - Careful: The proxy keeps the browser on one origin so the `SameSite=Strict`, `Path=/api/v1` admin cookie works; there is no CORS. Dev server listens on 127.0.0.1:5173 and preview on 4173.
 
 ### index.html, public/favicon.svg

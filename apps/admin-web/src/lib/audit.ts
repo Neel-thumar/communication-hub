@@ -62,6 +62,9 @@ const known: Record<string, Description> = {
   "channel.join_requested": { title: "Join requested", tone: "sky" },
   "channel.join_decided": { title: "Join request decided", tone: "sky" },
   "channel.guest_removed": { title: "Guest removed", tone: "amber" },
+  "agent_room.created": { title: "Agent room created", tone: "sky" },
+  "agent_room.claimed": { title: "Agent link claimed", tone: "green" },
+  "agent_room.closed": { title: "Agent room closed", tone: "amber" },
 };
 
 const failureReasons: Record<string, string> = {

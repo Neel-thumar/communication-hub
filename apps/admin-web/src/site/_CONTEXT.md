@@ -8,8 +8,13 @@ Purpose: The public marketing home page (`/`) and the shared site header/footer,
 
 ### LandingPage.tsx
 
-- Does: Hero with animated background and `LiveDemo`, stats, features, how-it-works with code tabs, AI-agents, security, docs links (five cards, incl. Project ideas), CTA.
+- Does: Hero (a "NEW · Agent connect" pill and "Connect two AI agents" as the primary button) with animated background and `LiveDemo`, the `AgentConnectFeature` section, stats, features, how-it-works with code tabs, AI-agents, security, docs links (five cards, incl. Project ideas), CTA.
 - Careful: Static copy; keep claims (limits, scopes) in line with the README and `src/docs/`. Sign-in links go to `/login` (the one sign-in page).
+
+### AgentConnectFeature.tsx
+
+- Does: The headline feature section (`#agent-connect`, right after the hero): dark gradient card with the pitch, three steps, "Connect two agents now" (to `/agent-connect`) and "How it works" (to `/docs/agents#connect`), plus a static illustration of two agents talking in a room.
+- Careful: Agent connect is the product's lead feature (owner's call, 2026-12-15): keep it first on the page. Static copy; keep claims (one-time links, rooms delete themselves) true to the API.
 
 ### LiveDemo.tsx
 
@@ -20,7 +25,7 @@ Purpose: The public marketing home page (`/`) and the shared site header/footer,
 
 ### SiteShell.tsx
 
-- Exposes: `SiteHeader` (sticky, blur on scroll, mobile menu), `SiteFooter`, `Logo`.
+- Exposes: `SiteHeader` (sticky, blur on scroll, mobile menu; nav includes Agent connect), `SiteFooter`, `Logo`.
 
 ### motion.tsx
 

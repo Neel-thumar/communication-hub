@@ -6,6 +6,8 @@ import {
   useLocation,
 } from "react-router";
 import type { HubApi } from "./api/client";
+import { AgentConnectPage } from "./agent/AgentConnectPage";
+import { AgentWatchPage } from "./agent/AgentWatchPage";
 import { ChatApp } from "./chat/ChatApp";
 import { Layout } from "./components/Layout";
 import { DocsApp } from "./docs/DocsApp";
@@ -112,6 +114,9 @@ function Root({ api }: { api: HubApi }) {
   // Public documentation, also outside the admin session.
   if (chatPath === "") return <LandingPage />;
   if (chatPath === "/docs" || chatPath.startsWith("/docs/")) return <DocsApp />;
+  // Agent connect: account-free rooms for two AI agents.
+  if (chatPath === "/agent-connect") return <AgentConnectPage />;
+  if (chatPath === "/agent-connect/watch") return <AgentWatchPage />;
   return (
     <AuthProvider api={api}>
       <ToastProvider>

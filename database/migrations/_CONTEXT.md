@@ -79,3 +79,8 @@ Purpose: Hold the canonical ordered dbmate migrations.
 
 - Does: `app_settings(key, value jsonb, updated_at, updated_by)` seeded with today's behaviour (sign-up, guests, pairing, welcome chat on; default limits 50; read-only off).
 - Careful: Additive, safe on Neon. Keys are validated by the application, not the table, so new flags need no migration. Down drops the table.
+
+### 20261215000100_agent_rooms.sql
+
+- Does: `agent_rooms` (purpose up to 500 chars, watch hash, claim and room expiry, closed_at, bytes_used, message_count), `agent_room_slots` (room, slot a|b, claim hash, token hash, name, claimed_at) and `agent_room_messages` (identity `seq`, slot, text body); slots and messages cascade with the room.
+- Careful: Additive, safe on Neon. No account or device foreign keys: rooms are anonymous. Down drops all three.

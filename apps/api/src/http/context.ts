@@ -1,5 +1,6 @@
 import {
   type AccountService,
+  type AgentConnectService,
   type AuditService,
   type NewAuditEvent,
   type AuthenticatedAccount,
@@ -77,6 +78,19 @@ export interface ServerOptions {
     | "resetPassword"
   >;
   pairing: Pick<PairingService, "create" | "redeem">;
+  /** Agent connect rooms; without it the /agent-connect routes are absent. */
+  agentConnect?: Pick<
+    AgentConnectService,
+    | "settings"
+    | "create"
+    | "inspectLink"
+    | "claim"
+    | "authenticate"
+    | "watch"
+    | "send"
+    | "read"
+    | "close"
+  >;
   platform: Pick<
     PlatformService,
     | "list"
@@ -121,6 +135,10 @@ export interface RateLimits {
   authFailures: TokenBucketLimiter;
   /** Publishing, per credential; shared with the WebSocket transport. */
   publish: TokenBucketLimiter;
+  /** Agent connect room creation, per client address. */
+  agentRooms?: TokenBucketLimiter;
+  /** Agent connect reads, per room side (and per watcher). */
+  agentReads?: TokenBucketLimiter;
 }
 
 export const sessionCookieName = "hub_session";
@@ -177,6 +195,7 @@ export interface HttpContext {
   platform: ServerOptions["platform"];
   settings: ServerOptions["settings"];
   pairing: ServerOptions["pairing"];
+  agentConnect: ServerOptions["agentConnect"];
   auditLog: ServerOptions["audit"];
   clientIp(request: FastifyRequest): string;
   /** Records an event with this request's client address. Never throws. */
@@ -439,6 +458,7 @@ export function createHttpContext(
     platform: options.platform,
     settings: options.settings,
     pairing: options.pairing,
+    agentConnect: options.agentConnect,
     auditLog: options.audit,
     clientIp,
     audit,

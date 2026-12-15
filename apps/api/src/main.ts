@@ -1,5 +1,6 @@
 import {
   AccessService,
+  AgentConnectService,
   AccountService,
   AuditService,
   ChannelService,
@@ -18,6 +19,7 @@ import {
   checkPostgres,
   createPostgresPool,
   PostgresAccountRepository,
+  PostgresAgentRoomRepository,
   PostgresAssignmentRepository,
   PostgresAuditRepository,
   PostgresChannelRepository,
@@ -69,6 +71,13 @@ async function main() {
       refillPerSecond: 1 / 3,
     }),
     publish: new TokenBucketLimiter({ capacity: 60, refillPerSecond: 20 }),
+    // Anonymous room creation: 5 at once, then one every 10 minutes per address.
+    agentRooms: new TokenBucketLimiter({
+      capacity: 5,
+      refillPerSecond: 1 / 600,
+    }),
+    // Agent reads per room side: long-polls are cheap, tight loops are not.
+    agentReads: new TokenBucketLimiter({ capacity: 30, refillPerSecond: 1 }),
   };
   const logRef: { current?: { warn(d: object, m: string): void } } = {};
   const logger = {
@@ -106,7 +115,32 @@ async function main() {
     settings,
   );
 
+  const agentConnect = new AgentConnectService(
+    new PostgresAgentRoomRepository(pool),
+    secrets,
+    async () => {
+      const [enabled, claim, lifetime, messageKb, roomMb, active] =
+        await Promise.all([
+          settings.get<boolean>("agent_connect.enabled"),
+          settings.get<number>("agent_connect.claim_minutes"),
+          settings.get<number>("agent_connect.lifetime_minutes"),
+          settings.get<number>("agent_connect.max_message_kb"),
+          settings.get<number>("agent_connect.max_room_mb"),
+          settings.get<number>("agent_connect.max_active_rooms"),
+        ]);
+      return {
+        enabled,
+        claimMinutes: claim,
+        lifetimeMinutes: lifetime,
+        maxMessageBytes: messageKb * 1024,
+        maxRoomBytes: roomMb * 1024 * 1024,
+        maxActiveRooms: active,
+      };
+    },
+  );
+
   const server = buildServer({
+    agentConnect,
     checkReadiness: () => checkPostgres(pool),
     credentials,
     devices: new DeviceRegistry(new PostgresDeviceRepository(pool), platform),
@@ -176,10 +210,17 @@ async function main() {
   });
   server.addHook("onClose", () => pool.end());
 
+  // Hourly housekeeping (one timer, so an idle serverless database is woken
+  // at most once an hour): old audit events and ended agent rooms.
   const purgeAudit = () =>
-    audit.purge(auditRetentionDays).catch((err: unknown) => {
-      server.log.error({ err }, "Audit purge failed");
-    });
+    Promise.all([
+      audit.purge(auditRetentionDays).catch((err: unknown) => {
+        server.log.error({ err }, "Audit purge failed");
+      }),
+      agentConnect.sweep().catch((err: unknown) => {
+        server.log.error({ err }, "Agent room sweep failed");
+      }),
+    ]);
   const purgeTimer = setInterval(() => void purgeAudit(), 3_600_000);
   purgeTimer.unref();
   server.addHook("onClose", () => clearInterval(purgeTimer));

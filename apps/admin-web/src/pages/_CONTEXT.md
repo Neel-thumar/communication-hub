@@ -87,5 +87,5 @@ Purpose: One component per screen of the console.
 
 ### SettingsPage.tsx
 
-- Does: Admin `/settings`: every platform flag from `listSettings` grouped (Access, Limits, Features, Maintenance) with a switch, number or text field, "Use default", and Unsaved/Changed badges. One Save sends only the changed keys (`updateSettings`); out-of-range numbers disable Save before the server sees them.
+- Does: Admin `/settings`: every platform flag from `listSettings` grouped (Access, Limits, Features, Agent connect, Maintenance) with a switch, number or text field, "Use default", and Unsaved/Changed badges. One Save sends only the changed keys (`updateSettings`); out-of-range numbers disable Save before the server sees them.
 - Careful: Labels and ranges come from the server definitions, so a new flag shows up here without a console change.

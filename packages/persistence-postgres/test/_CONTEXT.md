@@ -38,3 +38,7 @@ Purpose: Verify PostgreSQL behavior against the migrated schema.
 ### platform.test.mjs (settings and stats)
 
 - Does: The seeded settings table, atomic batch upsert with the changer's name, new keys without a migration, bad key rejected; dashboard stats (14 daily buckets, 24 h messages, channel types).
+
+### agent-connect.test.mjs
+
+- Does: `PostgresAgentRoomRepository` in rolled-back transactions: create, one-time claim, claim window, close, expiry, size and count caps in `append`, cursor paging, sweep cascade, and numeric (not text) cursor order across a digit boundary.

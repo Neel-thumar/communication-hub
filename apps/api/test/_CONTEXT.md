@@ -39,3 +39,7 @@ Purpose: Verify API behavior without a database.
 
 - Does: With an in-memory settings repository: admins get 403 on every owner-scoped route but still use `/auth/me`, logout and `/admin/*`; settings routes are admin-only, CSRF-protected, validated all-or-nothing and audited only on a real change; `signup.enabled` off is 403 before the invitation is touched; read-only mode returns 503 with the notice for members' changes but not reads, admins or sign-out.
 - Careful: `audit.test.mjs` now acts as a member (`hubs_user`) for device/credential/channel actions, because admins cannot do those.
+
+### agent-connect.test.mjs
+
+- Does: Routes over the real `AgentConnectService` with the in-memory repository from `packages/application/test/agent-rooms-memory.mjs`: full flow (link read twice without spending, claim once, no-body claim, text/plain and JSON sends, cursor reads, watch vs agent secrets, close), bad input, long-poll wake-up, switched off, creation rate limit; checks no secret reaches the audit trail.

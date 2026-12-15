@@ -44,3 +44,7 @@ Purpose: Verify application rules without PostgreSQL.
 ### settings-service.test.mjs
 
 - Does: Default fallback for missing or invalid rows, batch validation before saving, change detection, last-known value when the database fails, and `PlatformService.assertRoom` using the settings default but a personal limit first.
+
+### agent-connect.test.mjs, agent-rooms-memory.mjs
+
+- Does: `AgentConnectService` policy (times, caps, one-time claims, secret kinds, expiry, size limits, cursor paging, long-poll wake-up and abort, sweep) and `RoomSignal`. `agent-rooms-memory.mjs` is an in-memory `AgentRoomRepository` also used by the API tests; it is not a test file (no `.test.`), so the glob skips it.

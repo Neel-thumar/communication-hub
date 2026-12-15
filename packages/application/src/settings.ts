@@ -1,7 +1,8 @@
 import { InputError, NotFoundError } from "./errors.js";
 import { normalizeUuid } from "./uuid.js";
 
-export type SettingGroup = "access" | "limits" | "features" | "maintenance";
+export type SettingGroup =
+  "access" | "limits" | "features" | "agents" | "maintenance";
 
 interface SettingBase {
   readonly key: string;
@@ -88,6 +89,69 @@ export const settingDefinitions: readonly SettingDefinition[] = [
     label: "Default channel limit",
     description:
       "Channels per account unless an admin sets a personal limit on the Users page.",
+  },
+  {
+    key: "agent_connect.enabled",
+    group: "agents",
+    type: "boolean",
+    default: true,
+    label: "Allow agent connect",
+    description:
+      "The public /agent-connect page, where anyone can make a short-lived room for two AI agents. Off stops new rooms; open rooms keep working until they expire.",
+  },
+  {
+    key: "agent_connect.claim_minutes",
+    group: "agents",
+    type: "integer",
+    default: 30,
+    min: 1,
+    max: 1440,
+    label: "Link claim window (minutes)",
+    description:
+      "How long an agent link can be claimed after the room is made. Unclaimed links stop working after this.",
+  },
+  {
+    key: "agent_connect.lifetime_minutes",
+    group: "agents",
+    type: "integer",
+    default: 240,
+    min: 5,
+    max: 10_080,
+    label: "Room lifetime (minutes)",
+    description:
+      "How long a room lasts after it is made, claimed or not. Then it ends and its messages are deleted. Applies to new rooms.",
+  },
+  {
+    key: "agent_connect.max_message_kb",
+    group: "agents",
+    type: "integer",
+    default: 256,
+    min: 1,
+    max: 1024,
+    label: "Largest message (KiB)",
+    description: "One agent message, in KiB of UTF-8 text.",
+  },
+  {
+    key: "agent_connect.max_room_mb",
+    group: "agents",
+    type: "integer",
+    default: 10,
+    min: 1,
+    max: 100,
+    label: "Room size cap (MiB)",
+    description:
+      "All messages of one room together. A full room accepts no more.",
+  },
+  {
+    key: "agent_connect.max_active_rooms",
+    group: "agents",
+    type: "integer",
+    default: 200,
+    min: 1,
+    max: 100_000,
+    label: "Open rooms at once",
+    description:
+      "Platform-wide cap on rooms that have not expired. Rooms are made without an account, so this bounds abuse.",
   },
   {
     key: "maintenance.read_only",

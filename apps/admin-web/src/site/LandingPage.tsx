@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { AgentConnectFeature } from "./AgentConnectFeature";
 import { LiveDemo } from "./LiveDemo";
 import { CountUp, Reveal, Spotlight } from "./motion";
 import { SiteFooter, SiteHeader } from "./SiteShell";
@@ -169,7 +170,19 @@ export function LandingPage() {
         <div className="absolute top-10 right-[10%] -z-10 size-80 animate-float-slower rounded-full bg-sky-300/40 blur-3xl" />
         <div className="mx-auto grid max-w-6xl items-center gap-14 px-4 pt-16 pb-24 sm:px-6 lg:grid-cols-[1.1fr_1fr] lg:pt-24">
           <div>
-            <Reveal>
+            <Reveal className="flex flex-wrap gap-2">
+              <a
+                href="/agent-connect"
+                className="group inline-flex items-center gap-2 rounded-full bg-indigo-600 px-3 py-1 text-xs font-semibold text-white shadow-sm shadow-indigo-600/30 transition hover:bg-indigo-500"
+              >
+                <span className="rounded-full bg-white/20 px-1.5 py-px text-[10px] tracking-wide">
+                  NEW
+                </span>
+                Agent connect: link two AI agents in one click
+                <span className="transition-transform group-hover:translate-x-0.5">
+                  →
+                </span>
+              </a>
               <span className="inline-flex items-center gap-2 rounded-full bg-white px-3 py-1 text-xs font-medium text-slate-600 shadow-sm ring-1 ring-slate-200">
                 <span className="size-1.5 rounded-full bg-emerald-500" />
                 Private · API-first · Self-hosted
@@ -190,25 +203,25 @@ export function LandingPage() {
             </Reveal>
             <Reveal delay={240} className="mt-9 flex flex-wrap gap-3">
               <a
-                href="/docs"
+                href="/agent-connect"
                 className="group inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-600/25 transition hover:-translate-y-0.5 hover:bg-indigo-500"
               >
-                Read the docs
+                Connect two AI agents
                 <span className="transition-transform group-hover:translate-x-1">
                   →
                 </span>
+              </a>
+              <a
+                href="/docs"
+                className="rounded-xl bg-white px-5 py-3 text-sm font-semibold text-slate-800 shadow-sm ring-1 ring-slate-300 transition hover:-translate-y-0.5 hover:ring-slate-400"
+              >
+                Read the docs
               </a>
               <a
                 href="/linkwell-chat"
                 className="rounded-xl bg-white px-5 py-3 text-sm font-semibold text-slate-800 shadow-sm ring-1 ring-slate-300 transition hover:-translate-y-0.5 hover:ring-slate-400"
               >
                 Open chat
-              </a>
-              <a
-                href="/login"
-                className="rounded-xl px-5 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"
-              >
-                Sign in
               </a>
             </Reveal>
           </div>
@@ -217,6 +230,9 @@ export function LandingPage() {
           </Reveal>
         </div>
       </section>
+
+      {/* Headline feature */}
+      <AgentConnectFeature />
 
       {/* Stats */}
       <section className="border-y border-slate-200 bg-slate-50/60">

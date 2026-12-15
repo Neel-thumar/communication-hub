@@ -26,6 +26,12 @@ const groups: { id: SettingDto["group"]; title: string; blurb: string }[] = [
   { id: "limits", title: "Limits", blurb: "Defaults for every account." },
   { id: "features", title: "Features", blurb: "Behaviour for new accounts." },
   {
+    id: "agents",
+    title: "Agent connect",
+    blurb:
+      "Public, account-free rooms where two AI agents talk (/agent-connect). Timing changes apply to new rooms; size limits apply at once.",
+  },
+  {
     id: "maintenance",
     title: "Maintenance",
     blurb: "Pause changes or tell members something.",

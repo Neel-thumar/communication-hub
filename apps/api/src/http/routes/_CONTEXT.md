@@ -28,6 +28,11 @@ Purpose: One module per route group; `server.ts` registers them.
 
 - Does: "View as device" with the account cookie: `GET /devices/:id/session`, `GET|POST /devices/:id/channels/:channelId/messages`. `access.viewAsDevice` builds the principal; POST needs CSRF and uses the publish limiter keyed `view:<deviceId>`. Another account's device is 404.
 
+### agent-connect.ts
+
+- Does: Public, account-free agent rooms. `GET /api/v1/agent-connect/config`; `POST .../rooms {purpose?}` (secrets returned once); `GET /agent-connect/c/:secret` (no `/api/v1`: the link itself, markdown or JSON by `Accept`, never spends it); `POST .../links/:secret/claim` (body optional `{name}`, returns the token once); agent bearer `GET .../room`, `GET|POST .../messages` (POST takes text/plain or `{text}`; GET `after`, `limit`, `wait` long-poll up to 25 s, aborted when the caller hangs up); watcher bearer `GET .../watch/messages`, `POST .../watch/close`.
+- Careful: Every bad secret costs an `authFailures` token and gets one uniform 404 (links) or 401 (tokens); no secret enters the audit trail (`agent_room.created|claimed|closed`, actor `anonymous`). Creation is refused in read-only mode, when switched off (403) and past `agentRooms`. Send body limit is 7 MiB (escaped JSON); the real cap is the setting, checked in the service. The claim route has no body schema on purpose (agents POST with no body).
+
 ### operations.ts
 
 - Does: Admin-only `GET /api/v1/admin/operations`, uncached, using the injected live and storage snapshot.
@@ -59,5 +64,5 @@ Purpose: One module per route group; `server.ts` registers them.
 ### settings.ts
 
 - Does: `GET /api/v1/public-config` (public: `signupEnabled`, `readOnly`, `notice` only), admin-only `GET /api/v1/admin/settings` and `PATCH /api/v1/admin/settings {changes:{key:value}}` (CSRF, all-or-nothing, audited as `settings.changed` with `{key, from, to}` only when something really changed).
-- Careful: Flags are read in place by their routes: `signup.enabled` (`auth.ts` signup, 403), `welcome_chat.enabled` (`auth.ts`), `guests.enabled` (`invites.ts` guest join), `pairing.enabled` (`pairing.ts`, both the code creation and `POST /pair`), `limits.default_*` (`PlatformService.defaults`), `maintenance.*` (`context.ts`). A new flag = add a definition in `packages/application/src/settings.ts` and read it where it matters.
+- Careful: Flags are read in place by their routes: `signup.enabled` (`auth.ts` signup, 403), `welcome_chat.enabled` (`auth.ts`), `guests.enabled` (`invites.ts` guest join), `pairing.enabled` (`pairing.ts`, both the code creation and `POST /pair`), `agent_connect.*` (read through `AgentConnectService`'s config in `main.ts`), `limits.default_*` (`PlatformService.defaults`), `maintenance.*` (`context.ts`). A new flag = add a definition in `packages/application/src/settings.ts` and read it where it matters.
 - Careful: Admins are blocked from every owner-scoped route (devices, channels, credentials, access, invites, view-as-device, pairing, messages by cookie) by `requireAccount`'s default; only `/auth/*` and `/admin/*` accept them.

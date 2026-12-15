@@ -15,6 +15,7 @@ import { registerInviteRoutes } from "./http/routes/invites.js";
 import { registerMemberRoutes } from "./http/routes/members.js";
 import { registerSettingsRoutes } from "./http/routes/settings.js";
 import { registerPairingRoutes } from "./http/routes/pairing.js";
+import { registerAgentConnectRoutes } from "./http/routes/agent-connect.js";
 import { registerViewRoutes } from "./http/routes/view.js";
 import { registerMessageRoutes } from "./http/routes/messages.js";
 import { registerOperationsRoutes } from "./http/routes/operations.js";
@@ -85,6 +86,7 @@ export function buildServer(options: ServerOptions) {
   registerMessageRoutes(ctx);
   registerMemberRoutes(ctx);
   registerPairingRoutes(ctx);
+  registerAgentConnectRoutes(ctx);
   registerInviteRoutes(ctx);
   registerViewRoutes(ctx);
   if (options.readOperations)

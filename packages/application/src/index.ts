@@ -3,6 +3,7 @@ import { InputError } from "./errors.js";
 import { normalizeUuid } from "./uuid.js";
 
 export * from "./access.js";
+export * from "./agent-connect.js";
 export * from "./accounts.js";
 export * from "./audit.js";
 export * from "./channels.js";

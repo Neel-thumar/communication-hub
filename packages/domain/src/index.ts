@@ -234,6 +234,9 @@ export const auditActions = [
   "channel.join_requested",
   "channel.join_decided",
   "channel.guest_removed",
+  "agent_room.created",
+  "agent_room.claimed",
+  "agent_room.closed",
 ] as const;
 
 export type AuditAction = (typeof auditActions)[number];

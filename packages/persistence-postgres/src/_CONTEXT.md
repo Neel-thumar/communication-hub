@@ -9,6 +9,12 @@ Purpose: Isolate PostgreSQL details from application operations.
 
 - Exposes: `PostgresAssignmentRepository` (`assign` is a guarded `INSERT ... SELECT` that inserts nothing unless the device AND channel belong to the owner; `unassign`; `list` capped at 5000; `forDevice` for view-as-device).
 
+### agent-connect.ts
+
+- Exposes: `PostgresAgentRoomRepository`.
+- How: `create` inserts the room and both slots in one statement; `claim` is one `UPDATE ... RETURNING` (unclaimed, inside the claim window, room open) then a reload; `append` updates the room row (bytes and count under the caps, room open and unexpired) and inserts the message only if that update happened, so the caps hold under concurrent sends. `sweep` deletes ended rooms in batches (messages and slots cascade).
+- Careful: Queries select `seq::text AS seq`, so ORDER BY must name the table column (`agent_room_messages.seq`); a bare `seq` sorts the text alias ("10" before "9").
+
 ### members.ts
 
 - Exposes: `PostgresMemberRepository` (`add` is idempotent and only for real channels and active accounts, `list` owner first, `setRole` never touches the owner, `remove` deletes the membership and that account's device attachments in one statement).

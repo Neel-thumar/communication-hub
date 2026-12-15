@@ -6,7 +6,11 @@ import { defineConfig } from "vitest/config";
 // hub API, so the session cookie (SameSite=Strict, Path=/api/v1) just works
 // and no CORS is needed.
 const apiTarget = process.env.HUB_API_URL ?? "http://127.0.0.1:3000";
-const proxy = { "/api": { target: apiTarget } };
+// Agent links (/agent-connect/c/<secret>) are served by the API as text.
+const proxy = {
+  "/api": { target: apiTarget },
+  "/agent-connect/c/": { target: apiTarget },
+};
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],

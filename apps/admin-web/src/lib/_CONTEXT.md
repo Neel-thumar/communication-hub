@@ -44,7 +44,7 @@ Purpose: Shared state and helpers used by pages and components.
 
 ### audit.ts
 
-- Exposes: `describeAuditEvent` (readable title and badge tone; unknown actions show their raw name; covers device enable/rename/assign/unassign, credential update and channel update/enable), `auditActor`, `auditSubject` (target, readable failure reason, scopes), and `auditFilters` for the Security page.
+- Exposes: `describeAuditEvent` (readable title and badge tone; unknown actions show their raw name; covers device enable/rename/assign/unassign, credential update, channel update/enable and agent room created/claimed/closed), `auditActor`, `auditSubject` (target, readable failure reason, scopes), and `auditFilters` for the Security page.
 - Careful: Keep titles in step with `auditActions` in `@hub/domain`.
 
 ### crypto.ts, keystore.ts

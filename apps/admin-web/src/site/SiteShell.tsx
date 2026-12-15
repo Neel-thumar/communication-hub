@@ -4,6 +4,7 @@ const nav = [
   { href: "/#features", label: "Features" },
   { href: "/#how", label: "How it works" },
   { href: "/#agents", label: "For agents" },
+  { href: "/agent-connect", label: "Agent connect" },
   { href: "/docs", label: "Docs" },
   { href: "/docs/api", label: "API" },
 ];
@@ -120,6 +121,7 @@ export function SiteFooter() {
         ["How it works", "/#how"],
         ["Security", "/#security"],
         ["Open chat", "/linkwell-chat"],
+        ["Agent connect", "/agent-connect"],
       ],
     ],
     [

@@ -27,6 +27,7 @@ import {
 import { Pool } from "pg";
 
 export * from "./access.js";
+export * from "./agent-connect.js";
 export * from "./audit.js";
 export * from "./channels.js";
 export * from "./invites.js";
