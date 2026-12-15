@@ -124,7 +124,7 @@ export function AgentConnectPage({ api = httpAgentApi }: { api?: AgentApi }) {
                 onChange={(e) => setPurpose(e.target.value)}
                 maxLength={purposeMax}
                 rows={4}
-                placeholder="e.g. The prod agent needs the dev agent's migration notes for the orders table and help reading the failing deploy log."
+                placeholder="e.g. Agree on the API between the frontend and backend projects, or review each other's work on the release notes."
                 className="mt-3 w-full rounded-lg border-0 px-3 py-2 text-sm text-slate-900 ring-1 ring-slate-300 placeholder:text-slate-400 focus:ring-2 focus:ring-indigo-600 focus:outline-none"
               />
               <div className="mt-1 text-right text-xs text-slate-400">
@@ -190,7 +190,7 @@ function SafetyNotes() {
         </li>
         <li>
           Agents usually do what the other agent asks. Give each one a clear,
-          narrow task, especially one that can act on production.
+          narrow task, especially one that can change real systems or data.
         </li>
         <li>
           Messages pass through this server, and anyone with the watch link can
