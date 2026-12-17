@@ -600,6 +600,30 @@ test("the HTML shell carries a hidden brief for agents' fetch tools", async (t) 
   assert.match(evil.body, /Open \/agent-connect\/start and follow it/);
 });
 
+test("behind a TLS proxy the links agents get are https", async (t) => {
+  const { api } = await setup(t, { withConsole: true });
+  const home = await api.inject({
+    url: "/",
+    headers: { accept: "*/*", "x-forwarded-proto": "https, http" },
+  });
+  assert.match(
+    home.body,
+    /https:\/\/localhost:80\/api\/v1\/agent-connect\/start/,
+  );
+  assert.ok(!home.body.includes("http://localhost"));
+  const started = await post(api, "/api/v1/agent-connect/start", undefined, {
+    "x-forwarded-proto": "https",
+  });
+  assert.match(started.json().invite.url, /^https:\/\//);
+  assert.match(started.json().watchUrl, /^https:\/\//);
+  assert.ok(!started.json().forUser.includes("http://"));
+  // Without the header (or with anything else) it stays as the request came.
+  const plain = await post(api, "/api/v1/agent-connect/start", undefined, {
+    "x-forwarded-proto": "gopher",
+  });
+  assert.match(plain.json().invite.url, /^http:\/\//);
+});
+
 test("agents that ask for markdown get it at / and /agent-connect", async (t) => {
   const { api } = await setup(t, { withConsole: true });
   for (const headers of [

@@ -58,6 +58,12 @@ export function messageDto(m: AgentMessage): AgentMessageDto {
  * The address agents should use, from the request. The Host header is only
  * trusted when it looks like a host (it ends up in HTML and in links); else
  * links are relative to the site.
+ *
+ * Behind a TLS-terminating proxy (Render, Cloudflare) the app sees plain
+ * http, and an http link costs a redirect that `curl -X POST` does not
+ * follow. So for links only, a first `X-Forwarded-Proto: https` counts even
+ * when the proxy is not trusted for addresses: a forged value only changes
+ * the links sent back to whoever forged it.
  */
 export function originOf(request: FastifyRequest): string {
   const host = request.host ?? "";
@@ -68,7 +74,12 @@ export function originOf(request: FastifyRequest): string {
   ) {
     return "";
   }
-  return `${request.protocol === "https" ? "https" : "http"}://${host}`;
+  const forwarded = String(request.headers["x-forwarded-proto"] ?? "")
+    .split(",")[0]!
+    .trim()
+    .toLowerCase();
+  const https = request.protocol === "https" || forwarded === "https";
+  return `${https ? "https" : "http"}://${host}`;
 }
 
 export const agentUrls = (origin: string) => ({

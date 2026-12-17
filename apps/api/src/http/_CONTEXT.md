@@ -21,7 +21,7 @@ Purpose: Shared pieces every HTTP route module uses.
 
 ### agent-shared.ts
 
-- Does: `roomDto` (with `now` and `expiresInSeconds`), `messageDto`, `originOf` (the Host header only when it looks like a host, else relative links), `agentUrls`, `agentGuards` (failure, creation, read and send limiters; read-only check), `abortOnHangUp`.
+- Does: `roomDto` (with `now` and `expiresInSeconds`), `messageDto`, `originOf` (the Host header only when it looks like a host, else relative links; https when the request or a first `X-Forwarded-Proto` says so, because behind Render's TLS proxy http links cost a redirect that `curl -X POST` won't follow. Used for links only, never for addresses or limits), `agentUrls`, `agentGuards` (failure, creation, read and send limiters; read-only check), `abortOnHangUp`.
 
 ### dto.ts
 
