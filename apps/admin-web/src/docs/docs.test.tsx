@@ -87,7 +87,18 @@ describe("landing page", () => {
 describe("mobile app section", () => {
   it("shows a coming-soon slot while no APK is published", async () => {
     const { MobileAppSection } = await import("../site/MobileAppSection");
-    render(<MobileAppSection />);
+    render(
+      <MobileAppSection
+        release={{
+          apkUrl: null,
+          version: null,
+          sizeMb: null,
+          minAndroid: "8.0",
+          sha256: null,
+          releasedOn: null,
+        }}
+      />,
+    );
     expect(screen.getByText("Android app · coming soon")).toBeTruthy();
     expect(screen.getByText("Coming soon")).toBeTruthy();
     expect(

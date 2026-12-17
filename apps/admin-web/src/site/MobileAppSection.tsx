@@ -102,7 +102,7 @@ function DownloadCard({ release }: { release: MobileAppRelease }) {
     release.sizeMb !== null && `${release.sizeMb} MB`,
     `Android ${release.minAndroid}+`,
     release.releasedOn &&
-      `Released ${new Date(release.releasedOn).toLocaleDateString()}`,
+      `Released ${new Date(release.releasedOn).toLocaleDateString(undefined, { timeZone: "UTC" })}`,
   ].filter(Boolean) as string[];
 
   return (

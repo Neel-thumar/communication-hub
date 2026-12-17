@@ -20,12 +20,13 @@ export interface MobileAppRelease {
 }
 
 export const mobileApp: MobileAppRelease = {
-  apkUrl: null,
-  version: null,
-  sizeMb: null,
+  apkUrl:
+    "https://github.com/Neel-thumar/communication-hub/releases/download/android-v1.0.0/linkwell-1.0.0.apk",
+  version: "1.0.0",
+  sizeMb: 11.6,
   minAndroid: "8.0",
-  sha256: null,
-  releasedOn: null,
+  sha256: "ae77442632692d6468ae151de2d177b1f8ed9f40dc03ba8a0bcb01ed42c0ed1c",
+  releasedOn: "2026-12-18",
 };
 
 export const mobileAppAvailable = (release = mobileApp) =>

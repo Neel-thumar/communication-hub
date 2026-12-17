@@ -19,6 +19,7 @@ Purpose: The public marketing home page (`/`) and the shared site header/footer,
 ### MobileAppSection.tsx, mobileApp.ts
 
 - Does: The Android app section (`#mobile-app`, after the stats): pitch, six highlights, a download card and a drawn phone (decoration, `aria-hidden`). `mobileApp.ts` holds the release (`apkUrl`, `version`, `sizeMb`, `minAndroid`, `sha256`, `releasedOn`).
+- Now: points at GitHub release `android-v1.0.0` of this repo (LinkWell 1.0.0, published 2026-12-18).
 - How: While `apkUrl` is null the card says "Coming soon" (disabled button, link to the web chat). Set `apkUrl` and it becomes a real `download` link with version/size/Android line, optional SHA-256, install steps and a QR of the absolute URL (`components/QrCode`). Tests pass a `release` prop.
 - Careful: Highlights describe the mobile app as its project defines it (`/home/neel/LinkWell Mobile App/_CONTEXT.md`); keep them true. `minAndroid` "8.0" matches the app's `minSdk 26`. The API serves only allowlisted files (`apps/api/src/http/console.ts`), so the APK is hosted as a GitHub release asset: `scripts/publish-apk.sh` uploads it and rewrites the `mobileApp` block.
 

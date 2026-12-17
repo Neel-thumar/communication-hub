@@ -92,7 +92,7 @@ esac
 
 sha256="$(sha256sum "$apk" | cut -d' ' -f1)"
 size_mb="$(python3 -c "import os,sys; print(round(os.path.getsize(sys.argv[1]) / 1048576, 1))" "$apk")"
-today="$(date -u +%Y-%m-%d)"
+today="$(date +%Y-%m-%d)"
 repo="$(cd "$root" && gh repo view --json nameWithOwner --jq .nameWithOwner)"
 tag="android-v$version"
 asset="$asset_prefix-$version.apk"
