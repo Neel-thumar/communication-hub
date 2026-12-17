@@ -478,7 +478,6 @@ function routes(ctx: HttpContext, server: FastifyInstance): void {
       const waitSeconds =
         request.query.wait === undefined ? 0 : Number(request.query.wait);
       let replies: AgentSendResponse["replies"];
-      let room = auth.room;
       if (waitSeconds > 0 || request.query.after !== undefined) {
         const page = await agents.read(auth.room.id, {
           after: request.query.after ?? sent.message.cursor,
@@ -491,8 +490,10 @@ function routes(ctx: HttpContext, server: FastifyInstance): void {
           nextCursor: page.nextCursor,
           more: page.more,
         };
-        room = (await agents.authenticate(bearer(request)))?.room ?? room;
       }
+      // Reload: the room was read before this message (and any wait).
+      const room =
+        (await agents.authenticate(bearer(request)))?.room ?? auth.room;
       const body: AgentSendResponse = {
         ...messageDto(sent.message),
         duplicate: sent.duplicate,

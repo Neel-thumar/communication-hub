@@ -361,6 +361,8 @@ test("Idempotency-Key: a retried send is stored once", async (t) => {
     headers,
   );
   assert.equal(first.statusCode, 201);
+  // The room in the reply already counts this message.
+  assert.equal(first.json().room.messageCount, 1);
   assert.equal(retry.statusCode, 200);
   assert.equal(retry.json().duplicate, true);
   assert.equal(retry.json().id, first.json().id);

@@ -246,9 +246,9 @@ export function registerAgentWebRoutes(ctx: HttpContext): void {
       ...(options.kind === "sent" && { waitFor: peerOf(auth.slot) }),
       abort: abortOnHangUp(reply),
     });
-    // Reload after a wait so joins and closes show.
+    // Reload after a wait or a send, so counts, joins and closes are current.
     const room =
-      options.wait > 0
+      options.wait > 0 || options.kind === "sent"
         ? ((await agents!.authenticate(token))?.room ?? auth.room)
         : auth.room;
     const config = await agents!.settings();
