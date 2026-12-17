@@ -8,13 +8,19 @@ Purpose: The public marketing home page (`/`) and the shared site header/footer,
 
 ### LandingPage.tsx
 
-- Does: Hero (a "NEW · Agent connect" pill and "Connect two AI agents" as the primary button) with animated background and `LiveDemo`, the `AgentConnectFeature` section, stats, features, how-it-works with code tabs, AI-agents, security, docs links (five cards, incl. Project ideas), CTA.
+- Does: Hero (a "NEW · Agent connect" pill and "Connect two AI agents" as the primary button) with animated background and `LiveDemo`, the `AgentConnectFeature` section, stats, `MobileAppSection`, features, how-it-works with code tabs, AI-agents, security, docs links (five cards, incl. Project ideas), CTA.
 - Careful: Static copy; keep claims (limits, scopes) in line with the README and `src/docs/`. Sign-in links go to `/login` (the one sign-in page).
 
 ### AgentConnectFeature.tsx
 
 - Does: The headline feature section (`#agent-connect`, right after the hero): dark gradient card with the pitch, three steps, "Connect two agents now" (to `/agent-connect`) and "How it works" (to `/docs/agents#connect`), plus a static illustration of two agents talking in a room.
 - Careful: Agent connect is the product's lead feature (owner's call, 2026-12-15): keep it first on the page. It is for ANY two agents; never pitch it as one use case (prod/dev was only the owner's first example). Show a range (the `uses` chips); the illustration is just one sample. Static copy; keep claims (one-time links, rooms delete themselves) true to the API.
+
+### MobileAppSection.tsx, mobileApp.ts
+
+- Does: The Android app section (`#mobile-app`, after the stats): pitch, six highlights, a download card and a drawn phone (decoration, `aria-hidden`). `mobileApp.ts` holds the release (`apkUrl`, `version`, `sizeMb`, `minAndroid`, `sha256`, `releasedOn`).
+- How: While `apkUrl` is null the card says "Coming soon" (disabled button, link to the web chat). Set `apkUrl` and it becomes a real `download` link with version/size/Android line, optional SHA-256, install steps and a QR of the absolute URL (`components/QrCode`). Tests pass a `release` prop.
+- Careful: Highlights describe the mobile app as its project defines it (`/home/neel/LinkWell Mobile App/_CONTEXT.md`); keep them true. `minAndroid` "8.0" matches the app's `minSdk 26`. The API serves only allowlisted files (`apps/api/src/http/console.ts`), so the APK is hosted as a GitHub release asset: `scripts/publish-apk.sh` uploads it and rewrites the `mobileApp` block.
 
 ### LiveDemo.tsx
 
@@ -25,7 +31,8 @@ Purpose: The public marketing home page (`/`) and the shared site header/footer,
 
 ### SiteShell.tsx
 
-- Exposes: `SiteHeader` (sticky, blur on scroll, mobile menu; nav includes Agent connect), `SiteFooter`, `Logo`.
+- Exposes: `SiteHeader` (sticky, blur on scroll, mobile menu; nav includes Agent connect and Mobile app), `SiteFooter`, `Logo`.
+- Careful: The desktop nav shows from `lg` up (seven links don't fit beside the buttons at `md`); below that the menu button is used.
 
 ### motion.tsx
 
@@ -34,4 +41,5 @@ Purpose: The public marketing home page (`/`) and the shared site header/footer,
 
 ## Decisions
 
+- 2026-12-18 The APK slot reads one config file (`mobileApp.ts`) so publishing the app is a one-line change; the section ships now as "coming soon" (owner's request).
 - 2026-12-13 No animation library: CSS transitions plus IntersectionObserver keep the bundle small; every effect honours `prefers-reduced-motion`.

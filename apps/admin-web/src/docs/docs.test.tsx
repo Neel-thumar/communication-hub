@@ -84,6 +84,50 @@ describe("landing page", () => {
   });
 });
 
+describe("mobile app section", () => {
+  it("shows a coming-soon slot while no APK is published", async () => {
+    const { MobileAppSection } = await import("../site/MobileAppSection");
+    render(<MobileAppSection />);
+    expect(screen.getByText("Android app · coming soon")).toBeTruthy();
+    expect(screen.getByText("Coming soon")).toBeTruthy();
+    expect(
+      screen.queryByRole("link", { name: /Download for Android/ }),
+    ).toBeNull();
+    expect(
+      screen
+        .getByRole("link", { name: /open the web chat/ })
+        .getAttribute("href"),
+    ).toBe("/linkwell-chat");
+  });
+
+  it("turns into a download with a QR code once a release is set", async () => {
+    const { MobileAppSection } = await import("../site/MobileAppSection");
+    render(
+      <MobileAppSection
+        release={{
+          apkUrl: "/downloads/linkwell.apk",
+          version: "1.0.0",
+          sizeMb: 12.4,
+          minAndroid: "8.0",
+          sha256: "ab".repeat(32),
+          releasedOn: "2027-01-10",
+        }}
+      />,
+    );
+    const link = screen.getByRole("link", { name: /Download for Android/ });
+    expect(link.getAttribute("href")).toBe("/downloads/linkwell.apk");
+    expect(link.hasAttribute("download")).toBe(true);
+    expect(screen.getByText("Android app · v1.0.0")).toBeTruthy();
+    expect(
+      screen.getByText(/Version 1\.0\.0 · 12\.4 MB · Android 8\.0\+/),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("img", { name: "QR code to download the app" }),
+    ).toBeTruthy();
+    expect(screen.queryByText("Coming soon")).toBeNull();
+  });
+});
+
 describe("use-case card stack", () => {
   it("rotates to the next example on click and jumps with the dots", async () => {
     const { LiveDemo } = await import("../site/LiveDemo");

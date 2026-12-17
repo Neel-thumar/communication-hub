@@ -57,6 +57,7 @@ operator commands. Optional env: `TRUST_PROXY_HOPS`, `DATABASE_CONNECT_TIMEOUT_M
 - [docs/architecture/](./docs/architecture/): Protocol and product drafts.
 - [.github/workflows/](./.github/workflows/_CONTEXT.md): CI verification.
 - [mobile-bridge/](./mobile-bridge/_CONTEXT.md): Local, git-ignored board with the LinkWell Mobile App project: its requests (REQUESTS.md) and our app-visible changes (HUB-UPDATES.md).
+- [scripts/](./scripts/_CONTEXT.md): Owner release helpers (publish the Android APK as a GitHub release).
 - [neel/](./neel/_CONTEXT.md): Private, git-ignored folder with Neel's credentials, control guide, and DB backups. Keep its guide current.
 
 ## Project rules
@@ -148,6 +149,7 @@ operator commands. Optional env: `TRUST_PROXY_HOPS`, `DATABASE_CONNECT_TIMEOUT_M
 - 2026-12-18 Apps get "app" account sessions (bearer `hubs_`, 365 days, 60 days idle) instead of a new token type, because they reuse the session table, revocation, password-change logout and every account route. CSRF is skipped only for the bearer form (browsers never attach it on their own); each kind is accepted only its own way. Admins and read-only mode can still list/revoke them.
 - 2026-12-18 "What changed" is one query over the global message `seq` (cursors already increase across channels) rather than per-chat polling; the long-poll wakes on an in-memory `ChannelSignal` fed by `messagePublished`, so a waiting app costs no database work. Preferred over turning the WebSocket on for Render Free + Neon.
 - 2026-12-18 Only active devices count toward the device limit (signed-out phones free their slot); re-enabling one needs room. Devices are never deleted because messages reference their sender.
+- 2026-12-18 The Android APK is published as a GitHub release asset of this (public) repo, not served by the API: Render Free bandwidth and the API's file allowlist stay untouched, and each version keeps a permanent URL. The home page reads `apps/admin-web/src/site/mobileApp.ts`.
 - 2026-12-14 Platform configuration lives in the `app_settings` table (value per key) with types, ranges and defaults in `packages/application/src/settings.ts`; admins flip flags at `/settings` with no redeploy (cached 5 s per process). A missing or invalid row means the default, so adding a flag needs no migration. Flags today: sign-up, guest links, pairing codes, welcome chat, default device/channel limits, read-only mode and a members' notice.
 
 ## Open items

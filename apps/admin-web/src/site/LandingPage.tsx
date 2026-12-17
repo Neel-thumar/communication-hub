@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { AgentConnectFeature } from "./AgentConnectFeature";
 import { LiveDemo } from "./LiveDemo";
+import { MobileAppSection } from "./MobileAppSection";
 import { CountUp, Reveal, Spotlight } from "./motion";
 import { SiteFooter, SiteHeader } from "./SiteShell";
 
@@ -252,6 +253,9 @@ export function LandingPage() {
           ))}
         </div>
       </section>
+
+      {/* Android app (download slot) */}
+      <MobileAppSection />
 
       {/* Features */}
       <section id="features" className="scroll-mt-16 py-24">

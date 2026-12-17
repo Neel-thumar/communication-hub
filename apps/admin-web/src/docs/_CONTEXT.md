@@ -36,7 +36,7 @@ Purpose: Public documentation pages (`/docs`, `/docs/guide`, `/docs/api`, `/docs
 
 ### docs.test.tsx
 
-- Does: Each page renders without a session; unknown docs paths fall back to the overview; the ideas page filters, opens a card (hash updated) and toggles the encryption prompt.
+- Does: Each page renders without a session; unknown docs paths fall back to the overview; the mobile app section shows "coming soon" without a release and a download link with QR once one is set; the ideas page filters, opens a card (hash updated) and toggles the encryption prompt.
 
 ## Decisions
 
