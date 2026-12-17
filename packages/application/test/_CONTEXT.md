@@ -47,4 +47,4 @@ Purpose: Verify application rules without PostgreSQL.
 
 ### agent-connect.test.mjs, agent-rooms-memory.mjs
 
-- Does: `AgentConnectService` policy (times, caps, one-time claims, secret kinds, expiry, size limits, cursor paging, long-poll wake-up and abort, sweep) and `RoomSignal`. `agent-rooms-memory.mjs` is an in-memory `AgentRoomRepository` also used by the API tests; it is not a test file (no `.test.`), so the glob skips it.
+- Does: `AgentConnectService` policy: times, caps, one-time claims, secret kinds, expiry, size limits, cursor paging, `start` (A joined), abandoned rooms freeing the cap, link renewal and replacement, idempotent sends, start tickets (signature, expiry), `waitFor` vs wake-on-any-change, no leaked waiters, `message`, sweep. `agent-rooms-memory.mjs` is an in-memory `AgentRoomRepository` also used by the API tests; it is not a test file (no `.test.`), so the glob skips it.

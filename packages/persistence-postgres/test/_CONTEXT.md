@@ -41,4 +41,4 @@ Purpose: Verify PostgreSQL behavior against the migrated schema.
 
 ### agent-connect.test.mjs
 
-- Does: `PostgresAgentRoomRepository` in rolled-back transactions: create, one-time claim, claim window, close, expiry, size and count caps in `append`, cursor paging, sweep cascade, and numeric (not text) cursor order across a digit boundary.
+- Does: `PostgresAgentRoomRepository` in rolled-back transactions: create (also with A joined), one-time claim, per-side deadlines, renewal and replace, `countActive` skipping abandoned rooms, caps, client-key duplicates, numeric cursor order across a digit boundary, rows written by the first release, sweep cascade. One test commits on separate connections to prove concurrent sends never overshoot the cap and a raced retry stores once (it deletes its rows).

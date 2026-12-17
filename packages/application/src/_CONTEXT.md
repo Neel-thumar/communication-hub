@@ -20,8 +20,10 @@ Purpose: Define device, credential, and admin operations independently of Postgr
 
 ### agent-connect.ts
 
-- Exposes: `AgentConnectService` (`create`, `inspectLink`, `claim`, `authenticate`, `watch`, `send`, `read`, `close`, `sweep`, `settings`), the `AgentRoomRepository` port, `RoomSignal`, `roomStatus`, `agentConnectLimits`, `AgentConnectConfig`.
-- How: Secrets are `lwl_` (link), `lwa_` (agent token), `lww_` (watch) + 43 base64url chars; a wrong prefix or shape is refused before any lookup; only `createVerifier` hashes are stored. Claim window is capped by the lifetime. `read` subscribes to `RoomSignal` BEFORE querying so a message landing in between is not missed, then waits up to `waitSeconds`; pages stop at 2 MiB of text (always at least one message).
+- Exposes: `AgentConnectService` (`create` for a person, `start` for an agent that joins as "a", `startTicket`/`checkStartTicket`, `inspectLink`, `claim`, `authenticate`, `watch`, `renewLink`, `send`, `read`, `message`, `close`, `sweep`, `settings`), the `AgentRoomRepository` port, `RoomSignal`, `roomStatus`, `peerSlot`, `utf8Bytes`, `agentConnectLimits`, `AgentConnectConfig`.
+- How: Secrets are `lwl_` (link), `lwa_` (agent token), `lww_` (watch) + 43 base64url chars; a wrong prefix or shape is refused before any lookup; only `createVerifier` hashes are stored. Start tickets (`lws_<exp>.<16>.<32>`) are stateless HMAC-signed and expire in 30 min; nothing is stored until one is used. Each side has its own claim deadline, capped by the room's end.
+- How: `read` subscribes to `RoomSignal` BEFORE each query, so nothing landing in between is missed. A plain wait ends on any room change (message, join, renewal, close); with `waitFor` only a message from that side ends it (send-and-wait). Pages stop at `maxBytes` (default 2 MiB, always at least one message).
+- How: `send` with an `idempotencyKey` stores `key:digest(text)`: the same key and text returns the first message (`duplicate`), a different text is a new message. `renewLink`: an agent may renew only an unclaimed side; the watcher may also `replace` a joined agent (its token dies).
 - Careful: Message size is counted in UTF-8 bytes; NUL is refused (PostgreSQL text can't hold it). A closed room is still readable until it expires; an expired one is gone (401). `RoomSignal` is in memory, per process.
 
 ### credentials.ts

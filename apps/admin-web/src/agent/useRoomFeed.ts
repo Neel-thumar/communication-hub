@@ -65,6 +65,8 @@ export function useRoomFeed(
         await visible();
         if (signal.aborted) return;
         try {
+          const askedAt = Date.now();
+          const wasFirst = first;
           const page = await api.watch(secret, {
             after,
             wait: first ? 0 : waitSeconds,
@@ -85,6 +87,16 @@ export function useRoomFeed(
           // A closed or expired room gets no more messages.
           if (page.room.status === "closed" || page.room.status === "expired") {
             return;
+          }
+          // A long-poll that came back at once with nothing new (a proxy that
+          // doesn't hold requests, a burst of joins) must not become a tight
+          // loop against the server.
+          if (
+            !wasFirst &&
+            page.messages.length === 0 &&
+            Date.now() - askedAt < 1000
+          ) {
+            await sleep(2000, signal);
           }
         } catch (err) {
           if (signal.aborted) return;

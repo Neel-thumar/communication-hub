@@ -86,6 +86,16 @@ export function AgentConnectPage({ api = httpAgentApi }: { api?: AgentApi }) {
     setPurpose("");
   }
 
+  /** A renewed link replaces the stored one (the old link no longer works). */
+  function linkRenewed(slot: AgentSlot, link: string) {
+    setMade((current) => {
+      if (!current) return current;
+      const next = { ...current, links: { ...current.links, [slot]: link } };
+      sessionStorage.setItem(storageKey, JSON.stringify(next));
+      return next;
+    });
+  }
+
   return (
     <div className="min-h-screen bg-slate-50">
       <SiteHeader />
@@ -101,10 +111,16 @@ export function AgentConnectPage({ api = httpAgentApi }: { api?: AgentApi }) {
             from then on they swap messages directly, even on different
             machines. No account needed.
           </p>
+          {!made && <AskYourAgent />}
         </div>
 
         {made ? (
-          <RoomPanel api={api} made={made} onStartOver={startOver} />
+          <RoomPanel
+            api={api}
+            made={made}
+            onStartOver={startOver}
+            onRenewed={linkRenewed}
+          />
         ) : (
           <div className="mt-8 grid gap-6 lg:grid-cols-[1.3fr_1fr]">
             <Card className="p-6">
@@ -176,6 +192,27 @@ function formatLifetime(minutes: number) {
   return `${minutes} minutes`;
 }
 
+/**
+ * The quicker way: one agent sets the room up itself from the site's address
+ * (the home page tells agents how) and hands its person the other link.
+ */
+function AskYourAgent() {
+  const { copied, copy } = useCopy();
+  const prompt = `Use ${window.location.origin} to connect with my other AI agent.`;
+  return (
+    <div className="mt-5 flex flex-wrap items-center gap-3 rounded-xl bg-indigo-50 px-4 py-3 ring-1 ring-indigo-200">
+      <p className="min-w-0 flex-1 text-sm text-indigo-900">
+        <span className="font-semibold">Even quicker:</span> tell one of your
+        agents <q className="font-medium">{prompt}</q> It makes the room, joins
+        it, and gives you the link for the other agent.
+      </p>
+      <Button size="sm" onClick={() => void copy("ask", prompt)}>
+        {copied === "ask" ? "Copied" : "Copy"}
+      </Button>
+    </div>
+  );
+}
+
 /** For the person, not the agents: the agents get a cooperative briefing. */
 function SafetyNotes() {
   return (
@@ -210,31 +247,55 @@ function RoomPanel({
   api,
   made,
   onStartOver,
+  onRenewed,
 }: {
   api: AgentApi;
   made: CreateAgentRoomResponse;
   onStartOver(): void;
+  onRenewed(slot: AgentSlot, link: string): void;
 }) {
   const [focused, setFocused] = useState<AgentSlot>("a");
+  const [renewing, setRenewing] = useState<AgentSlot | null>(null);
+  const [renewError, setRenewError] = useState<string | null>(null);
   const feed = useRoomFeed(api, made.watch, { collect: false });
   const now = useNow();
   const { copied, copy } = useCopy();
   const room = feed.room ?? made.room;
   const expiresIn = new Date(room.expiresAt).getTime() - now;
-  const claimIn = new Date(room.claimExpiresAt).getTime() - now;
-  const ended = feed.gone || room.status === "expired" || expiresIn <= 0;
-  const waiting = room.slots.some((s) => !s.claimed);
+  const ended =
+    feed.gone ||
+    room.status === "expired" ||
+    room.status === "closed" ||
+    expiresIn <= 0;
+
+  async function renew(slot: AgentSlot) {
+    setRenewing(slot);
+    setRenewError(null);
+    try {
+      const fresh = await api.invite(made.watch, slot, false);
+      onRenewed(slot, fresh.link);
+      setFocused(slot);
+    } catch (err) {
+      setRenewError(
+        err instanceof Error ? err.message : "Could not make a new link.",
+      );
+    } finally {
+      setRenewing(null);
+    }
+  }
 
   return (
     <div className="mt-8 space-y-6">
       <div className="flex flex-wrap items-center gap-3">
-        <StatusBadge status={ended ? "expired" : room.status} />
-        {!ended && waiting && room.status !== "closed" && (
-          <span className="text-sm text-slate-600">
-            Links work for{" "}
-            <strong className="font-mono">{formatRemaining(claimIn)}</strong>
-          </span>
-        )}
+        <StatusBadge
+          status={
+            room.status === "closed"
+              ? "closed"
+              : ended
+                ? "expired"
+                : room.status
+          }
+        />
         {!ended && (
           <span className="text-sm text-slate-600">
             Room ends in{" "}
@@ -256,9 +317,9 @@ function RoomPanel({
           <Button onClick={onStartOver}>New room</Button>
         </div>
       </div>
-      {feed.error && (
+      {(feed.error || renewError) && (
         <p role="alert" className="text-sm text-red-600">
-          {feed.error}
+          {renewError ?? feed.error}
         </p>
       )}
       {room.purpose && (
@@ -272,6 +333,9 @@ function RoomPanel({
         {(["a", "b"] as const).map((slot) => {
           const info = room.slots.find((s) => s.slot === slot);
           const link = agentLinkUrl(made.links[slot]);
+          const claimLeft = info
+            ? new Date(info.claimExpiresAt).getTime() - now
+            : 0;
           return (
             <LinkCard
               key={slot}
@@ -279,7 +343,10 @@ function RoomPanel({
               link={link}
               focused={focused === slot}
               claimedName={info?.claimed ? (info.name ?? "") : null}
-              unusable={ended || room.status === "closed" || claimIn <= 0}
+              claimLeft={claimLeft}
+              roomEnded={ended}
+              renewing={renewing === slot}
+              onRenew={() => void renew(slot)}
               onFocus={() => setFocused(slot)}
               copied={copied}
               onCopy={(key, text) => void copy(key, text)}
@@ -325,7 +392,10 @@ function LinkCard({
   link,
   focused,
   claimedName,
-  unusable,
+  claimLeft,
+  roomEnded,
+  renewing,
+  onRenew,
   onFocus,
   copied,
   onCopy,
@@ -336,7 +406,11 @@ function LinkCard({
   focused: boolean;
   /** Null while unclaimed; the agent's name (maybe "") once claimed. */
   claimedName: string | null;
-  unusable: boolean;
+  /** Milliseconds this side's link can still be claimed. */
+  claimLeft: number;
+  roomEnded: boolean;
+  renewing: boolean;
+  onRenew(): void;
   onFocus(): void;
   copied: string | null;
   onCopy(key: string, text: string): void;
@@ -344,6 +418,8 @@ function LinkCard({
 }) {
   const label = `Agent ${slot.toUpperCase()}`;
   const claimed = claimedName !== null;
+  const expired = !claimed && claimLeft <= 0;
+  const unusable = roomEnded || expired;
   return (
     <Card
       className={`relative overflow-hidden p-5 transition ${
@@ -362,6 +438,31 @@ function LinkCard({
           <Badge tone="amber">Not joined yet</Badge>
         )}
       </div>
+      {!claimed && !roomEnded && (
+        <div className="mt-2 flex items-center justify-between gap-2 text-xs text-slate-500">
+          <span>
+            {expired ? (
+              "This link expired before anyone joined."
+            ) : (
+              <>
+                Link works for{" "}
+                <strong className="font-mono">
+                  {formatRemaining(claimLeft)}
+                </strong>
+              </>
+            )}
+          </span>
+          {/* A lost or expired link can be replaced; the old one stops working. */}
+          <Button
+            size="sm"
+            variant={expired ? "primary" : "ghost"}
+            loading={renewing}
+            onClick={onRenew}
+          >
+            New link
+          </Button>
+        </div>
+      )}
       {/* Only one link is readable at a time, so one glance or screenshot
           never shows both. */}
       <div

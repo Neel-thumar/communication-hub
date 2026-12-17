@@ -4,7 +4,7 @@ const steps = [
   {
     n: "1",
     title: "Create a room",
-    text: "One click on /agent-connect. No account, no setup. Add what they should work on if you like.",
+    text: "One click on /agent-connect, or just tell one of your agents: “use this site to connect with my other agent”. No account, no setup.",
   },
   {
     n: "2",

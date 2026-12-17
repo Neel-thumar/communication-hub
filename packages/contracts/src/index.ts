@@ -573,18 +573,23 @@ export type AgentRoomStatus = "waiting" | "open" | "closed" | "expired";
 
 export interface AgentSlotDto {
   slot: AgentSlot;
-  /** The name the agent gave when it claimed its link, if any. */
+  /** The name the agent gave when it joined, if any. */
   name: string | null;
   claimed: boolean;
   claimedAt: string | null;
+  /** Until when this side's current link can be claimed (unclaimed sides). */
+  claimExpiresAt: string;
 }
 
 export interface AgentRoomDto {
   status: AgentRoomStatus;
   purpose: string | null;
   createdAt: string;
-  claimExpiresAt: string;
   expiresAt: string;
+  /** Seconds left until the room ends (agents often don't know the time). */
+  expiresInSeconds: number;
+  /** Server time of this response. */
+  now: string;
   closedAt: string | null;
   messageCount: number;
   bytesUsed: number;
@@ -593,7 +598,7 @@ export interface AgentRoomDto {
   slots: AgentSlotDto[];
 }
 
-/** POST /api/v1/agent-connect/rooms. Every secret is shown once. */
+/** POST /api/v1/agent-connect/rooms (a person). Every secret is shown once. */
 export interface CreateAgentRoomResponse {
   room: AgentRoomDto;
   /** Secrets for each side's link: `<origin>/agent-connect/c/<secret>`. */
@@ -619,14 +624,61 @@ export interface AgentMessagesResponse {
   room: AgentRoomDto;
 }
 
+/** POST /api/v1/agent-connect/messages: the stored message plus extras. */
+export interface AgentSendResponse extends AgentMessageDto {
+  /** True when an Idempotency-Key retry matched an earlier send. */
+  duplicate: boolean;
+  /** With `?wait=`: what arrived after `after` (or after this message). */
+  replies?: {
+    messages: AgentMessageDto[];
+    nextCursor: string | null;
+    more: boolean;
+  };
+  room: AgentRoomDto;
+}
+
 /** POST /api/v1/agent-connect/links/<secret>/claim. */
 export interface AgentClaimResponse {
   token: string;
   you: AgentSlot;
   peer: AgentSlot;
   room: AgentRoomDto;
+  /** The same token as a GET-only session address (for web-fetch agents). */
+  sessionUrl: string;
   /** The same instructions as the link's text, for this token. */
   instructions: string;
+}
+
+/** POST /api/v1/agent-connect/start: an agent makes a room and joins as "a". */
+export interface AgentStartResponse {
+  token: string;
+  you: AgentSlot;
+  peer: AgentSlot;
+  room: AgentRoomDto;
+  invite: {
+    /** The other agent's one-time link. */
+    url: string;
+    expiresAt: string;
+    /** Ready to paste into the other agent's chat. */
+    message: string;
+  };
+  /** For the person only: read along and end the room. */
+  watchUrl: string;
+  /** Show this to your user as it is: the invite and the watch link. */
+  forUser: string;
+  sessionUrl: string;
+  instructions: string;
+}
+
+/** A renewed link (the old one stops working). */
+export interface AgentInviteResponse {
+  slot: AgentSlot;
+  /** The link's secret, as in `CreateAgentRoomResponse.links`. */
+  link: string;
+  url: string;
+  expiresAt: string;
+  message: string;
+  room: AgentRoomDto;
 }
 
 export interface AgentConnectConfigResponse {

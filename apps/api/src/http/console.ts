@@ -1,8 +1,18 @@
 import fastifyStatic from "@fastify/static";
-import type { FastifyInstance } from "fastify";
-import { access, constants } from "node:fs/promises";
+import type { FastifyInstance, FastifyRequest } from "fastify";
+import { access, constants, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { StartupError } from "../startup-error.js";
+import {
+  prefersMarkdown,
+  sendMarkdown,
+  type AgentDoor,
+} from "./routes/agent-web.js";
+
+/** Where the hidden agent brief goes (React replaces it when the app starts). */
+export const rootMarker = '<div id="root"></div>';
+/** Pages that answer agents with markdown when they ask for it. */
+const agentPaths = new Set(["/", "/agent-connect"]);
 
 const policy = [
   "default-src 'none'",
@@ -16,12 +26,29 @@ const policy = [
   "form-action 'self'",
 ].join("; ");
 
-export async function registerConsole(server: FastifyInstance, root: string) {
+export async function registerConsole(
+  server: FastifyInstance,
+  root: string,
+  agentDoor?: AgentDoor,
+) {
   await access(join(root, "index.html"), constants.R_OK).catch(() => {
     throw new StartupError(
       "Admin console build missing or unreadable; run pnpm web:build",
     );
   });
+  // Read once: the build doesn't change while the process runs.
+  const shell = await readFile(join(root, "index.html"), "utf8");
+  // Agents' fetch tools don't run JavaScript, so the bare shell would show
+  // them an empty page. The brief sits inside #root: hidden by the
+  // stylesheet, replaced by React, read by anything that turns HTML into text.
+  const html = (request: FastifyRequest) =>
+    agentDoor && shell.includes(rootMarker)
+      ? shell.replace(
+          rootMarker,
+          () =>
+            `<div id="root"><div id="agent-brief">${agentDoor.html(request)}</div></div>`,
+        )
+      : shell;
   await server.register(fastifyStatic, {
     root,
     serve: false,
@@ -56,12 +83,23 @@ export async function registerConsole(server: FastifyInstance, root: string) {
     "/agent-connect",
     "/agent-connect/watch",
   ]) {
-    server.get(path, (_request, reply) =>
-      reply
+    server.get(path, async (request, reply) => {
+      if (agentDoor && agentPaths.has(path)) {
+        reply.header("Vary", "Accept");
+        if (prefersMarkdown(request)) {
+          return sendMarkdown(
+            reply,
+            200,
+            await agentDoor.markdown(request, path),
+          );
+        }
+      }
+      return reply
         .header("Content-Security-Policy", policy)
         .header("Cache-Control", "no-store")
-        .sendFile("index.html", { cacheControl: false }),
-    );
+        .type("text/html; charset=utf-8")
+        .send(html(request));
+    });
     if (path !== "/") {
       server.get(`${path}/`, (_request, reply) => reply.redirect(path, 308));
     }

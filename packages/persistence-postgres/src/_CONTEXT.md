@@ -12,8 +12,8 @@ Purpose: Isolate PostgreSQL details from application operations.
 ### agent-connect.ts
 
 - Exposes: `PostgresAgentRoomRepository`.
-- How: `create` inserts the room and both slots in one statement; `claim` is one `UPDATE ... RETURNING` (unclaimed, inside the claim window, room open) then a reload; `append` updates the room row (bytes and count under the caps, room open and unexpired) and inserts the message only if that update happened, so the caps hold under concurrent sends. `sweep` deletes ended rooms in batches (messages and slots cascade).
-- Careful: Queries select `seq::text AS seq`, so ORDER BY must name the table column (`agent_room_messages.seq`); a bare `seq` sorts the text alias ("10" before "9").
+- How: `create` inserts the room and both sides in one statement (optionally with side A already joined, for `start`); `claim` is one `UPDATE ... RETURNING` (unclaimed, inside that side's deadline, room open) then a reload; `renewLink` swaps a side's claim hash and deadline (and with `replace` clears its token). `append` locks the room row (`FOR UPDATE`) while checking open + caps, inserts with `ON CONFLICT DO NOTHING` on `(room_id, slot, client_key)`, and moves the counters only if a row was inserted, so caps hold and a raced retry stores once (both proven by a concurrent test). `countActive` skips rooms nobody joined whose links all expired. `sweep` deletes ended rooms in batches.
+- Careful: A side's deadline is `COALESCE(slot.claim_expires_at, room.claim_expires_at)`: rows from the first release have no per-side value, and new code keeps writing the room column for the previous release during a deploy. Queries select `seq::text AS seq`, so ORDER BY must name the table column (`m.seq`); a bare `seq` sorts the text alias ("10" before "9").
 
 ### members.ts
 

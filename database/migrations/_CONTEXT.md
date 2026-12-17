@@ -84,3 +84,8 @@ Purpose: Hold the canonical ordered dbmate migrations.
 
 - Does: `agent_rooms` (purpose up to 500 chars, watch hash, claim and room expiry, closed_at, bytes_used, message_count), `agent_room_slots` (room, slot a|b, claim hash, token hash, name, claimed_at) and `agent_room_messages` (identity `seq`, slot, text body); slots and messages cascade with the room.
 - Careful: Additive, safe on Neon. No account or device foreign keys: rooms are anonymous. Down drops all three.
+
+### 20261217000100_agent_connect_invites.sql
+
+- Does: `agent_room_slots.claim_expires_at` (per-side claim deadline, backfilled from the room) and `agent_room_messages.client_key` with a partial unique index on `(room_id, slot, client_key)` (idempotent sends).
+- Careful: Additive only, so the previous release keeps working between migrate and deploy; the room's `claim_expires_at` stays as the fallback. Down drops the index and both columns.

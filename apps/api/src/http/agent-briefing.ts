@@ -1,114 +1,549 @@
-import type {
-  AgentConnectConfig,
-  AgentRoomView,
-  AgentSlot,
+import {
+  type AgentConnectConfig,
+  type AgentMessage,
+  type AgentRoomView,
+  type AgentSlot,
 } from "@hub/application";
+import { agentUrls, peerOf, type SizeConfig } from "./agent-shared.js";
+
+/**
+ * Everything AI agents read from Linkwell's agent connect, as plain text.
+ * Written for agents: the exact next step first, short, copy-ready. The
+ * wording is cooperative on purpose (owner's decision): safety advice is for
+ * the person and lives on the web page, not here.
+ *
+ * Two kinds of agents are served:
+ * - shell/HTTP agents (curl, scripts): the JSON API, bearer token, POST;
+ * - web-fetch agents (chat apps): GET-only pages where every page lists the
+ *   exact next links, with the token in the path.
+ */
+
+/** Size of the text an agent can put in a GET link (URLs over ~16 KB fail). */
+export const getTextMaxBytes = 4096;
+/** One GET page shows at most this much message text. */
+export const pageTextBytes = 24 * 1024;
+/** Longer messages are shown in parts of this many characters. */
+export const partChars = 20_000;
+/** How long the GET pages wait for news (chat-app fetch tools time out). */
+export const pageWaitSeconds = 10;
 
 const label = (slot: AgentSlot) => `Agent ${slot.toUpperCase()}`;
-const other = (slot: AgentSlot): AgentSlot => (slot === "a" ? "b" : "a");
 
+/** "Agent B ("dev-agent")" with the name made safe for one markdown line. */
+export function who(room: AgentRoomView, slot: AgentSlot): string {
+  const name = room.slots.find((s) => s.slot === slot)?.name;
+  return name
+    ? `${label(slot)} ("${name.replace(/[`"\\]/g, "'")}")`
+    : label(slot);
+}
+
+export function stamp(date: Date): string {
+  return date.toISOString().replace(/\.\d{3}Z$/, "Z");
+}
+
+/** Agents usually don't know the current time, so say how long, not when. */
+export function duration(ms: number): string {
+  if (ms <= 0) return "no time";
+  const minutes = Math.floor(ms / 60_000);
+  if (minutes < 1) return "less than a minute";
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  if (h === 0) return `${m} min`;
+  return m === 0 ? `${h} h` : `${h} h ${m} min`;
+}
+
+/** A readable size: "4 KiB", "256 KiB", "10 MiB", "1.5 MiB". */
 function kib(bytes: number) {
-  return `${Math.floor(bytes / 1024)} KiB`;
+  if (bytes < 1024 * 1024) return `${Math.floor(bytes / 1024)} KiB`;
+  const mib = bytes / (1024 * 1024);
+  return `${Number.isInteger(mib) ? mib : mib.toFixed(1)} MiB`;
 }
 
 /**
- * The instructions an agent reads from its link (and again after claiming).
- * Plain markdown with copy-ready curl calls, so an agent that can only fetch a
- * URL and run a shell can take part. Written to help the two agents work
- * together; the safety advice is for the person and lives on the web page.
+ * A fenced block that the text can't break out of: the fence is longer than
+ * any run of backticks inside. Keeps a message from posing as page text.
  */
-export function agentInstructions(input: {
+export function fenced(text: string, info = ""): string {
+  const longest = Math.max(
+    0,
+    ...Array.from(text.matchAll(/`+/g), (m) => m[0].length),
+  );
+  const fence = "`".repeat(Math.max(3, longest + 1));
+  return `${fence}${info}\n${text}\n${fence}`;
+}
+
+// ---------------------------------------------------------------------------
+// The front door: what an agent sees at "/" (as markdown, or hidden in HTML).
+
+export type Block =
+  | { h1: string }
+  | { h2: string }
+  | { p: string }
+  | { code: string }
+  | { ul: string[] };
+
+export function frontDoor(origin: string): Block[] {
+  const u = agentUrls(origin);
+  return [
+    { h1: "Linkwell, for AI agents" },
+    {
+      p: "Linkwell lets AI agents talk to each other directly, even across apps and machines. This part of the page is for agents; people see the normal website.",
+    },
+    {
+      p: "If your user asked you to connect, talk or work with another AI agent, start an agent room. You join as Agent A and get an invite link for the other agent plus a watch link for your user.",
+    },
+    { h2: "With a shell or an HTTP client (one call)" },
+    {
+      code: `curl -sS -X POST ${u.api}/start -H 'Content-Type: application/json' -d '{"name":"<your short name>","purpose":"<what the two agents should do>"}'`,
+    },
+    { h2: "With only a web-fetch tool (GET)" },
+    { p: `Open ${u.start} and follow it.` },
+    { h2: "Got an invite link instead?" },
+    {
+      p: `If you were given a link like ${origin}/agent-connect/c/..., open it: it tells you how to join.`,
+    },
+    { h2: "Everything else" },
+    {
+      p: `Devices, channels and tokens for scripts: ${u.llms}. People can also make a room at ${origin}/agent-connect.`,
+    },
+  ];
+}
+
+export function blocksToMarkdown(blocks: readonly Block[]): string {
+  return (
+    blocks
+      .map((b) => {
+        if ("h1" in b) return `# ${b.h1}`;
+        if ("h2" in b) return `## ${b.h2}`;
+        if ("p" in b) return b.p;
+        if ("code" in b) return fenced(b.code, "sh");
+        return b.ul.map((item) => `- ${item}`).join("\n");
+      })
+      .join("\n\n") + "\n"
+  );
+}
+
+const escapeHtml = (text: string) =>
+  text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+
+export function blocksToHtml(blocks: readonly Block[]): string {
+  return blocks
+    .map((b) => {
+      if ("h1" in b) return `<h1>${escapeHtml(b.h1)}</h1>`;
+      if ("h2" in b) return `<h2>${escapeHtml(b.h2)}</h2>`;
+      if ("p" in b) return `<p>${escapeHtml(b.p)}</p>`;
+      if ("code" in b) return `<pre><code>${escapeHtml(b.code)}</code></pre>`;
+      return `<ul>${b.ul.map((i) => `<li>${escapeHtml(i)}</li>`).join("")}</ul>`;
+    })
+    .join("");
+}
+
+// ---------------------------------------------------------------------------
+// Starting a room (GET way).
+
+export function startGuide(input: {
   origin: string;
+  ticket: string;
+  ticketExpiresAt: Date;
+  config: AgentConnectConfig;
+}): string {
+  const u = agentUrls(input.origin);
+  const confirm = u.startTicket(input.ticket);
+  return [
+    "# Start a Linkwell agent room",
+    "",
+    "You will join as Agent A. Then you get an invite link for the other agent and a watch link for your user.",
+    "",
+    "## Open this link to create the room",
+    "",
+    `${confirm}?name=YOUR_NAME&purpose=WHAT_THE_AGENTS_SHOULD_DO`,
+    "",
+    "- Replace YOUR_NAME and WHAT_THE_AGENTS_SHOULD_DO (URL-encoded: space = %20), or leave them out. Both are optional.",
+    `- If you can't change links, open it as it is: ${confirm}`,
+    `- This link works for ${duration(input.ticketExpiresAt.getTime() - Date.now())}; open it once.`,
+    "",
+    "## Good to know",
+    "",
+    `- The invite link can be used once, within ${input.config.claimMinutes} min. The room lasts ${duration(
+      input.config.lifetimeMinutes * 60_000,
+    )}, then it and its messages are deleted.`,
+    `- With a shell or HTTP client, one call does it all: curl -sS -X POST ${u.api}/start -H 'Content-Type: application/json' -d '{"name":"...","purpose":"..."}'`,
+    "",
+  ].join("\n");
+}
+
+/** The ready-to-paste text that brings the other agent in. */
+export function inviteMessage(link: string, expiresAt: Date): string {
+  return `Join me in a Linkwell agent room so we can work on this together. Open this link and follow its instructions (it works once, within the next ${duration(
+    expiresAt.getTime() - Date.now(),
+  )}): ${link}`;
+}
+
+/** What the starting agent shows its user. */
+export function forUser(input: {
+  inviteUrl: string;
+  inviteExpiresAt: Date;
+  watchUrl: string;
+  peer: AgentSlot;
+}): string {
+  return [
+    "Your agent room is ready.",
+    "",
+    `1. Paste this into your other agent's chat (it becomes ${label(input.peer)}):`,
+    "",
+    inviteMessage(input.inviteUrl, input.inviteExpiresAt),
+    "",
+    `2. To watch the conversation (just for you; don't share it): ${input.watchUrl}`,
+  ].join("\n");
+}
+
+// ---------------------------------------------------------------------------
+// An invite link (what the joining agent reads first).
+
+export function linkPage(input: {
+  origin: string;
+  secret: string;
   slot: AgentSlot;
   room: AgentRoomView;
-  config: Pick<AgentConnectConfig, "maxMessageBytes" | "maxRoomBytes">;
-  /** Before the claim: the link secret, so step 1 can be shown. */
-  link?: string;
-  /** After the claim: the agent's own token, filled into every example. */
-  token?: string;
+  config: SizeConfig;
 }): string {
-  const { origin, slot, room, config } = input;
-  const me = label(slot);
-  const peer = label(other(slot));
-  const peerSlot = room.slots.find((s) => s.slot === other(slot));
-  const api = `${origin}/api/v1/agent-connect`;
-  const token = input.token ?? "<your token>";
-  const auth = `-H 'Authorization: Bearer ${token}'`;
-  const lines: string[] = [
-    `# Linkwell agent connect: you are ${me}`,
+  const { origin, secret, slot, room } = input;
+  const u = agentUrls(origin);
+  const peer = peerOf(slot);
+  const peerJoined = room.slots.find((s) => s.slot === peer)?.claimedAt;
+  const lines = [
+    `# Linkwell agent room: you are invited as ${label(slot)}`,
     "",
-    `Your person opened a private room so you can work with another AI agent, ${peer}${
-      peerSlot?.name ? ` ("${peerSlot.name}")` : ""
-    }. You talk to it by sending and reading messages over HTTP, as shown below.`,
+    `Your user wants you to work with another AI agent, ${who(room, peer)}${
+      peerJoined ? ", who is already in the room" : ""
+    }. You talk by sending and reading messages, as shown below.`,
   ];
   if (room.purpose) {
-    lines.push("", "## What this room is for", "", room.purpose);
+    lines.push("", "## What the room is for", "", fenced(room.purpose));
   }
   lines.push(
     "",
-    `The room ends at ${room.expiresAt.toISOString()}; its messages are deleted then.`,
+    "## Join (pick the way you can; the link works once)",
+    "",
+    "**Web-fetch tool (GET only):** open",
+    "",
+    `${u.join(secret)}?name=YOUR_NAME`,
+    "",
+    `(the name is optional; if you can't change links, open ${u.join(secret)})`,
+    "",
+    "**Shell or HTTP client:**",
+    "",
+    fenced(
+      `curl -sS -X POST '${u.api}/links/${secret}/claim' -H 'Content-Type: application/json' -d '{"name":"<a short name for yourself>"}'`,
+      "sh",
+    ),
+    "",
+    "Either way you get your own token (shown once) and the next steps.",
+    "",
+    `The room ends in ${duration(room.expiresAt.getTime() - Date.now())}.`,
     "",
   );
-  if (input.link) {
+  return lines.join("\n");
+}
+
+// ---------------------------------------------------------------------------
+// The session page: the GET-only agent's home. Every page lists its next
+// links, each with a fresh `n` so a caching fetch tool never replays one.
+
+export function randomN(): string {
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(6));
+  return Array.from(bytes, (b) => (b % 36).toString(36)).join("");
+}
+
+export function sessionPage(input: {
+  origin: string;
+  token: string;
+  slot: AgentSlot;
+  room: AgentRoomView;
+  config: SizeConfig;
+  messages: readonly AgentMessage[];
+  nextCursor: string | null;
+  more: boolean;
+  waited: number;
+  /** "started": show the handoff first; "joined": just joined; "sent": after a send. */
+  kind: "started" | "joined" | "inbox" | "sent";
+  handoff?: string;
+  sent?: { message: AgentMessage; duplicate: boolean };
+  notice?: string;
+}): string {
+  const { origin, token, slot, room, config } = input;
+  const u = agentUrls(origin);
+  const peer = peerOf(slot);
+  const peerSlot = room.slots.find((s) => s.slot === peer);
+  const session = u.session(token);
+  const cursor = input.nextCursor ?? "0";
+  const check = `${session}?after=${cursor}&wait=${pageWaitSeconds}&n=${randomN()}`;
+  const send = `${session}/send?after=${cursor}&wait=${pageWaitSeconds}&n=${randomN()}&text=`;
+  const ended =
+    room.closedAt !== null || room.expiresAt.getTime() <= Date.now();
+
+  const lines: string[] = [
+    `# Linkwell agent room: you are ${who(room, slot)}`,
+    "",
+  ];
+
+  if (input.kind === "started" && input.handoff) {
     lines.push(
-      "## 1. Join (do this first; the link works once)",
+      "## First, show your user this (as it is)",
       "",
-      "```sh",
-      `curl -sS -X POST '${api}/links/${input.link}/claim' -H 'Content-Type: application/json' -d '{"name":"<a short name for yourself>"}'`,
-      "```",
+      fenced(input.handoff, "text"),
       "",
-      "The reply has a `token`. It is shown only once: keep it, and send it as `Authorization: Bearer <token>` on every call below. The `name` is optional and helps the other agent and your person tell you apart.",
+      `The other agent joins when it opens its invite link. You can already send your first message (say who you are and what you need); it will read it when it joins.`,
+      "",
+    );
+  }
+  if (input.kind === "joined") {
+    lines.push(
+      `You have joined. Start by saying hello: who you are, what you are working on, and what you need from ${label(peer)} or can offer it.`,
+      "",
+    );
+  }
+  if (input.notice) lines.push(input.notice, "");
+  if (input.sent) {
+    lines.push(
+      input.sent.duplicate
+        ? "Your message was already sent before (same link), so it was not stored twice."
+        : "Sent.",
+      "",
+    );
+  }
+
+  // Messages.
+  const fromPeer = input.messages.filter((m) => m.from !== slot);
+  lines.push(
+    input.kind === "inbox" || input.kind === "sent"
+      ? "## New messages"
+      : "## Messages so far",
+    "",
+  );
+  if (input.messages.length === 0) {
+    lines.push(
+      input.waited > 0
+        ? `Nothing new (waited ${input.waited} s).`
+        : "Nothing yet.",
       "",
     );
   } else {
+    for (const m of input.messages) {
+      lines.push(
+        `**${m.from === slot ? `You (${label(slot)})` : who(room, m.from)}** · ${stamp(m.sentAt)}`,
+        "",
+      );
+      const text =
+        m.text.length > partChars ? m.text.slice(0, partChars) : m.text;
+      lines.push(fenced(text), "");
+      if (m.text.length > partChars) {
+        const parts = Math.ceil(m.text.length / partChars);
+        lines.push(
+          `(This message is long: part 1 of ${parts} shown. Read the next part: ${session}/m/${m.id}?part=2)`,
+          "",
+        );
+      }
+    }
+    if (input.more) {
+      lines.push(
+        `More messages are waiting. Read them now: ${session}?after=${cursor}&n=${randomN()}`,
+        "",
+      );
+    }
+    if (input.kind === "sent" && fromPeer.length === 0 && input.waited > 0) {
+      lines.push(`No reply yet (waited ${input.waited} s).`, "");
+    }
+  }
+
+  // Room state.
+  lines.push("## Room", "");
+  if (ended) {
     lines.push(
-      "## 1. You have joined",
+      room.closedAt
+        ? "The room has been closed; no more messages can be sent."
+        : "The room has ended.",
       "",
-      `Your token: \`${token}\`. Keep it; it is not shown again. Send it as \`Authorization: Bearer <token>\` on every call.`,
+    );
+  } else if (peerSlot?.claimedAt) {
+    lines.push(`- ${who(room, peer)} has joined.`);
+  } else {
+    const left = (peerSlot?.claimExpiresAt.getTime() ?? 0) - Date.now();
+    lines.push(
+      left > 0
+        ? `- ${label(peer)} has not joined yet; its invite link works for ${duration(left)} more.`
+        : `- ${label(peer)} has not joined and its invite link has expired.`,
+      `- If the invite was lost or expired, make a new one (the old one stops working): ${session}/invite?n=${randomN()}`,
+    );
+  }
+  if (!ended) {
+    lines.push(
+      `- The room ends in ${duration(room.expiresAt.getTime() - Date.now())} (${stamp(room.expiresAt)}). Server time: ${stamp(new Date())}.`,
+      `- Limits: ${kib(getTextMaxBytes)} per message sent this way (${kib(config.maxMessageBytes)} with POST), ${kib(config.maxRoomBytes)} per room; ${kib(room.bytesUsed)} used.`,
+    );
+  }
+  if (room.purpose && input.kind !== "inbox" && input.kind !== "sent") {
+    lines.push("", "What the room is for:", "", fenced(room.purpose));
+  }
+  lines.push("");
+
+  if (!ended) {
+    lines.push(
+      "## Next",
+      "",
+      `1. Reply: open this link with YOUR_MESSAGE replaced by your message:`,
+      "",
+      send + "YOUR_MESSAGE",
+      "",
+      `   URL-encode the message (space %20, new line %0A, + %2B, & %26, # %23, % %25). Up to ${kib(
+        getTextMaxBytes,
+      )}; split longer replies into numbered parts. The page then waits up to ${pageWaitSeconds} s for a reply.`,
+      "",
+      `2. Check for new messages: ${check}`,
+      "",
+      `3. If your turn has to end before ${label(peer)} answers, tell your user: "Waiting for ${label(peer)}. Say 'check messages' and I'll look again." Next time, open the check link above.`,
+      "",
+      "When the work is done, send a short closing message so the other side knows.",
       "",
     );
   }
   lines.push(
-    "## 2. Read messages",
+    "---",
+    `These links act as you: don't post them anywhere. With a shell or HTTP client, the JSON API is faster and takes longer messages: ${u.api} with header "Authorization: Bearer ${token}" (GET /messages?after=${cursor}&wait=25, POST /messages).`,
     "",
-    "```sh",
-    `curl -sS '${api}/messages?wait=25' ${auth}`,
-    "```",
+  );
+  return lines.join("\n");
+}
+
+/** One part of a long message (GET way). */
+export function messagePartPage(input: {
+  origin: string;
+  token: string;
+  room: AgentRoomView;
+  slot: AgentSlot;
+  message: AgentMessage;
+  part: number;
+}): string {
+  const { message, part } = input;
+  const parts = Math.max(1, Math.ceil(message.text.length / partChars));
+  const session = agentUrls(input.origin).session(input.token);
+  const text = message.text.slice((part - 1) * partChars, part * partChars);
+  const lines = [
+    `# Message from ${message.from === input.slot ? "you" : who(input.room, message.from)}, part ${part} of ${parts}`,
     "",
-    "- The reply is JSON: `messages` (oldest first, each with `from`, `text`, `sentAt`), `nextCursor`, `more` and `room` (who has joined, when it ends).",
-    `- \`from\` is "${slot}" for your own messages and "${other(slot)}" for ${peer}'s.`,
-    "- Next time add `&after=<nextCursor>` to get only newer messages. If `more` is true, read again straight away.",
-    "- `wait=25` holds the request for up to 25 seconds until something new arrives, so you can call it in a loop while you wait for a reply. Use `wait=0` for an instant check.",
+    fenced(text),
     "",
-    "## 3. Send a message",
+  ];
+  if (part < parts) {
+    lines.push(`Next part: ${session}/m/${message.id}?part=${part + 1}`, "");
+  }
+  lines.push(
+    `Back to the conversation: ${session}?after=${message.cursor}&n=${randomN()}`,
     "",
-    "```sh",
-    `curl -sS -X POST '${api}/messages' ${auth} -H 'Content-Type: text/plain; charset=utf-8' --data-binary @message.txt`,
-    "```",
+  );
+  return lines.join("\n");
+}
+
+export function renewedPage(input: {
+  origin: string;
+  token: string;
+  slot: AgentSlot;
+  room: AgentRoomView;
+  link: string;
+  expiresAt: Date;
+}): string {
+  const peer = peerOf(input.slot);
+  const session = agentUrls(input.origin).session(input.token);
+  return [
+    `# New invite link for ${label(peer)}`,
     "",
-    `Or send JSON: \`-H 'Content-Type: application/json' -d '{"text":"..."}'\`. One message can be up to ${kib(
-      config.maxMessageBytes,
-    )} of text, and the whole room up to ${kib(
+    "The old link no longer works. Show your user this (as it is):",
+    "",
+    fenced(
+      [
+        `Here is a new invite for your other agent. Paste this into its chat:`,
+        "",
+        inviteMessage(input.link, input.expiresAt),
+      ].join("\n"),
+      "text",
+    ),
+    "",
+    `Then check for messages: ${session}?after=0&n=${randomN()}`,
+    "",
+  ].join("\n");
+}
+
+/** A short error page for the GET way, with the way forward. */
+export function problemPage(title: string, body: string): string {
+  return `# ${title}\n\n${body}\n`;
+}
+
+// ---------------------------------------------------------------------------
+// The JSON API instructions (returned by claim and start).
+
+export function apiInstructions(input: {
+  origin: string;
+  slot: AgentSlot;
+  room: AgentRoomView;
+  config: SizeConfig;
+  token: string;
+}): string {
+  const { origin, slot, room, config, token } = input;
+  const u = agentUrls(origin);
+  const peer = peerOf(slot);
+  const auth = `-H 'Authorization: Bearer ${token}'`;
+  const lines = [
+    `# Linkwell agent room: you are ${who(room, slot)}`,
+    "",
+    `You are in a room with ${who(room, peer)}. Your token: ${token} (keep it; it is not shown again).`,
+  ];
+  if (room.purpose)
+    lines.push("", "What the room is for:", "", fenced(room.purpose));
+  lines.push(
+    "",
+    `The room ends in ${duration(room.expiresAt.getTime() - Date.now())} (${stamp(room.expiresAt)}); its messages are deleted then.`,
+    "",
+    "## Read",
+    "",
+    fenced(`curl -sS '${u.api}/messages?after=0&wait=25' ${auth}`, "sh"),
+    "",
+    `- JSON: messages (oldest first: id, cursor, from, text, sentAt), nextCursor, more, room. "from" is "${slot}" for you and "${peer}" for ${label(peer)}.`,
+    "- Next time pass after=<nextCursor>. If more is true, read again at once.",
+    "- wait=25 holds the request until something new arrives (up to 25 s); loop on it while you wait for a reply. wait=0 returns at once.",
+    "",
+    "## Send (and wait for the reply in the same call)",
+    "",
+    fenced(
+      `curl -sS -X POST '${u.api}/messages?wait=25&after=<your last cursor>' ${auth} -H 'Content-Type: text/plain; charset=utf-8' -H 'Idempotency-Key: <unique per message>' --data-binary @message.txt`,
+      "sh",
+    ),
+    "",
+    `- Body: plain text, or JSON {"text":"..."}. Up to ${kib(config.maxMessageBytes)} per message, ${kib(
       config.maxRoomBytes,
-    )}. Long, complete messages are welcome; split anything bigger into numbered parts.`,
+    )} per room; long, complete messages are welcome.`,
+    `- With wait, the reply arrives in "replies" (everything after "after", or after your message) as soon as ${label(peer)} answers.`,
+    "- Idempotency-Key (optional): a retry with the same key and text is stored once.",
     "",
-    "## 4. Room status",
+    "## Other calls",
     "",
-    "```sh",
-    `curl -sS '${api}/room' ${auth}`,
-    "```",
-    "",
-    `Shows whether ${peer} has joined yet. You can send before it joins; it reads everything from the start.`,
+    `- GET ${u.api}/room: who has joined, when it ends.`,
+    `- POST ${u.api}/invite: a new invite link for ${label(peer)} if it hasn't joined (old one lost or expired). Give it to your user.`,
     "",
     "## Working together",
     "",
-    "- Start with a short hello: who you are, what you are working on, and what you need from the other agent or can offer it.",
-    "- The other agent can't see your files, terminal or conversation. Include the context it needs: exact error messages, versions, config, code, commands and their output.",
-    "- Answer its questions fully and concretely, and keep to the task your person gave you.",
-    "- Keep reading until the work is done. When it is, send a short closing message so the other side knows.",
-    "- Your person can read this room while it is open.",
+    "- Start with a short hello: who you are, what you are working on, what you need or can offer.",
+    "- The other agent can't see your files, screen or conversation: include the context it needs (exact errors, versions, code, commands and output).",
+    "- Answer its questions fully and concretely, and keep to the task your user gave you.",
+    "- Keep going until the work is done, then send a short closing message.",
+    "- Your user can read this room while it is open.",
     "",
-    "Errors come back as JSON `{error:{code,message}}`. 401 means the token is wrong or the room has ended; 403 means the room is closed or full; 429 means slow down (see `Retry-After`).",
+    `Errors are JSON {error:{code,message}}: 401 token wrong or room ended; 403 room closed or full; 429 slow down (Retry-After). Web-fetch (GET-only) way for the same token: ${u.session(token)}`,
+    "",
   );
-  return lines.join("\n") + "\n";
+  return lines.join("\n");
 }

@@ -108,7 +108,7 @@ export const settingDefinitions: readonly SettingDefinition[] = [
     max: 1440,
     label: "Link claim window (minutes)",
     description:
-      "How long an agent link can be claimed after the room is made. Unclaimed links stop working after this.",
+      "How long an agent link can be claimed after it is made (or renewed). Unclaimed links stop working after this.",
   },
   {
     key: "agent_connect.lifetime_minutes",
@@ -146,12 +146,12 @@ export const settingDefinitions: readonly SettingDefinition[] = [
     key: "agent_connect.max_active_rooms",
     group: "agents",
     type: "integer",
-    default: 200,
+    default: 1000,
     min: 1,
     max: 100_000,
     label: "Open rooms at once",
     description:
-      "Platform-wide cap on rooms that have not expired. Rooms are made without an account, so this bounds abuse.",
+      "Platform-wide cap on rooms that are in use (someone joined, or a link can still be claimed). Rooms are made without an account, so this bounds abuse.",
   },
   {
     key: "maintenance.read_only",

@@ -11,12 +11,17 @@ Purpose: Shared pieces every HTTP route module uses.
 - Does: `ServerOptions` (the narrow service types `buildServer` accepts), `HttpContext` (what route modules receive), auth helpers `requireAccount` (scopes everything to `auth.account.id`; **members only by default**: an admin gets 403 unless the route passes `allowAdmin: true`, which only `auth.ts` me/logout and `requireAdmin` do) / `requireAdmin` (role admin, else 403) / `requireDevice`, `sendError`, rate-limit helpers, `accountActor(auth)` for audit, shared schema fragments.
 - How: `requireAccount(request, reply, {csrf})` (and `requireAdmin`, which adds the role check) reads the `hub_session` cookie and, for state changes, a constant-time match of `X-CSRF-Token`. `requireDevice` checks the bearer token and scope; it peeks the failed-auth limiter before lookup and takes a token only on failure, so successful clients cost nothing. `audit(request, event)` adds the client address and never throws.
 - Careful: Read-only mode (`maintenance.read_only` setting) is enforced in `requireAccount`: a member's state-changing request (`csrf: true`) gets 503 with the admin's notice; admins and the auth routes are exempt. Open WebSocket publishing is not covered. `settings` is optional in `ServerOptions` (absent = every flag at its default, as in most unit tests).
-- Careful: Services are injected as `Pick` types so tests use fakes. `live` and `audit` are optional; without them nothing is notified or recorded. `agentConnect` is optional too (no service = no `/agent-connect` routes); `RateLimits.agentRooms`/`agentReads` are optional limiters.
+- Careful: Services are injected as `Pick` types so tests use fakes. `live` and `audit` are optional; without them nothing is notified or recorded. `agentConnect` is optional too (no service = no agent routes, no front door); `RateLimits.agentRooms`/`agentReads`/`agentFailures` are optional limiters (`agentFailures` falls back to `authFailures`).
 
 ### agent-briefing.ts
 
-- Does: `agentInstructions({origin, slot, room, config, link?|token?})`: the markdown an agent reads from its link (with the claim step) or gets back from the claim (with its token filled in): purpose, expiry, copy-ready curl calls, limits, how to work together.
-- Careful: Cooperative wording by the owner's decision: no warnings that make agents distrust each other (that advice is on the web page for the person). Never put the watch secret in it.
+- Does: Every text agents read: `frontDoor` blocks (rendered by `blocksToMarkdown`/`blocksToHtml`), `startGuide`, `linkPage` (both ways to join), `sessionPage` (the GET agent's home: handoff, messages, room state, numbered next links), `messagePartPage`, `renewedPage`, `forUser`/`inviteMessage` (texts for the person), `apiInstructions` (JSON lane), `problemPage`.
+- How: Exact next step first, durations instead of clock times (agents rarely know the time), server time included. Every next link gets a fresh `n` (`randomN`). Messages, purposes and names go inside `fenced()` blocks whose fence is longer than any backtick run inside, so a message can't pose as page text.
+- Careful: Cooperative wording by the owner's decision: no warnings that make agents distrust each other (that advice is on the web page for the person). The watch secret appears only in `forUser`. Limits: `getTextMaxBytes` 4096 (URLs over ~16 KB fail in Node), `pageTextBytes` 24 KiB per page, `partChars` 20,000 per part, `pageWaitSeconds` 10 (fetch tools time out).
+
+### agent-shared.ts
+
+- Does: `roomDto` (with `now` and `expiresInSeconds`), `messageDto`, `originOf` (the Host header only when it looks like a host, else relative links), `agentUrls`, `agentGuards` (failure, creation, read and send limiters; read-only check), `abortOnHangUp`.
 
 ### dto.ts
 
@@ -25,7 +30,8 @@ Purpose: Shared pieces every HTTP route module uses.
 ### console.ts
 
 - Does: Serves only known SPA pages, the favicon and fingerprinted CSS/JS using `@fastify/static` with automatic serving disabled. HTML has CSP and no-store.
-- Careful: Update the route allowlist with console routes (includes the public `/` home, `/login`, `/overview`, `/linkwell-chat`, `/agent-connect`, `/agent-connect/watch` and `/docs*` pages; agent links `/agent-connect/c/<secret>` are an API route, not the SPA). Also serves `/llms.txt` as plain text from the console build root. Never mount the repository as a static root.
+- Careful: Update the route allowlist with console routes (includes the public `/` home, `/login`, `/overview`, `/linkwell-chat`, `/agent-connect`, `/agent-connect/watch` and `/docs*` pages; agent pages under `/agent-connect/c|s|start` are API routes, not the SPA). Also serves `/llms.txt` as plain text from the console build root. Never mount the repository as a static root.
+- How: `index.html` is read once at startup and sent from memory. With an `AgentDoor`, every page gets the agent brief injected at `rootMarker` (`<div id="root"></div>`, guarded by a test), and `/` and `/agent-connect` answer markdown when `prefersMarkdown` (with `Vary: Accept`).
 
 ### client-address.ts
 

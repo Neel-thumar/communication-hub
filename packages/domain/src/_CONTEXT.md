@@ -14,4 +14,4 @@ Purpose: Define transport-independent business types.
 - Also: scope `device:write` (rename own device); `Credential.label`; the extra device/credential/channel audit actions.
 - Careful: Adding a scope means editing `credentialScopes` here; rows with unknown scopes grant nothing.
 - Also exposes: `Channel` (type `chat`|`json`, retention count, payload byte limit, `encrypted`), `channelTypes`/`isChannelType`, and `Message` (payload, an opaque increasing `cursor`, and `replyTo`: id of the answered message or null).
-- Also exposes: `auditActions` / `AuditAction` (add new actions here; includes `agent_room.created|claimed|closed`, all by actor `anonymous`), `AuditActorType` (`admin`, `device`, `operator`, `anonymous`), and `AuditEvent`.
+- Also exposes: `auditActions` / `AuditAction` (add new actions here; includes `agent_room.created|claimed|link_renewed|closed`, all by actor `anonymous`), `AuditActorType` (`admin`, `device`, `operator`, `anonymous`), and `AuditEvent`.

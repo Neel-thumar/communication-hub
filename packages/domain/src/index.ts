@@ -237,6 +237,7 @@ export const auditActions = [
   "agent_room.created",
   "agent_room.claimed",
   "agent_room.closed",
+  "agent_room.link_renewed",
 ] as const;
 
 export type AuditAction = (typeof auditActions)[number];

@@ -1,4 +1,8 @@
-import type { AgentRoomDto, CreateAgentRoomResponse } from "@hub/contracts";
+import type {
+  AgentRoomDto,
+  AgentSlotDto,
+  CreateAgentRoomResponse,
+} from "@hub/contracts";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -14,25 +18,53 @@ import { AgentWatchPage } from "./AgentWatchPage";
 const later = (min: number) =>
   new Date(Date.now() + min * 60_000).toISOString();
 
+function slot(
+  name: "a" | "b",
+  overrides: Partial<AgentSlotDto> = {},
+): AgentSlotDto {
+  return {
+    slot: name,
+    name: null,
+    claimed: false,
+    claimedAt: null,
+    claimExpiresAt: later(30),
+    ...overrides,
+  };
+}
+
+const joined = (name: "a" | "b", agent: string | null = null) =>
+  slot(name, {
+    name: agent,
+    claimed: true,
+    claimedAt: new Date().toISOString(),
+  });
+
 function room(overrides: Partial<AgentRoomDto> = {}): AgentRoomDto {
   return {
     status: "waiting",
     purpose: "Fix the deploy",
     createdAt: new Date().toISOString(),
-    claimExpiresAt: later(30),
     expiresAt: later(240),
+    expiresInSeconds: 240 * 60,
+    now: new Date().toISOString(),
     closedAt: null,
     messageCount: 0,
     bytesUsed: 0,
     maxMessageBytes: 262_144,
     maxRoomBytes: 10_485_760,
-    slots: [
-      { slot: "a", name: null, claimed: false, claimedAt: null },
-      { slot: "b", name: null, claimed: false, claimedAt: null },
-    ],
+    slots: [slot("a"), slot("b")],
     ...overrides,
   };
 }
+
+const inviteFor = (name: "a" | "b") => ({
+  slot: name,
+  link: "lwl_NEW",
+  url: "http://localhost:3000/agent-connect/c/lwl_NEW",
+  expiresAt: later(30),
+  message: "Join me: http://localhost:3000/agent-connect/c/lwl_NEW",
+  room: room(),
+});
 
 const created: CreateAgentRoomResponse = {
   room: room(),
@@ -63,9 +95,17 @@ function fakeAgentApi(overrides: Partial<AgentApi> = {}): AgentApi {
       })
       .mockReturnValue(new Promise(() => {})),
     close: vi.fn(() => Promise.resolve({ closed: true })),
+    invite: vi.fn((_secret, name) => Promise.resolve(inviteFor(name))),
     ...overrides,
   };
 }
+
+/** The first watch answers with this room; later long-polls never resolve. */
+const watchOnce = (r: AgentRoomDto, messages: object[] = []) =>
+  vi
+    .fn()
+    .mockResolvedValueOnce({ messages, nextCursor: null, more: false, room: r })
+    .mockReturnValue(new Promise(() => {}));
 
 beforeEach(() => sessionStorage.clear());
 afterEach(() => window.history.pushState({}, "", "/"));
@@ -168,20 +208,7 @@ describe("AgentWatchPage", () => {
           room: room({
             status: "open",
             messageCount: 2,
-            slots: [
-              {
-                slot: "a",
-                name: "prod",
-                claimed: true,
-                claimedAt: new Date().toISOString(),
-              },
-              {
-                slot: "b",
-                name: null,
-                claimed: true,
-                claimedAt: new Date().toISOString(),
-              },
-            ],
+            slots: [joined("a", "prod"), joined("b")],
           }),
         })
         .mockReturnValue(new Promise(() => {})),
@@ -206,6 +233,29 @@ describe("AgentWatchPage", () => {
     await waitFor(() => expect(api.close).toHaveBeenCalledWith("lww_WWW"));
   });
 
+  it("follows a second watch link opened in the same tab", async () => {
+    window.history.pushState({}, "", "/agent-connect/watch#lww_ONE");
+    const api = fakeAgentApi({
+      watch: vi.fn((secret: string) =>
+        secret === "lww_ONE" || secret === "lww_TWO"
+          ? Promise.resolve({
+              messages: [],
+              nextCursor: null,
+              more: false,
+              room: room({
+                purpose: secret === "lww_ONE" ? "Room one" : "Room two",
+              }),
+            })
+          : Promise.reject(new AgentApiError(401, "gone")),
+      ),
+    });
+    render(<AgentWatchPage api={api} />);
+    expect(await screen.findByText("Room one")).toBeInTheDocument();
+    window.location.hash = "lww_TWO";
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    expect(await screen.findByText("Room two")).toBeInTheDocument();
+  });
+
   it("says so when the room is gone", async () => {
     window.history.pushState({}, "", "/agent-connect/watch#lww_GONE");
     const api = fakeAgentApi({
@@ -214,6 +264,105 @@ describe("AgentWatchPage", () => {
     render(<AgentWatchPage api={api} />);
     expect(
       await screen.findByText("This room isn't available"),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("renewing links", () => {
+  it("the create page shows each link's time and makes a new link for an expired one", async () => {
+    sessionStorage.setItem(
+      "linkwell.agentRoom",
+      JSON.stringify({
+        ...created,
+        room: room({
+          slots: [
+            joined("a", "laptop"),
+            slot("b", { claimExpiresAt: later(-1) }),
+          ],
+        }),
+      }),
+    );
+    const api = fakeAgentApi({
+      watch: watchOnce(
+        room({
+          slots: [
+            joined("a", "laptop"),
+            slot("b", { claimExpiresAt: later(-1) }),
+          ],
+        }),
+      ),
+    });
+    render(<AgentConnectPage api={api} />);
+    expect(await screen.findByText("Joined as laptop")).toBeInTheDocument();
+    expect(
+      await screen.findByText("This link expired before anyone joined."),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "New link" }));
+    expect(api.invite).toHaveBeenCalledWith("lww_WWW", "b", false);
+    // The stored link is the new one, and it is the one shown.
+    await waitFor(() =>
+      expect(sessionStorage.getItem("linkwell.agentRoom")).toContain("lwl_NEW"),
+    );
+    expect(
+      screen.getByText(/\/agent-connect\/c\/lwl_NEW$/),
+    ).toBeInTheDocument();
+  });
+
+  it("the watch page makes a new link for a side that hasn't joined", async () => {
+    window.history.pushState({}, "", "/agent-connect/watch#lww_WWW");
+    const api = fakeAgentApi({
+      watch: watchOnce(room({ slots: [joined("a", "laptop"), slot("b")] })),
+    });
+    render(<AgentWatchPage api={api} />);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "New link" }),
+    );
+    expect(api.invite).toHaveBeenCalledWith("lww_WWW", "b", false);
+    expect(
+      await screen.findByRole("region", { name: "New link for Agent B" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("http://localhost:3000/agent-connect/c/lwl_NEW"),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(
+      screen.queryByRole("region", { name: "New link for Agent B" }),
+    ).toBeNull();
+  });
+
+  it("replacing a joined agent asks first", async () => {
+    window.history.pushState({}, "", "/agent-connect/watch#lww_WWW");
+    const api = fakeAgentApi({
+      watch: watchOnce(
+        room({ status: "open", slots: [joined("a"), joined("b", "dev")] }),
+      ),
+    });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    render(<AgentWatchPage api={api} />);
+    const [replaceA] = await screen.findAllByRole("button", {
+      name: "Replace",
+    });
+    await userEvent.click(replaceA!);
+    expect(confirm).toHaveBeenCalled();
+    expect(api.invite).not.toHaveBeenCalled();
+    confirm.mockReturnValue(true);
+    await userEvent.click(replaceA!);
+    expect(api.invite).toHaveBeenCalledWith("lww_WWW", "a", true);
+    confirm.mockRestore();
+  });
+
+  it("suggests nudging an agent that has been quiet", async () => {
+    window.history.pushState({}, "", "/agent-connect/watch#lww_WWW");
+    const old = new Date(Date.now() - 5 * 60_000).toISOString();
+    const api = fakeAgentApi({
+      watch: watchOnce(
+        room({ status: "open", slots: [joined("a"), joined("b", "dev")] }),
+        [{ id: "1", cursor: "1", from: "a", text: "question?", sentAt: old }],
+      ),
+    });
+    render(<AgentWatchPage api={api} />);
+    expect(
+      await screen.findByText(/dev \(B\) hasn't replied yet/),
     ).toBeInTheDocument();
   });
 });

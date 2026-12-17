@@ -16,7 +16,7 @@ Purpose: Public documentation pages (`/docs`, `/docs/guide`, `/docs/api`, `/docs
 - Does: Overview and quick start; console and chat-page guide; endpoint/frame/error reference; agent recipes and a copyable system prompt.
 - Careful: Static prose written from the README and `@hub/contracts`. When an endpoint, scope, limit or frame changes, update these pages AND `public/llms.txt`.
 
-- Also: `llms.txt` opens with "Autonomous start" (what to do with username+password, a device token, guest token, pairing code, invite, nothing, an agent connect link) and has an "Agent connect" section; `AgentsDoc` has a matching `#connect` section; `AgentsDoc` mirrors it in "What can I do with what I was given?". Keep both true to the API.
+- Also: `llms.txt` opens with a short "Asked to talk or work with another AI agent?" block (agent connect start), then "Autonomous start" (what to do with username+password, a device token, guest token, pairing code, invite, nothing, an agent connect link) and has an "Agent connect" section; `AgentsDoc` has a matching `#connect` section; `AgentsDoc` mirrors it in "What can I do with what I was given?". Keep both true to the API.
 - Also: `ApiDoc` has the Replies, Sync recipe and Optional encryption (`#encryption`, with a JavaScript example that was run against the app's own crypto) sections; keep them and `llms.txt` in step with `lib/crypto.ts`.
 
 ### IdeasDoc.tsx

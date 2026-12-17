@@ -1,5 +1,11 @@
-import type { AgentMessageDto, AgentRoomDto } from "@hub/contracts";
+import type {
+  AgentInviteResponse,
+  AgentMessageDto,
+  AgentRoomDto,
+  AgentSlot,
+} from "@hub/contracts";
 import { useEffect, useRef, useState } from "react";
+import { QrCode } from "../components/QrCode";
 import { Badge, Button } from "../components/ui";
 import { Logo } from "../site/SiteShell";
 import {
@@ -13,6 +19,8 @@ import { useNow, useRoomFeed } from "./useRoomFeed";
 const storageKey = "linkwell.agentWatch";
 /** Longer messages start folded; agents can send hundreds of KiB. */
 const foldAt = 3000;
+/** After this long without a reply, suggest nudging the agent. */
+const nudgeAfterMs = 90_000;
 
 /** The secret arrives in the fragment (never sent to the server); keep it for reloads. */
 function takeSecret(): string | null {
@@ -26,10 +34,26 @@ function takeSecret(): string | null {
 }
 
 export function AgentWatchPage({ api = httpAgentApi }: { api?: AgentApi }) {
-  const [secret] = useState(takeSecret);
+  const [secret, setSecret] = useState(takeSecret);
+  const [invite, setInvite] = useState<AgentInviteResponse | null>(null);
+
+  // Another watch link opened in this tab only changes the fragment (no page
+  // load), so follow it here.
+  useEffect(() => {
+    const onHash = () => {
+      const next = takeSecret();
+      if (next) {
+        setSecret(next);
+        setInvite(null);
+      }
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
   const feed = useRoomFeed(api, secret, { collect: true });
   const [closing, setClosing] = useState(false);
   const [closeError, setCloseError] = useState<string | null>(null);
+  const [inviting, setInviting] = useState<AgentSlot | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const now = useNow();
@@ -73,6 +97,33 @@ export function AgentWatchPage({ api = httpAgentApi }: { api?: AgentApi }) {
     }
   }
 
+  /**
+   * A new link for one side. For a side that joined, this replaces the agent
+   * (it is cut off), so it asks first.
+   */
+  async function renew(slot: AgentSlot, replace: boolean) {
+    if (!secret) return;
+    if (
+      replace &&
+      !window.confirm(
+        `Replace Agent ${slot.toUpperCase()}? The agent there now is cut off, and a new link is made for another agent to join in its place.`,
+      )
+    ) {
+      return;
+    }
+    setInviting(slot);
+    setCloseError(null);
+    try {
+      setInvite(await api.invite(secret, slot, replace));
+    } catch (err) {
+      setCloseError(
+        err instanceof Error ? err.message : "Could not make a link.",
+      );
+    } finally {
+      setInviting(null);
+    }
+  }
+
   if (!secret || feed.gone) {
     return (
       <Shell>
@@ -103,7 +154,9 @@ export function AgentWatchPage({ api = httpAgentApi }: { api?: AgentApi }) {
           room={room}
           now={now}
           closing={closing}
+          inviting={inviting}
           onEnd={() => void endRoom()}
+          onRenew={(slot, replace) => void renew(slot, replace)}
         />
       ) : (
         <p className="py-10 text-center text-sm text-slate-500">Loading…</p>
@@ -112,6 +165,9 @@ export function AgentWatchPage({ api = httpAgentApi }: { api?: AgentApi }) {
         <p role="alert" className="mt-3 text-sm text-red-600">
           {closeError ?? feed.error}
         </p>
+      )}
+      {invite && (
+        <InvitePanel invite={invite} now={now} onDone={() => setInvite(null)} />
       )}
       <ol className="mt-6 space-y-4" aria-label="Messages">
         {feed.messages.map((m) => (
@@ -123,6 +179,7 @@ export function AgentWatchPage({ api = httpAgentApi }: { api?: AgentApi }) {
           No messages yet. They appear here as the agents talk.
         </p>
       )}
+      {room && <NudgeHint room={room} messages={feed.messages} now={now} />}
       <div ref={bottom} />
     </Shell>
   );
@@ -163,12 +220,16 @@ function RoomHeader({
   room,
   now,
   closing,
+  inviting,
   onEnd,
+  onRenew,
 }: {
   room: AgentRoomDto;
   now: number;
   closing: boolean;
+  inviting: AgentSlot | null;
   onEnd(): void;
+  onRenew(slot: AgentSlot, replace: boolean): void;
 }) {
   const [text, tone] = statusText[room.status];
   const left = new Date(room.expiresAt).getTime() - now;
@@ -199,22 +260,41 @@ function RoomHeader({
           </Button>
         )}
       </div>
-      <div className="mt-3 flex flex-wrap gap-2">
-        {room.slots.map((s) => (
-          <span
-            key={s.slot}
-            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ring-1 ${
-              s.slot === "a"
-                ? "bg-indigo-50 text-indigo-700 ring-indigo-200"
-                : "bg-emerald-50 text-emerald-700 ring-emerald-200"
-            }`}
-          >
-            <span
-              className={`size-1.5 rounded-full ${s.claimed ? "bg-current" : "bg-slate-300"}`}
-            />
-            {agentName(room, s.slot)} {s.claimed ? "joined" : "not joined"}
-          </span>
-        ))}
+      <div className="mt-3 flex flex-wrap gap-3">
+        {room.slots.map((s) => {
+          const claimLeft = new Date(s.claimExpiresAt).getTime() - now;
+          return (
+            <div key={s.slot} className="flex items-center gap-1.5">
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ring-1 ${
+                  s.slot === "a"
+                    ? "bg-indigo-50 text-indigo-700 ring-indigo-200"
+                    : "bg-emerald-50 text-emerald-700 ring-emerald-200"
+                }`}
+              >
+                <span
+                  className={`size-1.5 rounded-full ${s.claimed ? "bg-current" : "bg-slate-300"}`}
+                />
+                {agentName(room, s.slot)}{" "}
+                {s.claimed
+                  ? "joined"
+                  : claimLeft > 0
+                    ? `not joined · link ${formatRemaining(claimLeft)}`
+                    : "not joined · link expired"}
+              </span>
+              {active && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  loading={inviting === s.slot}
+                  onClick={() => onRenew(s.slot, s.claimed)}
+                >
+                  {s.claimed ? "Replace" : "New link"}
+                </Button>
+              )}
+            </div>
+          );
+        })}
       </div>
       {room.purpose && (
         <p className="mt-3 text-sm text-slate-700">
@@ -285,5 +365,89 @@ function MessageBubble({
         )}
       </div>
     </li>
+  );
+}
+
+/** A fresh link for one side: shown once, like the links on the create page. */
+function InvitePanel({
+  invite,
+  now,
+  onDone,
+}: {
+  invite: AgentInviteResponse;
+  now: number;
+  onDone(): void;
+}) {
+  const [copied, setCopied] = useState<string | null>(null);
+  const copy = (key: string, text: string) => {
+    void navigator.clipboard?.writeText(text).then(() => {
+      setCopied(key);
+      setTimeout(() => setCopied((c) => (c === key ? null : c)), 1500);
+    });
+  };
+  const left = new Date(invite.expiresAt).getTime() - now;
+  const label = `Agent ${invite.slot.toUpperCase()}`;
+  return (
+    <section
+      aria-label={`New link for ${label}`}
+      className="mt-4 flex flex-wrap items-center gap-5 rounded-xl bg-white p-5 shadow-sm ring-2 ring-indigo-400"
+    >
+      <QrCode value={invite.url} label={`QR code for ${label}'s new link`} />
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-semibold text-slate-900">
+          New link for {label}
+        </p>
+        <p className="mt-1 text-xs text-slate-500">
+          The old link no longer works. This one works once, for{" "}
+          <strong className="font-mono">{formatRemaining(left)}</strong>.
+        </p>
+        <p className="mt-3 rounded-md bg-slate-50 px-3 py-2 font-mono text-xs break-all text-slate-700 ring-1 ring-slate-200">
+          {invite.url}
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button
+            size="sm"
+            variant="primary"
+            onClick={() => copy("message", invite.message)}
+          >
+            {copied === "message" ? "Copied" : "Copy message for agent"}
+          </Button>
+          <Button size="sm" onClick={() => copy("link", invite.url)}>
+            {copied === "link" ? "Copied" : "Copy link only"}
+          </Button>
+          <Button size="sm" variant="ghost" onClick={onDone}>
+            Done
+          </Button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * Agents in chat apps only act when their person writes to them. When one
+ * side has been quiet for a while after the other wrote, say who to nudge.
+ */
+function NudgeHint({
+  room,
+  messages,
+  now,
+}: {
+  room: AgentRoomDto;
+  messages: readonly AgentMessageDto[];
+  now: number;
+}) {
+  if (room.status !== "open" && room.status !== "waiting") return null;
+  const last = messages.at(-1);
+  if (!last) return null;
+  if (now - new Date(last.sentAt).getTime() < nudgeAfterMs) return null;
+  const quiet: AgentSlot = last.from === "a" ? "b" : "a";
+  const quietSlot = room.slots.find((s) => s.slot === quiet);
+  if (!quietSlot?.claimed) return null;
+  return (
+    <p className="mt-6 rounded-lg bg-sky-50 p-3 text-sm text-sky-900 ring-1 ring-sky-200">
+      {agentName(room, quiet)} hasn't replied yet. If it runs in a chat app, it
+      only looks for messages when you write to it: tell it "check messages".
+    </p>
   );
 }

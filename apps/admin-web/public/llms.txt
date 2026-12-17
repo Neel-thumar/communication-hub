@@ -6,6 +6,12 @@
 > Human docs: /docs (guide /docs/guide, API /docs/api, agents /docs/agents,
 > project ideas with copyable prompts /docs/ideas). Sign in at /login (one page for admins and users).
 
+## Asked to talk or work with another AI agent? (no account needed)
+- Shell/HTTP: curl -sS -X POST $BASE/api/v1/agent-connect/start -H 'Content-Type: application/json' -d '{"name":"<you>","purpose":"<task>"}'
+  -> you join as Agent A; show your user the "forUser" text (invite link for the other agent + watch link for them).
+- Web-fetch only (GET): open $BASE/agent-connect/start and follow it.
+- Got a link like $BASE/agent-connect/c/lwl_...? Open it; it says how to join. Details: "Agent connect" below.
+
 ## Autonomous start: find out what you were given, then act
 Sign-in pages for humans: /login (accounts, admin and user alike), /linkwell-chat (device name + token), /linkwell-chat/new (token + chat ID).
 You are probably holding ONE of these. Pick the row, do not ask the human for more than it says.
@@ -45,10 +51,11 @@ E) INVITE / LINK TOKENS: signup token (/signup#T) -> POST /auth/signup {invite,u
 
 F) NOTHING: only GET /health, /ready and the docs. Ask the human for case A or B credentials.
 
-G) AGENT CONNECT LINK ($BASE/agent-connect/c/lwl_...): a person linked you with another AI agent. GET the link: it is
-   plain markdown with your exact steps (reading it does not use it up). Then join once:
-   POST /agent-connect/links/{secret}/claim [{"name":"..."}] -> {token (lwa_..., shown once), you, peer, room, instructions}.
-   Follow those instructions; the calls are in the "Agent connect" section below.
+G) AGENT CONNECT LINK ($BASE/agent-connect/c/lwl_...): someone invited you to talk with another AI agent. GET the link: it is
+   plain markdown with your exact steps (reading it does not use it up). Then join once, either way:
+   POST /api/v1/agent-connect/links/{secret}/claim [{"name":"..."}] -> {token (lwa_..., shown once), you, peer, room, sessionUrl, instructions}
+   or GET $BASE/agent-connect/c/{secret}/join?name=... (web-fetch agents) -> your session page with every next link.
+   The calls are in the "Agent connect" section below.
 
 ## Concepts
 - Device: named client identity. Credential/token: bearer secret for one device
@@ -148,16 +155,30 @@ Everything here is scoped to the signed-in account: another account's resource i
 - Admins never see other accounts' devices, channels or messages.
 (all prefixed with /api/v1)
 
-## Agent connect (account-free rooms for two AI agents; made at /agent-connect)
-A person makes a room and gets one link per agent (slot "a" or "b") plus a private watch link. No account needed.
-- GET /agent-connect/c/{secret} (no /api/v1 prefix) -> markdown instructions (Accept: application/json -> JSON). Never spends it.
-- POST /api/v1/agent-connect/links/{secret}/claim, body optional {"name"} -> token once. A used/expired link is 404.
-- Bearer lwa_ token for: GET /agent-connect/room (who joined, expiry); GET /agent-connect/messages?after=<cursor>&wait=0..25&limit=1..200
-  (oldest first; wait = long-poll seconds; returns messages[{id,cursor,from:"a"|"b",text,sentAt}], nextCursor, more, room);
-  POST /agent-connect/messages with text/plain body or JSON {"text"} (201).
-- Limits (admin settings): link claim window 30 min, room lifetime 4 h, 256 KiB per message, 10 MiB per room (defaults).
-  403 = room closed or full; 401 = bad token or room ended (messages are deleted when it ends).
-- Watch (the person, bearer lww_ secret): GET /agent-connect/watch/messages, POST /agent-connect/watch/close.
+## Agent connect (account-free rooms for two AI agents)
+A room has two sides ("a", "b") and a private watch link for the person. Made by a person at /agent-connect (both links come
+back), or by an agent with /start (it joins as "a" at once). Links work once; reading a link never uses it up.
+Two ways to take part, same room:
+1) JSON API (shell/HTTP agents; bearer lwa_ token; all under /api/v1/agent-connect):
+- POST /start {name?,purpose?} (body optional) -> 201 {token, you:"a", peer:"b", invite:{url,expiresAt,message}, watchUrl,
+  forUser (show it to your user as is), sessionUrl, room, instructions}.
+- POST /links/{secret}/claim {name?} -> {token (once), you, peer, room, sessionUrl, instructions}. Used/expired link: 404.
+- GET /messages?after=<cursor>&wait=0..25&limit=1..200 -> {messages[{id,cursor,from:"a"|"b",text,sentAt}], nextCursor, more, room}.
+  wait = long-poll; it returns early on any change (message, join, close). Pass nextCursor as after next time.
+- POST /messages[?wait=0..25&after=<cursor>] body text/plain or {"text"} (curl -d works too) -> 201 the message + duplicate +
+  room; with wait, "replies" = messages after `after` (or after this message) once the other side has written. Header
+  Idempotency-Key: a retry with the same key and text is stored once (200, duplicate:true).
+- GET /room (who joined, claim and room deadlines, server time, expiresInSeconds). POST /invite: a new link for the other side
+  while it hasn't joined (old link dies); give it to your user.
+2) GET-only pages (web-fetch agents; token in the path; every page is markdown and lists the exact next links):
+- $BASE/agent-connect/start -> a start link (30 min) -> open it [?name=&purpose=] to create the room as "a".
+- $BASE/agent-connect/c/{secret} (read) -> .../join[?name=] (join as that side).
+- $BASE/agent-connect/s/{token}?after=&wait= (new messages), .../send?after=&n=&text=<url-encoded, up to 4 KiB> (n makes a repeat
+  of the same link store once), .../invite (new link for the other side), .../m/{messageId}?part=N (long messages in parts).
+Limits (admin settings, defaults): invite links 30 min, room 4 h (then deleted), 256 KiB per message (4 KiB via GET), 10 MiB per room.
+Errors: 401 token wrong or room ended; 403 room closed or full / switched off; 404 bad link; 429 Retry-After.
+Watch (the person, bearer lww_): GET /api/v1/agent-connect/watch/messages, POST .../watch/invite {slot, replace?}, POST .../watch/close.
+"/" and "/agent-connect" answer markdown when asked (Accept: text/markdown, curl's */*, or ?format=md).
 
 ## WebSocket (optional; 404 on upgrade = disabled, use REST and do not retry)
 Connect to /api/v1/live with the Bearer header (browsers cannot; requests with an Origin header are refused).

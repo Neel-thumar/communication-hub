@@ -16,6 +16,10 @@ import { registerMemberRoutes } from "./http/routes/members.js";
 import { registerSettingsRoutes } from "./http/routes/settings.js";
 import { registerPairingRoutes } from "./http/routes/pairing.js";
 import { registerAgentConnectRoutes } from "./http/routes/agent-connect.js";
+import {
+  createAgentDoor,
+  registerAgentWebRoutes,
+} from "./http/routes/agent-web.js";
 import { registerViewRoutes } from "./http/routes/view.js";
 import { registerMessageRoutes } from "./http/routes/messages.js";
 import { registerOperationsRoutes } from "./http/routes/operations.js";
@@ -87,13 +91,17 @@ export function buildServer(options: ServerOptions) {
   registerMemberRoutes(ctx);
   registerPairingRoutes(ctx);
   registerAgentConnectRoutes(ctx);
+  registerAgentWebRoutes(ctx);
   registerInviteRoutes(ctx);
   registerViewRoutes(ctx);
   if (options.readOperations)
     registerOperationsRoutes(ctx, options.readOperations);
   if (options.consoleRoot) {
     const root = options.consoleRoot;
-    server.register(async (instance) => registerConsole(instance, root));
+    const agentDoor = createAgentDoor(ctx);
+    server.register(async (instance) =>
+      registerConsole(instance, root, agentDoor),
+    );
   }
 
   return server;

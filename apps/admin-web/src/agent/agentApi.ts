@@ -1,6 +1,8 @@
 import type {
   AgentConnectConfigResponse,
+  AgentInviteResponse,
   AgentMessagesResponse,
+  AgentSlot,
   CreateAgentRoomResponse,
   ErrorResponse,
 } from "@hub/contracts";
@@ -46,6 +48,15 @@ export interface AgentApi {
     options: { after?: string | null; wait?: number; signal?: AbortSignal },
   ): Promise<AgentMessagesResponse>;
   close(secret: string): Promise<{ closed: boolean }>;
+  /**
+   * A new link for one side (the old one stops working). `replace` also
+   * removes an agent that already joined.
+   */
+  invite(
+    secret: string,
+    slot: AgentSlot,
+    replace: boolean,
+  ): Promise<AgentInviteResponse>;
 }
 
 export const httpAgentApi: AgentApi = {
@@ -68,6 +79,15 @@ export const httpAgentApi: AgentApi = {
     call("/api/v1/agent-connect/watch/close", {
       method: "POST",
       headers: { Authorization: `Bearer ${secret}` },
+    }),
+  invite: (secret, slot, replace) =>
+    call("/api/v1/agent-connect/watch/invite", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${secret}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ slot, replace }),
     }),
 };
 

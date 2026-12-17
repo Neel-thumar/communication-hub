@@ -71,13 +71,21 @@ async function main() {
       refillPerSecond: 1 / 3,
     }),
     publish: new TokenBucketLimiter({ capacity: 60, refillPerSecond: 20 }),
-    // Anonymous room creation: 5 at once, then one every 10 minutes per address.
+    // Anonymous room creation per address: 20 at once, then one every 30 s.
+    // Chat-app agents reach us from their provider's few addresses, so this
+    // is generous; the open-rooms setting is the real cap.
     agentRooms: new TokenBucketLimiter({
-      capacity: 5,
-      refillPerSecond: 1 / 600,
+      capacity: 20,
+      refillPerSecond: 1 / 30,
     }),
     // Agent reads per room side: long-polls are cheap, tight loops are not.
     agentReads: new TokenBucketLimiter({ capacity: 30, refillPerSecond: 1 }),
+    // Bad agent secrets per address, apart from sign-in failures (shared
+    // provider addresses must not lock out device or account sign-ins).
+    agentFailures: new TokenBucketLimiter({
+      capacity: 60,
+      refillPerSecond: 2,
+    }),
   };
   const logRef: { current?: { warn(d: object, m: string): void } } = {};
   const logger = {

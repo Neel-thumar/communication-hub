@@ -83,12 +83,17 @@ export interface ServerOptions {
     AgentConnectService,
     | "settings"
     | "create"
+    | "start"
+    | "startTicket"
+    | "checkStartTicket"
     | "inspectLink"
     | "claim"
     | "authenticate"
     | "watch"
+    | "renewLink"
     | "send"
     | "read"
+    | "message"
     | "close"
   >;
   platform: Pick<
@@ -139,6 +144,11 @@ export interface RateLimits {
   agentRooms?: TokenBucketLimiter;
   /** Agent connect reads, per room side (and per watcher). */
   agentReads?: TokenBucketLimiter;
+  /**
+   * Bad agent-connect secrets, per address. Separate from `authFailures` so
+   * agents sharing a provider's addresses can't lock out sign-ins.
+   */
+  agentFailures?: TokenBucketLimiter;
 }
 
 export const sessionCookieName = "hub_session";

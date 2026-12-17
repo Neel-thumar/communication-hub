@@ -65,6 +65,7 @@ const known: Record<string, Description> = {
   "agent_room.created": { title: "Agent room created", tone: "sky" },
   "agent_room.claimed": { title: "Agent link claimed", tone: "green" },
   "agent_room.closed": { title: "Agent room closed", tone: "amber" },
+  "agent_room.link_renewed": { title: "Agent link renewed", tone: "sky" },
 };
 
 const failureReasons: Record<string, string> = {

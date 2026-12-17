@@ -2,17 +2,23 @@ import type { CredentialSecrets } from "./credentials.js";
 import { ForbiddenError, InputError } from "./errors.js";
 
 /**
- * Agent connect: a person without an account makes a short-lived room for two
- * AI agents. Each agent gets a one-time link (slot "a" or "b"); reading the
- * link is free, claiming it (a POST) burns it and returns the agent's bearer
- * token. A third secret lets the person watch the room and close it.
+ * Agent connect: a short-lived room for two AI agents, made without an
+ * account. Each side (slot "a" or "b") joins through a one-time link: reading
+ * the link is free, claiming it burns it and returns that side's token. A
+ * third secret lets the person watch the room, renew links and close it.
+ *
+ * A room is made either by a person (both links come back) or by an agent
+ * (`start`: the agent joins as "a" in the same step and gets the link for
+ * "b" plus the watch link to hand to its person).
  */
 export type AgentSlot = "a" | "b";
 export const agentSlots: readonly AgentSlot[] = ["a", "b"];
+export const peerSlot = (slot: AgentSlot): AgentSlot =>
+  slot === "a" ? "b" : "a";
 
 export interface AgentConnectConfig {
   readonly enabled: boolean;
-  /** Unclaimed links stop working this long after the room is made. */
+  /** An unclaimed link stops working this long after it was made. */
   readonly claimMinutes: number;
   /** The whole room (messages included) ends this long after it is made. */
   readonly lifetimeMinutes: number;
@@ -25,13 +31,14 @@ export interface AgentSlotView {
   readonly slot: AgentSlot;
   readonly name: string | null;
   readonly claimedAt: Date | null;
+  /** Until when this side's current link can be claimed. */
+  readonly claimExpiresAt: Date;
 }
 
 export interface AgentRoomView {
   readonly id: string;
   readonly purpose: string | null;
   readonly createdAt: Date;
-  readonly claimExpiresAt: Date;
   readonly expiresAt: Date;
   readonly closedAt: Date | null;
   readonly bytesUsed: number;
@@ -48,67 +55,96 @@ export interface AgentMessage {
   readonly sentAt: Date;
 }
 
+export interface AgentAuth {
+  readonly room: AgentRoomView;
+  readonly slot: AgentSlot;
+}
+
+export interface NewAgentSlot {
+  readonly slot: AgentSlot;
+  readonly claimHash: Uint8Array;
+  readonly claimExpiresAt: Date;
+  /** Set when the room's maker joins this side in the same step. */
+  readonly claimed?: { tokenHash: Uint8Array; name: string | null };
+}
+
 export interface AgentRoomRepository {
+  /**
+   * Rooms that still hold a place: unexpired, not closed, and either someone
+   * has joined or a link can still be claimed. Abandoned rooms don't count.
+   */
   countActive(at: Date): Promise<number>;
+  /** The room and both sides in one statement. */
   create(input: {
     purpose: string | null;
     watchHash: Uint8Array;
-    claimHashes: Record<AgentSlot, Uint8Array>;
+    slots: readonly NewAgentSlot[];
     at: Date;
-    claimExpiresAt: Date;
     expiresAt: Date;
   }): Promise<string>;
-  /** Only an unclaimed slot of an open room inside its claim window. */
-  findByClaim(
-    claimHash: Uint8Array,
-    at: Date,
-  ): Promise<{ room: AgentRoomView; slot: AgentSlot } | null>;
+  /** Only an unclaimed side of an open room inside its claim window. */
+  findByClaim(claimHash: Uint8Array, at: Date): Promise<AgentAuth | null>;
   /** Spends the link in one statement; null if it was not claimable. */
   claim(
     claimHash: Uint8Array,
     tokenHash: Uint8Array,
     name: string | null,
     at: Date,
-  ): Promise<{ room: AgentRoomView; slot: AgentSlot } | null>;
+  ): Promise<AgentAuth | null>;
   /** Any room that has not expired yet (closed rooms included). */
-  findByToken(
-    tokenHash: Uint8Array,
-    at: Date,
-  ): Promise<{ room: AgentRoomView; slot: AgentSlot } | null>;
+  findByToken(tokenHash: Uint8Array, at: Date): Promise<AgentAuth | null>;
   findByWatch(watchHash: Uint8Array, at: Date): Promise<AgentRoomView | null>;
   /**
-   * Stores a message only while the room is open and the total stays within
-   * `maxRoomBytes` (checked in the same statement).
+   * Gives one side a new link (the old one stops working). Without `replace`
+   * only an unclaimed side; with it, a joined agent is removed too (its token
+   * stops working). "closed" for a closed or expired room.
+   */
+  renewLink(input: {
+    roomId: string;
+    slot: AgentSlot;
+    claimHash: Uint8Array;
+    claimExpiresAt: Date;
+    replace: boolean;
+    at: Date;
+  }): Promise<"ok" | "claimed" | "closed">;
+  /**
+   * Stores a message only while the room is open and within both caps (one
+   * statement, safe under concurrent sends). With a `clientKey` already used
+   * by this side, returns the stored message as a duplicate instead.
    */
   append(input: {
     roomId: string;
     slot: AgentSlot;
     text: string;
     bytes: number;
+    clientKey: string | null;
     maxRoomBytes: number;
     maxMessages: number;
     at: Date;
-  }): Promise<AgentMessage | "full" | "closed">;
+  }): Promise<
+    { message: AgentMessage; duplicate: boolean } | "full" | "closed"
+  >;
   /** Oldest first, newer than the cursor (or from the start). */
   after(
     roomId: string,
     cursor: string | null,
     limit: number,
   ): Promise<AgentMessage[]>;
+  findMessage(roomId: string, messageId: string): Promise<AgentMessage | null>;
   close(roomId: string, at: Date): Promise<boolean>;
   /** Deletes rooms (with their messages) that ended before `before`. */
   sweep(before: Date, batchSize: number): Promise<number>;
 }
 
 /**
- * Wakes waiting readers when a room gets a message. In memory, so a reader
- * waiting on one API process is not woken by a publish on another; it still
- * sees the message when its wait times out.
+ * Wakes waiting readers when a room changes (a message, a join, a close). In
+ * memory, so a reader waiting on one API process is not woken by a change on
+ * another; it still sees it when its wait times out.
  */
 export class RoomSignal {
   private readonly waiters = new Map<string, Set<() => void>>();
 
-  /** Subscribe before reading, so a message that lands in between is not missed. */
+  /** Subscribe before reading, so a change that lands in between is not missed. */
   subscribe(roomId: string): { promise: Promise<void>; cancel(): void } {
     let wake!: () => void;
     const promise = new Promise<void>((resolve) => (wake = resolve));
@@ -148,10 +184,17 @@ export const agentConnectLimits = {
   /** A single read returns at most this many bytes of text (at least one message). */
   readMaxBytes: 2 * 1024 * 1024,
   maxWaitSeconds: 25,
+  /** Idempotency keys from clients, before the server adds the text digest. */
+  clientKeyChars: 100,
+  /** A start ticket (the GET path to make a room) stays valid this long. */
+  startTicketMs: 30 * 60_000,
 } as const;
 
 const secretPattern = /^lw[law]_[A-Za-z0-9_-]{43}$/;
 const prefixes = { link: "lwl_", token: "lwa_", watch: "lww_" } as const;
+// Kept short: route parameters are capped at 100 characters.
+const ticketPattern =
+  /^lws_([0-9a-z]{1,12})\.([A-Za-z0-9_-]{16})\.([A-Za-z0-9_-]{32})$/;
 const encoder = new TextEncoder();
 
 export type AgentRoomStatus = "waiting" | "open" | "closed" | "expired";
@@ -160,6 +203,27 @@ export function roomStatus(room: AgentRoomView, at: Date): AgentRoomStatus {
   if (room.expiresAt <= at) return "expired";
   if (room.closedAt) return "closed";
   return room.slots.every((s) => s.claimedAt) ? "open" : "waiting";
+}
+
+export function utf8Bytes(text: string): number {
+  return encoder.encode(text).length;
+}
+
+function base64url(bytes: Uint8Array): string {
+  let binary = "";
+  for (const b of bytes) binary += String.fromCharCode(b);
+  return btoa(binary)
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+}
+
+function sameText(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1)
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
 }
 
 function singleLine(value: string | undefined, max: number, what: string) {
@@ -188,6 +252,20 @@ function hasControlCharacters(text: string) {
   return false;
 }
 
+function checkPurpose(input: string | undefined): string | null {
+  if (input === undefined || input.trim() === "") return null;
+  const purpose = input.trim();
+  if (Array.from(purpose).length > agentConnectLimits.purposeChars) {
+    throw new InputError(
+      `The purpose can be up to ${agentConnectLimits.purposeChars} characters.`,
+    );
+  }
+  if (hasControlCharacters(purpose)) {
+    throw new InputError("The purpose has characters that can't be used.");
+  }
+  return purpose;
+}
+
 export class AgentConnectService {
   constructor(
     private readonly repo: AgentRoomRepository,
@@ -214,30 +292,22 @@ export class AgentConnectService {
     return prefixes[kind] + this.secrets.generateSecret();
   }
 
-  /** Secrets are returned once; only their hashes are stored. */
-  async create(input: { purpose?: string }): Promise<{
-    room: AgentRoomView;
-    links: Record<AgentSlot, string>;
-    watch: string;
-  }> {
+  private claimDeadline(config: AgentConnectConfig, at: Date, end: Date) {
+    return new Date(
+      Math.min(at.getTime() + config.claimMinutes * 60_000, end.getTime()),
+    );
+  }
+
+  /** Shared by `create` (a person) and `start` (an agent joins as "a"). */
+  private async open(
+    purposeInput: string | undefined,
+    joinAs: { name: string | null } | null,
+  ) {
     const config = await this.config();
     if (!config.enabled) {
       throw new ForbiddenError("Agent connect is switched off right now.");
     }
-    const purpose =
-      input.purpose === undefined || input.purpose.trim() === ""
-        ? null
-        : input.purpose.trim();
-    if (purpose !== null) {
-      if (Array.from(purpose).length > agentConnectLimits.purposeChars) {
-        throw new InputError(
-          `The purpose can be up to ${agentConnectLimits.purposeChars} characters.`,
-        );
-      }
-      if (hasControlCharacters(purpose)) {
-        throw new InputError("The purpose has characters that can't be used.");
-      }
-    }
+    const purpose = checkPurpose(purposeInput);
     const at = this.now();
     if ((await this.repo.countActive(at)) >= config.maxActiveRooms) {
       throw new ForbiddenError(
@@ -245,43 +315,111 @@ export class AgentConnectService {
       );
     }
     const expiresAt = new Date(at.getTime() + config.lifetimeMinutes * 60_000);
-    const claimExpiresAt = new Date(
-      Math.min(
-        at.getTime() + config.claimMinutes * 60_000,
-        expiresAt.getTime(),
-      ),
-    );
+    const claimExpiresAt = this.claimDeadline(config, at, expiresAt);
     const links = { a: this.secret("link"), b: this.secret("link") };
     const watch = this.secret("watch");
+    const token = joinAs ? this.secret("token") : null;
     const id = await this.repo.create({
       purpose,
       watchHash: this.secrets.createVerifier(watch),
-      claimHashes: {
-        a: this.secrets.createVerifier(links.a),
-        b: this.secrets.createVerifier(links.b),
-      },
+      slots: agentSlots.map((slot) => ({
+        slot,
+        claimHash: this.secrets.createVerifier(links[slot]),
+        claimExpiresAt,
+        ...(slot === "a" &&
+          token &&
+          joinAs && {
+            claimed: {
+              tokenHash: this.secrets.createVerifier(token),
+              name: joinAs.name,
+            },
+          }),
+      })),
       at,
-      claimExpiresAt,
       expiresAt,
     });
     const room: AgentRoomView = {
       id,
       purpose,
       createdAt: at,
-      claimExpiresAt,
       expiresAt,
       closedAt: null,
       bytesUsed: 0,
       messageCount: 0,
-      slots: agentSlots.map((slot) => ({ slot, name: null, claimedAt: null })),
+      slots: agentSlots.map((slot) => ({
+        slot,
+        name: slot === "a" && joinAs ? joinAs.name : null,
+        claimedAt: slot === "a" && joinAs ? at : null,
+        claimExpiresAt,
+      })),
     };
+    return { room, links, watch, token };
+  }
+
+  /** A person makes a room: both links and the watch secret, shown once. */
+  async create(input: { purpose?: string }): Promise<{
+    room: AgentRoomView;
+    links: Record<AgentSlot, string>;
+    watch: string;
+  }> {
+    const { room, links, watch } = await this.open(input.purpose, null);
     return { room, links, watch };
   }
 
+  /**
+   * An agent makes a room and joins it as "a" in the same step. Returns its
+   * token, the link for the other agent and the watch secret for its person.
+   */
+  async start(input: { purpose?: string; name?: string }): Promise<{
+    room: AgentRoomView;
+    slot: AgentSlot;
+    token: string;
+    invite: string;
+    watch: string;
+  }> {
+    const name = singleLine(input.name, agentConnectLimits.nameChars, "Name");
+    const made = await this.open(input.purpose, { name });
+    return {
+      room: made.room,
+      slot: "a",
+      token: made.token!,
+      invite: made.links.b,
+      watch: made.watch,
+    };
+  }
+
+  /**
+   * A signed, expiring ticket for the GET way to start a room. Stateless:
+   * nothing is stored until the ticket is used, so link previews and crawlers
+   * that only fetch the start page create nothing.
+   */
+  startTicket(): { ticket: string; expiresAt: Date } {
+    const expiresAt = new Date(
+      this.now().getTime() + agentConnectLimits.startTicketMs,
+    );
+    const exp = Math.floor(expiresAt.getTime() / 1000).toString(36);
+    const nonce = this.secrets.generateSecret().slice(0, 16);
+    const body = `${exp}.${nonce}`;
+    return { ticket: `lws_${body}.${this.ticketSignature(body)}`, expiresAt };
+  }
+
+  checkStartTicket(ticket: string | undefined): boolean {
+    const match = ticket ? ticketPattern.exec(ticket) : null;
+    if (!match) return false;
+    const [, exp, nonce, signature] = match;
+    if (parseInt(exp!, 36) * 1000 <= this.now().getTime()) return false;
+    return sameText(signature!, this.ticketSignature(`${exp}.${nonce}`));
+  }
+
+  /** 192 bits of the HMAC: plenty for a 30-minute ticket. */
+  private ticketSignature(body: string) {
+    return base64url(
+      this.secrets.createVerifier(`agent-start-ticket:${body}`),
+    ).slice(0, 32);
+  }
+
   /** Reading a link never spends it (link previews must not burn it). */
-  async inspectLink(
-    link: string,
-  ): Promise<{ room: AgentRoomView; slot: AgentSlot } | null> {
+  async inspectLink(link: string): Promise<AgentAuth | null> {
     const hash = this.hash(link, "link");
     return hash ? this.repo.findByClaim(hash, this.now()) : null;
   }
@@ -289,7 +427,7 @@ export class AgentConnectService {
   async claim(
     link: string,
     options: { name?: string } = {},
-  ): Promise<{ token: string; room: AgentRoomView; slot: AgentSlot } | null> {
+  ): Promise<(AgentAuth & { token: string }) | null> {
     const hash = this.hash(link, "link");
     if (!hash) return null;
     const name = singleLine(options.name, agentConnectLimits.nameChars, "Name");
@@ -306,9 +444,7 @@ export class AgentConnectService {
   }
 
   /** Null for a bad token or an expired room. */
-  async authenticate(
-    token: string | undefined,
-  ): Promise<{ room: AgentRoomView; slot: AgentSlot } | null> {
+  async authenticate(token: string | undefined): Promise<AgentAuth | null> {
     const hash = this.hash(token, "token");
     return hash ? this.repo.findByToken(hash, this.now()) : null;
   }
@@ -318,21 +454,79 @@ export class AgentConnectService {
     return hash ? this.repo.findByWatch(hash, this.now()) : null;
   }
 
+  /**
+   * A new link for one side; the old link stops working. An agent may renew
+   * only the other side's link, and only before that agent has joined (lost
+   * or expired invite). The watcher may renew either side, and with
+   * `replace` also remove an agent that has joined.
+   */
+  async renewLink(
+    room: AgentRoomView,
+    slot: AgentSlot,
+    options: { replace?: boolean } = {},
+  ): Promise<{ link: string; claimExpiresAt: Date }> {
+    const config = await this.config();
+    const at = this.now();
+    if (
+      roomStatus(room, at) === "closed" ||
+      roomStatus(room, at) === "expired"
+    ) {
+      throw new ForbiddenError("This room has ended; make a new one.");
+    }
+    const link = this.secret("link");
+    const claimExpiresAt = this.claimDeadline(config, at, room.expiresAt);
+    const result = await this.repo.renewLink({
+      roomId: room.id,
+      slot,
+      claimHash: this.secrets.createVerifier(link),
+      claimExpiresAt,
+      replace: options.replace ?? false,
+      at,
+    });
+    if (result === "closed") {
+      throw new ForbiddenError("This room has ended; make a new one.");
+    }
+    if (result === "claimed") {
+      throw new ForbiddenError(
+        `Agent ${slot.toUpperCase()} has already joined, so its link can't be renewed. Only the person watching the room can replace it.`,
+      );
+    }
+    this.signal.notify(room.id);
+    return { link, claimExpiresAt };
+  }
+
+  /**
+   * Stores a message. With `idempotencyKey`, a retry with the same key and
+   * the same text returns the first message (`duplicate: true`) instead of
+   * storing it twice; the same key with different text is a new message.
+   */
   async send(
-    auth: { room: AgentRoomView; slot: AgentSlot },
+    auth: AgentAuth,
     text: unknown,
-  ): Promise<AgentMessage> {
+    options: { idempotencyKey?: string } = {},
+  ): Promise<{ message: AgentMessage; duplicate: boolean }> {
     if (typeof text !== "string" || text.trim().length === 0) {
       throw new InputError("Send some text.");
     }
     if (text.includes("\u0000")) {
       throw new InputError("Text can't contain NUL characters.");
     }
+    const key = options.idempotencyKey;
+    if (
+      key !== undefined &&
+      (key.length < 1 ||
+        key.length > agentConnectLimits.clientKeyChars ||
+        !/^[\x21-\x7e]+$/.test(key))
+    ) {
+      throw new InputError(
+        `The idempotency key must be 1 to ${agentConnectLimits.clientKeyChars} visible ASCII characters.`,
+      );
+    }
     const config = await this.config();
-    const bytes = encoder.encode(text).length;
+    const bytes = utf8Bytes(text);
     if (bytes > config.maxMessageBytes) {
       throw new InputError(
-        `A message can be up to ${config.maxMessageBytes} bytes (this one is ${bytes}). Split it into parts.`,
+        `A message can be up to ${config.maxMessageBytes} bytes (this one is ${bytes}). Split it into numbered parts.`,
       );
     }
     const result = await this.repo.append({
@@ -340,6 +534,11 @@ export class AgentConnectService {
       slot: auth.slot,
       text,
       bytes,
+      // Key plus a digest of the text: same key and text = a retry.
+      clientKey:
+        key === undefined
+          ? null
+          : `${key}:${base64url(this.secrets.createVerifier(text)).slice(0, 32)}`,
       maxRoomBytes: config.maxRoomBytes,
       maxMessages: agentConnectLimits.maxMessagesPerRoom,
       at: this.now(),
@@ -352,13 +551,15 @@ export class AgentConnectService {
         "This room is full (size or message limit). Ask your person for a new room.",
       );
     }
-    this.signal.notify(auth.room.id);
+    if (!result.duplicate) this.signal.notify(auth.room.id);
     return result;
   }
 
   /**
    * Messages newer than `after`, oldest first. With `waitSeconds`, waits (up
-   * to 25 s) for the next message when there is nothing new yet.
+   * to 25 s) until something changes: a message, a join, a renewed link or a
+   * close. With `waitFor`, only a message from that side ends the wait (used
+   * after sending, to wait for the reply).
    */
   async read(
     roomId: string,
@@ -366,7 +567,9 @@ export class AgentConnectService {
       after?: string | null;
       limit?: number;
       waitSeconds?: number;
+      waitFor?: AgentSlot;
       abort?: AbortSignal;
+      maxBytes?: number;
     } = {},
   ): Promise<{
     messages: AgentMessage[];
@@ -395,15 +598,14 @@ export class AgentConnectService {
         `wait must be 0 to ${agentConnectLimits.maxWaitSeconds} seconds.`,
       );
     }
+    const maxBytes = options.maxBytes ?? agentConnectLimits.readMaxBytes;
     const fetch = async () => {
       const rows = await this.repo.after(roomId, after, limit + 1);
       const page: AgentMessage[] = [];
       let total = 0;
       for (const row of rows.slice(0, limit)) {
-        const size = encoder.encode(row.text).length;
-        if (page.length > 0 && total + size > agentConnectLimits.readMaxBytes) {
-          break;
-        }
+        const size = utf8Bytes(row.text);
+        if (page.length > 0 && total + size > maxBytes) break;
         total += size;
         page.push(row);
       }
@@ -413,27 +615,57 @@ export class AgentConnectService {
         more: rows.length > page.length,
       };
     };
+    const satisfied = (
+      page: Awaited<ReturnType<typeof fetch>>,
+      woken: boolean,
+    ) =>
+      options.waitFor
+        ? page.more || page.messages.some((m) => m.from === options.waitFor)
+        : woken || page.messages.length > 0;
+
     if (wait === 0) return fetch();
-    const sub = this.signal.subscribe(roomId);
-    try {
-      const first = await fetch();
-      if (first.messages.length > 0 || options.abort?.aborted) return first;
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const onAbort = () => sub.cancel();
-      options.abort?.addEventListener("abort", onAbort, { once: true });
-      await Promise.race([
-        sub.promise,
-        new Promise<void>((resolve) => {
-          timer = setTimeout(resolve, wait * 1000);
-        }),
-      ]);
-      clearTimeout(timer);
-      options.abort?.removeEventListener("abort", onAbort);
-      if (options.abort?.aborted) return first;
-      return fetch();
-    } finally {
-      sub.cancel();
+    const deadline = Date.now() + wait * 1000;
+    let woken = false;
+    // Subscribe before each read, so a change landing during the read wakes
+    // the wait at once. Every wake-up re-reads; stop when satisfied, aborted
+    // or out of time (the last read happens after the deadline).
+    for (;;) {
+      const sub = this.signal.subscribe(roomId);
+      try {
+        const page = await fetch();
+        const remaining = deadline - Date.now();
+        if (
+          satisfied(page, woken) ||
+          remaining <= 0 ||
+          options.abort?.aborted
+        ) {
+          return page;
+        }
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const onAbort = () => sub.cancel();
+        options.abort?.addEventListener("abort", onAbort, { once: true });
+        const winner = await Promise.race([
+          sub.promise.then(() => "signal" as const),
+          new Promise<"timeout">((resolve) => {
+            timer = setTimeout(() => resolve("timeout"), remaining);
+          }),
+        ]);
+        clearTimeout(timer);
+        options.abort?.removeEventListener("abort", onAbort);
+        if (options.abort?.aborted) return page;
+        woken = winner === "signal";
+      } finally {
+        sub.cancel();
+      }
     }
+  }
+
+  async message(
+    roomId: string,
+    messageId: string,
+  ): Promise<AgentMessage | null> {
+    if (!/^[0-9a-f-]{36}$/i.test(messageId)) return null;
+    return this.repo.findMessage(roomId, messageId.toLowerCase());
   }
 
   /** The watcher may end the room early; links and tokens stop at once. */

@@ -23,7 +23,7 @@ Purpose: Entry point, routing, and global styles of the admin console.
 
 ### index.css
 
-- Does: Tailwind import, font stacks, focus ring, dialog backdrop, and reduced-motion handling.
+- Does: Tailwind import, font stacks, focus ring, dialog backdrop, and reduced-motion handling. Also hides `#agent-brief` (the API's agent text inside the HTML shell; React replaces it on start).
 
 ### App.test.tsx
 

@@ -182,3 +182,9 @@ html {
 @theme {
   --animate-card-cycle: card-cycle 0.9s cubic-bezier(0.4, 0, 0.2, 1) both;
 }
+
+/* The agent brief in the HTML shell (see the API's http/console.ts): text for
+   AI agents' fetch tools, never shown to people. React replaces it on start. */
+#agent-brief {
+  display: none;
+}
