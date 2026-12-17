@@ -671,3 +671,68 @@ test("the encrypted flag defaults to false and only the owner can change it", ()
     const off = await channels.update(owner, channel.id, { name: unique() });
     assert.equal(off.encrypted, true, "other edits leave it alone");
   }));
+
+test("latest() reports each channel's newest message above its own cursor", () =>
+  inRolledBackTransaction(async (client) => {
+    const owner = await makeOwner(client);
+    const devices = new PostgresDeviceRepository(client);
+    const channels = new PostgresChannelRepository(client);
+    const messages = new PostgresMessageRepository(client);
+    const device = await devices.create(owner, "Changes test device");
+    const make = () =>
+      channels.create({
+        ownerId: owner,
+        type: "chat",
+        name: unique(),
+        retentionCount: 50,
+        maxPayloadBytes: 65536,
+      });
+    const a = await make();
+    const b = await make();
+    const quiet = await make();
+    const append = (channelId, text) =>
+      messages.append({
+        channelId,
+        senderDeviceId: device.id,
+        type: "chat.message",
+        payload: { text },
+        retentionCount: 50,
+      });
+    const a1 = await append(a.id, "a1");
+    const b1 = await append(b.id, "b1");
+    const a2 = await append(a.id, "a2");
+
+    assert.deepEqual(await messages.latest([]), []);
+    const all = await messages.latest([
+      { channelId: a.id, after: null },
+      { channelId: b.id, after: null },
+      { channelId: quiet.id, after: null },
+    ]);
+    assert.deepEqual(
+      all.map((r) => [r.channelId, r.cursor]),
+      [
+        [a.id, a2.cursor],
+        [b.id, b1.cursor],
+      ],
+      "newest first; empty channels left out",
+    );
+    assert.equal(typeof all[0].cursor, "string");
+    assert.ok(all[0].createdAt instanceof Date);
+
+    const since = await messages.latest([
+      { channelId: a.id, after: a1.cursor },
+      { channelId: b.id, after: b1.cursor },
+    ]);
+    assert.deepEqual(
+      since.map((r) => r.channelId),
+      [a.id],
+    );
+    assert.deepEqual(
+      await messages.latest([{ channelId: a.id, after: a2.cursor }]),
+      [],
+    );
+    assert.deepEqual(
+      await messages.latest([{ channelId: randomUUID(), after: null }]),
+      [],
+    );
+  }));

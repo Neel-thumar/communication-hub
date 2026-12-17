@@ -12,3 +12,5 @@ dist/
 skills-lock.json
 # Personal folder: real credentials and local backups. Never commit.
 neel/
+# Local message board with the mobile app project. Never commit.
+mobile-bridge/

@@ -11,6 +11,10 @@ const known: Record<string, Description> = {
   "account.login.succeeded": { title: "Signed in", tone: "green" },
   "account.login.failed": { title: "Sign-in failed", tone: "red" },
   "account.logout": { title: "Signed out", tone: "slate" },
+  "account.app_session_revoked": {
+    title: "App sign-in revoked",
+    tone: "amber",
+  },
   "account.created": { title: "Account created", tone: "indigo" },
   "account.signed_up": {
     title: "Signed up with an invitation",
@@ -39,6 +43,7 @@ const known: Record<string, Description> = {
   },
   "device.paired": { title: "Device paired with a code", tone: "green" },
   "device.disabled": { title: "Device disabled", tone: "amber" },
+  "device.signed_out": { title: "Device signed itself out", tone: "slate" },
   "device.enabled": { title: "Device enabled", tone: "green" },
   "device.renamed": { title: "Device renamed", tone: "sky" },
   "device.channel_assigned": { title: "Channel assigned", tone: "indigo" },

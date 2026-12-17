@@ -374,6 +374,8 @@ interface AccountSessionRow {
   expires_at: Date;
   last_seen_at: Date;
   revoked_at: Date | null;
+  kind: AccountSession["kind"];
+  label: string | null;
 }
 
 interface AccountSessionLookupRow extends AccountSessionRow {
@@ -397,7 +399,7 @@ interface SignupLinkRow {
 
 const accountColumns = "id, username, role, status, created_at";
 const sessionColumns = `id, account_id, csrf_token, created_at, expires_at,
-  last_seen_at, revoked_at`;
+  last_seen_at, revoked_at, kind, label`;
 const signupLinkColumns = `id, label, created_by, max_uses, use_count,
   created_at, expires_at, revoked_at`;
 
@@ -425,6 +427,9 @@ function toAccountSession(row: AccountSessionRow): AccountSession {
     expiresAt: row.expires_at,
     lastSeenAt: row.last_seen_at,
     revokedAt: row.revoked_at,
+    // A kind this build doesn't know is treated as the short browser kind.
+    kind: row.kind === "app" ? "app" : "browser",
+    label: row.label,
   };
 }
 
@@ -647,8 +652,9 @@ export class PostgresAccountRepository implements AccountRepository {
       rows: [row],
     } = await this.client.query<AccountSessionRow>(
       `INSERT INTO public.account_sessions
-         (account_id, token_verifier, csrf_token, created_at, last_seen_at, expires_at)
-       VALUES ($1, $2, $3, $4, $4, $5)
+         (account_id, token_verifier, csrf_token, created_at, last_seen_at,
+          expires_at, kind, label)
+       VALUES ($1, $2, $3, $4, $4, $5, $6, $7)
        RETURNING ${sessionColumns}`,
       [
         input.accountId,
@@ -656,6 +662,8 @@ export class PostgresAccountRepository implements AccountRepository {
         input.csrfToken,
         input.createdAt,
         input.expiresAt,
+        input.kind ?? "browser",
+        input.label ?? null,
       ],
     );
     if (!row) throw new Error("Session insert did not return a row");
@@ -667,7 +675,7 @@ export class PostgresAccountRepository implements AccountRepository {
       rows: [row],
     } = await this.client.query<AccountSessionLookupRow>(
       `SELECT s.id, s.account_id, s.csrf_token, s.created_at, s.expires_at,
-              s.last_seen_at, s.revoked_at, s.token_verifier,
+              s.last_seen_at, s.revoked_at, s.kind, s.label, s.token_verifier,
               a.username AS account_username, a.role AS account_role,
               a.status AS account_status, a.created_at AS account_created_at
        FROM public.account_sessions s
@@ -703,6 +711,37 @@ export class PostgresAccountRepository implements AccountRepository {
       `UPDATE public.account_sessions
        SET revoked_at = COALESCE(revoked_at, $2::timestamptz) WHERE id = $1`,
       [id, at],
+    );
+    return result.rowCount === 1;
+  }
+
+  async listSessions(
+    accountId: string,
+    kind: AccountSession["kind"],
+    at: Date,
+    limit: number,
+  ): Promise<AccountSession[]> {
+    const { rows } = await this.client.query<AccountSessionRow>(
+      `SELECT ${sessionColumns} FROM public.account_sessions
+       WHERE account_id = $1 AND kind = $2 AND revoked_at IS NULL
+         AND expires_at > $3::timestamptz
+       ORDER BY created_at DESC, id DESC LIMIT $4`,
+      [accountId, kind, at, limit],
+    );
+    return rows.map(toAccountSession);
+  }
+
+  async revokeOwnedSession(
+    accountId: string,
+    id: string,
+    kind: AccountSession["kind"],
+    at: Date,
+  ): Promise<boolean> {
+    const result = await this.client.query(
+      `UPDATE public.account_sessions
+       SET revoked_at = COALESCE(revoked_at, $4::timestamptz)
+       WHERE id = $1 AND account_id = $2 AND kind = $3`,
+      [id, accountId, kind, at],
     );
     return result.rowCount === 1;
   }

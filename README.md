@@ -184,6 +184,17 @@ State-changing requests need the `X-CSRF-Token` header from login or
 oversized values return `400`. Set `ADMIN_COOKIE_SECURE=true` (the name predates accounts; it controls the session cookie) (the default when
 unset) behind TLS; `.env.example` sets `false` only for plain-HTTP local use.
 
+**Native apps** sign in with `POST /api/v1/auth/app-login
+{"username","password","label"?}`, which returns a `hubs_` token instead of a
+cookie. Sent as `Authorization: Bearer <token>`, it works on every account
+route without a CSRF header (365 days; ends after 60 days unused, on logout or a
+password change). `GET /api/v1/auth/app-sessions` lists them and `DELETE
+/api/v1/auth/app-sessions/{id}` signs one out. With a device token, `GET
+/api/v1/devices/me/changes?after=&wait=` reports which channels have new
+messages in one request (optionally waiting up to 25 s), and `POST
+/api/v1/devices/me/sign-out` disables the device so it stops counting toward
+the device limit. `GET /api/v1/capabilities` lists features and limits.
+
 ## Channels and messages
 
 A channel is a named, typed place to exchange messages. There are two types:

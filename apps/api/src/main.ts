@@ -9,6 +9,7 @@ import {
   InviteService,
   MemberService,
   MessageService,
+  ChannelSignal,
   PairingService,
   PlatformService,
   SettingsService,
@@ -96,11 +97,16 @@ async function main() {
   // The message service announces stored messages; the hub delivers them. Each
   // needs the other, so the announcement is bound once the hub exists.
   const hubRef: { current?: LiveHub } = {};
+  // Wakes apps waiting on GET /devices/me/changes (per process).
+  const changeSignal = new ChannelSignal();
   const messages = new MessageService(
     channelRepository,
     new PostgresMessageRepository(pool),
     {
-      messagePublished: (message) => hubRef.current?.messagePublished(message),
+      messagePublished: (message) => {
+        changeSignal.notify(message.channelId);
+        hubRef.current?.messagePublished(message);
+      },
     },
     new PostgresReceiptRepository(pool),
   );
@@ -175,6 +181,8 @@ async function main() {
       channelRepository,
     ),
     messages,
+    changeSignal,
+    liveEnabled: liveWebSocketEnabled,
     accounts: new AccountService(
       new PostgresAccountRepository(pool),
       new ScryptPasswordHasher(),

@@ -89,3 +89,8 @@ Purpose: Hold the canonical ordered dbmate migrations.
 
 - Does: `agent_room_slots.claim_expires_at` (per-side claim deadline, backfilled from the room) and `agent_room_messages.client_key` with a partial unique index on `(room_id, slot, client_key)` (idempotent sends).
 - Careful: Additive only, so the previous release keeps working between migrate and deploy; the room's `claim_expires_at` stays as the fallback. Down drops the index and both columns.
+
+### 20261218000100_app_sessions.sql
+
+- Does: `account_sessions.kind` (`browser` default | `app`, CHECK) and `label` (1-60 chars or NULL), plus partial index `account_sessions_app_idx (account_id, created_at DESC) WHERE kind = 'app'` for listing an account's app sign-ins.
+- Careful: Additive only: the previous release keeps writing `browser` rows through the default. Down drops the index and both columns.

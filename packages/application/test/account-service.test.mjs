@@ -4,6 +4,8 @@ import { test } from "node:test";
 import {
   accountIdleTimeoutMs,
   accountSessionTtlMs,
+  appIdleTimeoutMs,
+  appSessionTtlMs,
   AccountService,
   AccountInputError,
   lockoutPolicy,
@@ -102,8 +104,29 @@ function setup() {
         expiresAt: input.expiresAt,
         lastSeenAt: input.createdAt,
         revokedAt: null,
+        kind: input.kind,
+        label: input.label,
       };
       return state.session;
+    },
+    async listSessions(accountId, kind, at, limit) {
+      state.listCalls = [accountId, kind, at, limit];
+      const s = state.session;
+      return s &&
+        s.accountId === accountId &&
+        s.kind === kind &&
+        !s.revokedAt &&
+        s.expiresAt > at
+        ? [s]
+        : [];
+    },
+    async revokeOwnedSession(accountId, id, kind, at) {
+      const s = state.session;
+      if (!s || s.id !== id || s.accountId !== accountId || s.kind !== kind) {
+        return false;
+      }
+      state.session = { ...s, revokedAt: s.revokedAt ?? at };
+      return true;
     },
     async findSession(id) {
       if (state.session?.id !== id) return null;
@@ -602,4 +625,97 @@ test("every bad invitation is null: malformed, wrong secret, unknown, expired, r
     null,
     "used up",
   );
+});
+
+test("browser logins make short 'browser' sessions", async () => {
+  const { service } = setup();
+  await service.createAccount("root", password);
+  const login = await service.login("root", password);
+  assert.equal(login.session.kind, "browser");
+  assert.equal(login.session.label, null);
+});
+
+test("app logins make long 'app' sessions with their own idle rule", async () => {
+  const { service, state } = setup();
+  await service.createAccount("root", password);
+  const login = await service.login("root", password, {
+    ip: "203.0.113.9",
+    app: { label: "  Pixel 8  " },
+  });
+  assert.equal(login.session.kind, "app");
+  assert.equal(login.session.label, "Pixel 8");
+  assert.match(login.token, /^hubs_/);
+  assert.equal(
+    login.session.expiresAt.getTime() - start.getTime(),
+    appSessionTtlMs,
+  );
+  const ok = state.audit.at(-1);
+  assert.equal(ok.action, "account.login.succeeded");
+  assert.deepEqual(ok.details, { client: "app" });
+  assert.equal(JSON.stringify(state.audit).includes(secretText), false);
+
+  // Well past the browser idle limit, still inside the app's.
+  state.now = new Date(start.getTime() + accountIdleTimeoutMs * 10);
+  assert.notEqual(await service.authenticate(login.token), null);
+  state.now = new Date(state.now.getTime() + appIdleTimeoutMs + 1);
+  assert.equal(await service.authenticate(login.token), null, "idle app");
+});
+
+test("an app label is optional but must be sensible", async () => {
+  const { service, state } = setup();
+  await service.createAccount("root", password);
+  for (const label of ["", "   ", "x".repeat(61), "bad\nlabel"]) {
+    await assert.rejects(
+      service.login("root", password, { app: { label } }),
+      AccountInputError,
+      JSON.stringify(label),
+    );
+  }
+  assert.equal(state.session, null, "no session for a bad label");
+  const login = await service.login("root", password, { app: {} });
+  assert.equal(login.session.label, null);
+  assert.equal(login.session.kind, "app");
+});
+
+test("app sessions are listed and revoked only for their own account", async () => {
+  const { service, state } = setup();
+  await service.createAccount("root", password);
+  const login = await service.login("root", password, { app: {} });
+  const accountId = login.account.id;
+
+  const listed = await service.listAppSessions(accountId);
+  assert.deepEqual(
+    listed.map((s) => s.id),
+    [login.session.id],
+  );
+  assert.equal(state.listCalls[1], "app");
+  assert.deepEqual(await service.listAppSessions("not-a-uuid"), []);
+
+  // Idle-expired sessions are not listed.
+  state.now = new Date(start.getTime() + appIdleTimeoutMs + 1);
+  assert.deepEqual(await service.listAppSessions(accountId), []);
+  state.now = start;
+
+  const stranger = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+  assert.equal(
+    await service.revokeAppSession(stranger, login.session.id),
+    false,
+  );
+  assert.equal(await service.revokeAppSession(accountId, "nope"), false);
+  assert.equal(
+    await service.revokeAppSession(accountId, login.session.id),
+    true,
+  );
+  assert.equal(await service.authenticate(login.token), null);
+});
+
+test("a browser session cannot be revoked as an app session", async () => {
+  const { service } = setup();
+  await service.createAccount("root", password);
+  const login = await service.login("root", password);
+  assert.equal(
+    await service.revokeAppSession(login.account.id, login.session.id),
+    false,
+  );
+  assert.notEqual(await service.authenticate(login.token), null);
 });

@@ -1,6 +1,17 @@
 import type { AccountLogin } from "@hub/application";
-import type { AccountSessionResponse } from "@hub/contracts";
-import { accountActor, sessionCookieMaxAgeSeconds } from "../context.js";
+import { appIdleTimeoutMs } from "@hub/application";
+import type {
+  AccountSessionResponse,
+  AppLoginResponse,
+  AppSessionDto,
+  AppSessionListResponse,
+} from "@hub/contracts";
+import type { AccountSession } from "@hub/domain";
+import {
+  accountActor,
+  idParams,
+  sessionCookieMaxAgeSeconds,
+} from "../context.js";
 import type { HttpContext } from "../context.js";
 
 function sessionBody(
@@ -10,6 +21,20 @@ function sessionBody(
   return {
     account: { id: account.id, username: account.username, role: account.role },
     csrfToken,
+  };
+}
+
+function appSessionDto(
+  session: AccountSession,
+  currentId: string | null,
+): AppSessionDto {
+  return {
+    id: session.id,
+    label: session.label,
+    createdAt: session.createdAt.toISOString(),
+    lastSeenAt: session.lastSeenAt.toISOString(),
+    expiresAt: session.expiresAt.toISOString(),
+    current: session.id === currentId,
   };
 }
 
@@ -214,6 +239,97 @@ export function registerAuthRoutes(ctx: HttpContext): void {
     reply.header("Cache-Control", "no-store");
     return sessionBody(auth.account, auth.session.csrfToken);
   });
+
+  // Native apps: the same check as /auth/login, but the reply carries a
+  // long-lived token to send as a bearer instead of setting a cookie.
+  server.post<{ Body: { username: string; password: string; label?: string } }>(
+    "/api/v1/auth/app-login",
+    {
+      bodyLimit: 4096,
+      schema: {
+        body: {
+          type: "object",
+          required: ["username", "password"],
+          additionalProperties: false,
+          properties: {
+            username: { type: "string", minLength: 1, maxLength: 64 },
+            password: { type: "string", minLength: 1, maxLength: 512 },
+            label: { type: "string", minLength: 1, maxLength: 120 },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      const ip = clientIp(request);
+      const attempt = limits?.login.take(ip);
+      if (attempt && !attempt.allowed) {
+        return rateLimited(request, reply, attempt.retryAfterMs);
+      }
+      const { username, password, label } = request.body;
+      const login = await accounts.login(username, password, {
+        ip,
+        app: { label },
+      });
+      if (!login) {
+        return sendError(request, reply, 401, "Invalid username or password.");
+      }
+      const body: AppLoginResponse = {
+        account: {
+          id: login.account.id,
+          username: login.account.username,
+          role: login.account.role,
+        },
+        token: login.token,
+        session: appSessionDto(login.session, login.session.id),
+        idleTimeoutSeconds: appIdleTimeoutMs / 1000,
+      };
+      reply.header("Cache-Control", "no-store");
+      return body;
+    },
+  );
+
+  // The account's app sign-ins, from the console or from an app.
+  server.get("/api/v1/auth/app-sessions", async (request, reply) => {
+    const auth = await requireAccount(request, reply, {
+      csrf: false,
+      allowAdmin: true,
+    });
+    if (!auth) return reply;
+    const sessions = await accounts.listAppSessions(auth.account.id);
+    const body: AppSessionListResponse = {
+      sessions: sessions.map((s) => appSessionDto(s, auth.session.id)),
+    };
+    reply.header("Cache-Control", "no-store");
+    return body;
+  });
+
+  // Sign a lost or old phone out. Allowed in read-only mode on purpose.
+  server.delete<{ Params: { id: string } }>(
+    "/api/v1/auth/app-sessions/:id",
+    { schema: { params: idParams } },
+    async (request, reply) => {
+      const auth = await requireAccount(request, reply, {
+        csrf: true,
+        allowAdmin: true,
+      });
+      if (!auth) return reply;
+      const revoked = await accounts.revokeAppSession(
+        auth.account.id,
+        request.params.id,
+      );
+      if (!revoked) {
+        return sendError(request, reply, 404, "App sign-in not found.");
+      }
+      await audit(request, {
+        action: "account.app_session_revoked",
+        ...accountActor(auth),
+        targetType: "session",
+        targetId: request.params.id.toLowerCase(),
+      });
+      reply.header("Cache-Control", "no-store");
+      return reply.code(204).send();
+    },
+  );
 
   server.post("/api/v1/auth/logout", async (request, reply) => {
     const auth = await requireAccount(request, reply, {

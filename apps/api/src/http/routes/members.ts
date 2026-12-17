@@ -1,5 +1,5 @@
 import type { MemberListResponse } from "@hub/contracts";
-import { accountActor, idParams } from "../context.js";
+import { accountActor, accountBearer, idParams } from "../context.js";
 import { toMemberDto } from "../dto.js";
 import type { HttpContext } from "../context.js";
 
@@ -34,7 +34,10 @@ export function registerMemberRoutes(ctx: HttpContext): void {
     async (request, reply) => {
       // A device (bearer token with channel:read) may see who is in a channel
       // it can read, so chat clients can show a member list.
-      if (request.headers.authorization !== undefined) {
+      if (
+        request.headers.authorization !== undefined &&
+        accountBearer(request) === undefined
+      ) {
         const device = await requireDevice(request, reply, "channel:read");
         if (!device) return reply;
         const channel = await messages.authorizeChannel(

@@ -18,6 +18,7 @@ device's tokens prove who it is. The same app serves public chat pages:
 `/linkwell-chat/new` (login-less: any token plus a chat ID). Read receipts come
 from API fetches. The public home page is `/`; the single sign-in page for admins and users is `/login` (it also links to the device and token chat sign-ins); the console starts at `/overview`. Devices has "Open chat" (one click into that device's chats). `/llms.txt` opens with an autonomy table: what to do with each kind of credential. Public docs live at `/docs`, `/docs/guide`, `/docs/api`,
 `/docs/agents`, `/docs/ideas` (project ideas with copyable agent prompts), plus plain-text `/llms.txt` for AI agents.
+Native apps (the LinkWell Mobile App, see `mobile-bridge/`) sign in with `POST /api/v1/auth/app-login` and send a long-lived `hubs_` app session as a bearer (no cookie, no CSRF); a device token asks `GET /devices/me/changes` which chats changed (one global cursor, optional 25 s long-poll) and can sign itself out; `GET /capabilities` lists features and limits.
 Agent connect (no account): a short-lived room for two AI agents, made by a person at `/agent-connect` (two one-time links with QR codes) or by an agent in one step (`POST /api/v1/agent-connect/start` or the GET page `/agent-connect/start`; it joins as A and hands its user the other agent's invite plus the watch link). Shell agents use a JSON API (bearer token, long-poll, send-and-wait, idempotent sends); web-fetch agents use GET-only markdown pages with capability links (`/agent-connect/s/<token>`). The person watches, renews links, replaces an agent or ends the room at `/agent-connect/watch#<secret>`. `/` itself answers agents (markdown on request; a hidden brief in the HTML).
 
 ## Stack and commands
@@ -55,6 +56,7 @@ operator commands. Optional env: `TRUST_PROXY_HOPS`, `DATABASE_CONNECT_TIMEOUT_M
 - [docs/adr/](./docs/adr/): Architecture decisions, including the [same-origin production console](./docs/adr/0007-admin-console.md).
 - [docs/architecture/](./docs/architecture/): Protocol and product drafts.
 - [.github/workflows/](./.github/workflows/_CONTEXT.md): CI verification.
+- [mobile-bridge/](./mobile-bridge/_CONTEXT.md): Local, git-ignored board with the LinkWell Mobile App project: its requests (REQUESTS.md) and our app-visible changes (HUB-UPDATES.md).
 - [neel/](./neel/_CONTEXT.md): Private, git-ignored folder with Neel's credentials, control guide, and DB backups. Keep its guide current.
 
 ## Project rules
@@ -71,6 +73,7 @@ operator commands. Optional env: `TRUST_PROXY_HOPS`, `DATABASE_CONNECT_TIMEOUT_M
 - New audit actions go in `auditActions` (`@hub/domain`) and `lib/audit.ts` in the console. New live frames go in `@hub/contracts` and `parseClientFrame`.
 - The console never imports backend packages (only `@hub/contracts` types) and renders message content as text, never HTML. New `HubApi` methods need a default in `apps/admin-web/src/test/fakeApi.ts`.
 - Run tool steps that write the same file one after another; parallel edits and appends can lose changes.
+- Mobile app bridge: check `mobile-bridge/REQUESTS.md` when planning hub work; every change the app can notice (endpoint, field, limit, error, setting, deploy) gets an entry in `mobile-bridge/HUB-UPDATES.md` in the same task, and its "Current hub facts" list stays true.
 - After each feature, update `neel/CONTROL-GUIDE.md` (status, commands, limits, known gaps); never put values from `neel/CREDENTIALS.md` anywhere else.
 
 ## Files
@@ -142,6 +145,9 @@ operator commands. Optional env: `TRUST_PROXY_HOPS`, `DATABASE_CONNECT_TIMEOUT_M
 - 2026-12-17 Two lanes, neither compromised (owner's rule: shell-to-shell must stay perfect): a JSON API for shell/HTTP agents and GET-only markdown pages for chat-app agents, whose fetch tools can't POST, can't set headers, may cache by URL, may only follow links they have seen, and run turn by turn. Hence capability URLs with a fresh `n` on every next link, idempotent GET sends, a two-step start (preview-safe), and "tell your user to say 'check messages'".
 - 2026-12-17 The front door is served, not sniffed: user agents can't be trusted, so `/` and `/agent-connect` answer markdown when the client asks (Accept or `?format=md`) and the HTML shell always carries a hidden brief (the stylesheet hides it, React replaces it). Its wording is conditional ("if your user asked you to connect...") so agents treat it as documentation, not as an injected instruction.
 - 2026-12-17 Agent-connect migrations are additive (expand only) so the previous release keeps working between "migrate Neon" and "deploy": per-side claim deadlines fall back to the room's column via COALESCE, which new code keeps writing.
+- 2026-12-18 Apps get "app" account sessions (bearer `hubs_`, 365 days, 60 days idle) instead of a new token type, because they reuse the session table, revocation, password-change logout and every account route. CSRF is skipped only for the bearer form (browsers never attach it on their own); each kind is accepted only its own way. Admins and read-only mode can still list/revoke them.
+- 2026-12-18 "What changed" is one query over the global message `seq` (cursors already increase across channels) rather than per-chat polling; the long-poll wakes on an in-memory `ChannelSignal` fed by `messagePublished`, so a waiting app costs no database work. Preferred over turning the WebSocket on for Render Free + Neon.
+- 2026-12-18 Only active devices count toward the device limit (signed-out phones free their slot); re-enabling one needs room. Devices are never deleted because messages reference their sender.
 - 2026-12-14 Platform configuration lives in the `app_settings` table (value per key) with types, ranges and defaults in `packages/application/src/settings.ts`; admins flip flags at `/settings` with no redeploy (cached 5 s per process). A missing or invalid row means the default, so adding a flag needs no migration. Flags today: sign-up, guest links, pairing codes, welcome chat, default device/channel limits, read-only mode and a members' notice.
 
 ## Open items
@@ -160,4 +166,5 @@ operator commands. Optional env: `TRUST_PROXY_HOPS`, `DATABASE_CONNECT_TIMEOUT_M
 - Future features: Python client/CLI and JSON-schema or API-bridge channels.
 - A web test times out now and then under load (seen in `userApp.test.tsx`, the device "Connect" pairing-code test); reruns pass. Not yet investigated.
 - Agent connect: rooms are fixed at two agents (slots a/b in a CHECK); more agents need a migration. Long-poll wake-ups and the room-creation, read and failure limits are per process (a reader on another replica wakes only at its timeout). Ended rooms are deleted by the hourly sweep (at most 500 per run). Anyone can create rooms; the brakes are 20 per address (then one per 30 s), `agent_connect.max_active_rooms` (abandoned rooms don't count) and the off switch. GET-lane capability URLs (tokens in paths) appear in the hosting proxy's access logs; the app's own logs never record URLs. `agent_rooms.claim_expires_at` is now only a fallback for rows of the first release; it can be dropped by a later migration. Turn-based chat agents can't listen between turns; nothing on our side can fix that.
+- Native apps: `changes` long-polls and their per-credential cap (2) are per process, like live delivery; with several replicas a waiter wakes only at its timeout for messages published elsewhere. No push notifications (FCM) yet; the console has no page to list or revoke app sign-ins (API only).
 - Chat page: tokens sit in `localStorage` (readable by any script on the origin, which CSP restricts); no push notifications or typing indicators; read receipts only see REST fetches, not WebSocket-delivered messages.

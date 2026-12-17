@@ -86,6 +86,79 @@ export interface MessageRepository {
   after(channelId: string, after: string, limit: number): Promise<Message[]>;
   /** True when a message with this public id is still stored in the channel. */
   existsInChannel(channelId: string, messageId: string): Promise<boolean>;
+  /**
+   * For each channel, its newest message if that is newer than the channel's
+   * `after` cursor (null = any). Channels with nothing newer are left out.
+   */
+  latest(
+    channels: readonly { channelId: string; after: string | null }[],
+  ): Promise<ChannelLatest[]>;
+}
+
+export interface ChannelLatest {
+  readonly channelId: string;
+  readonly cursor: string;
+  readonly createdAt: Date;
+}
+
+export interface ChannelChanges {
+  /** Pass as `after` next time; null only when nothing was ever seen. */
+  readonly cursor: string | null;
+  readonly channels: ChannelLatest[];
+  /** Every channel the device may read now, to spot added or removed chats. */
+  readonly channelIds: string[];
+}
+
+/** Longest wait a changes request may ask for, in seconds. */
+export const maxChangesWaitSeconds = 25;
+
+/**
+ * Wakes waiting "changes" requests when a message lands in one of their
+ * channels. In memory, per process (like the live hub).
+ */
+export class ChannelSignal {
+  private readonly waiters = new Map<string, Set<() => void>>();
+
+  /** Subscribe before reading, so a message that lands in between wakes it. */
+  subscribe(channelIds: readonly string[]): {
+    promise: Promise<void>;
+    cancel(): void;
+  } {
+    let wake!: () => void;
+    const promise = new Promise<void>((resolve) => (wake = resolve));
+    for (const id of channelIds) {
+      const set = this.waiters.get(id) ?? new Set();
+      set.add(wake);
+      this.waiters.set(id, set);
+    }
+    const cancel = () => {
+      for (const id of channelIds) {
+        const set = this.waiters.get(id);
+        if (!set) continue;
+        set.delete(wake);
+        if (set.size === 0) this.waiters.delete(id);
+      }
+      wake();
+    };
+    return { promise, cancel };
+  }
+
+  notify(channelId: string): void {
+    const set = this.waiters.get(channelId);
+    if (!set) return;
+    for (const wake of set) wake();
+  }
+
+  /** Wakes everyone (shutdown). */
+  wakeAll(): void {
+    for (const set of this.waiters.values()) for (const wake of set) wake();
+  }
+
+  get waiting(): number {
+    const all = new Set<() => void>();
+    for (const set of this.waiters.values()) for (const w of set) all.add(w);
+    return all.size;
+  }
 }
 
 export interface ChannelReader {
@@ -468,6 +541,70 @@ export class MessageService {
       auth.historyFloors?.[channel.id],
     );
     return this.withReceipts(auth, channel.id, page, options);
+  }
+
+  /**
+   * Which of the device's channels have messages newer than `after` (one
+   * global cursor: message cursors increase across all channels). History
+   * floors apply. With `waitMs` and `signal`, an empty answer waits until a
+   * message lands in one of the channels or the time is up, then looks again.
+   */
+  async changesAsDevice(
+    auth: AuthenticatedDevice,
+    after: string | undefined,
+    wait:
+      | { waitMs: number; signal: ChannelSignal; aborted?: () => boolean }
+      | undefined,
+  ): Promise<ChannelChanges> {
+    if (!hasScope(auth.credential, "channel:read")) {
+      throw new ForbiddenError("The credential lacks the required scope.");
+    }
+    if (after !== undefined && !cursorPattern.test(after)) {
+      throw new InputError("Cursor is not valid.");
+    }
+    const active = (
+      await this.channels.findByIds(auth.credential.allowedChannelIds)
+    ).filter((channel) => channel.status === "active");
+    const channelIds = active.map((channel) => channel.id);
+    const query = active.map((channel) => {
+      const floor = auth.historyFloors?.[channel.id];
+      return {
+        channelId: channel.id,
+        after: after !== undefined ? laterOf(after, floor) : (floor ?? null),
+      };
+    });
+    const look = async (): Promise<ChannelChanges> => {
+      const found = query.length > 0 ? await this.messages.latest(query) : [];
+      let cursor = after ?? null;
+      for (const row of found) {
+        if (cursor === null || BigInt(row.cursor) > BigInt(cursor)) {
+          cursor = row.cursor;
+        }
+      }
+      return { cursor, channels: found, channelIds };
+    };
+
+    if (!wait || wait.waitMs <= 0 || channelIds.length === 0) return look();
+    const deadline = Date.now() + wait.waitMs;
+    for (;;) {
+      const sub = wait.signal.subscribe(channelIds);
+      try {
+        const result = await look();
+        const left = deadline - Date.now();
+        if (result.channels.length > 0 || left <= 0 || wait.aborted?.()) {
+          return result;
+        }
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        await Promise.race([
+          sub.promise,
+          new Promise<void>((resolve) => (timer = setTimeout(resolve, left))),
+        ]);
+        clearTimeout(timer);
+        if (Date.now() >= deadline || wait.aborted?.()) return look();
+      } finally {
+        sub.cancel();
+      }
+    }
   }
 
   /** Messages a reconnecting device missed since `after`, oldest first. */

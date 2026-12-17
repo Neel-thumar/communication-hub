@@ -1,5 +1,6 @@
 import type {
   ChannelAccess,
+  ChannelLatest,
   ChannelPatch,
   ChannelReader,
   ChannelRepository,
@@ -302,6 +303,33 @@ export class PostgresMessageRepository implements MessageRepository {
       [channelId, limit, after],
     );
     return rows.map(toMessage);
+  }
+
+  // One index probe per channel (messages_channel_seq_idx), newest first.
+  async latest(
+    channels: readonly { channelId: string; after: string | null }[],
+  ): Promise<ChannelLatest[]> {
+    if (channels.length === 0) return [];
+    const { rows } = await this.client.query<{
+      channel_id: string;
+      seq: string;
+      created_at: Date;
+    }>(
+      `SELECT c.channel_id, m.seq, m.created_at
+       FROM unnest($1::uuid[], $2::bigint[]) AS c(channel_id, after_seq)
+       CROSS JOIN LATERAL (
+         SELECT seq, created_at FROM public.messages
+         WHERE channel_id = c.channel_id AND seq > c.after_seq
+         ORDER BY seq DESC LIMIT 1
+       ) m
+       ORDER BY m.seq DESC`,
+      [channels.map((c) => c.channelId), channels.map((c) => c.after ?? "0")],
+    );
+    return rows.map((row) => ({
+      channelId: row.channel_id,
+      cursor: String(row.seq),
+      createdAt: row.created_at,
+    }));
   }
 }
 

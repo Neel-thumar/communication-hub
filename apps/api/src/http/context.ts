@@ -6,6 +6,7 @@ import {
   type AuthenticatedAccount,
   type AuthenticatedDevice,
   type ChannelService,
+  type ChannelSignal,
   type CredentialService,
   type DeviceRegistry,
   type AccessService,
@@ -62,8 +63,16 @@ export interface ServerOptions {
   channels: Pick<ChannelService, "create" | "list" | "disable" | "update">;
   messages: Pick<
     MessageService,
-    "publish" | "readAsDevice" | "readAsMember" | "authorizeChannel"
+    | "publish"
+    | "readAsDevice"
+    | "readAsMember"
+    | "authorizeChannel"
+    | "changesAsDevice"
   >;
+  /** Wakes waiting `GET /devices/me/changes`; without it no request waits. */
+  changeSignal?: ChannelSignal;
+  /** Whether `/api/v1/live` accepts upgrades (reported by /capabilities). */
+  liveEnabled?: boolean;
   accounts: Pick<
     AccountService,
     | "login"
@@ -76,6 +85,8 @@ export interface ServerOptions {
     | "revokeSignupLink"
     | "createResetLink"
     | "resetPassword"
+    | "listAppSessions"
+    | "revokeAppSession"
   >;
   pairing: Pick<PairingService, "create" | "redeem">;
   /** Agent connect rooms; without it the /agent-connect routes are absent. */
@@ -156,6 +167,15 @@ export const sessionCookiePath = "/api/v1";
 export const sessionCookieMaxAgeSeconds = 8 * 60 * 60;
 export const bearerPattern = /^Bearer ([^\s]+)$/i;
 
+/**
+ * An app session token sent as a bearer (`hubs_...`). Routes that accept both
+ * a device token and an account use this to pick the account path.
+ */
+export function accountBearer(request: FastifyRequest): string | undefined {
+  const token = bearerPattern.exec(request.headers.authorization ?? "")?.[1];
+  return token?.startsWith("hubs_") ? token : undefined;
+}
+
 export const idParams = {
   type: "object",
   required: ["id"],
@@ -207,6 +227,8 @@ export interface HttpContext {
   pairing: ServerOptions["pairing"];
   agentConnect: ServerOptions["agentConnect"];
   auditLog: ServerOptions["audit"];
+  changeSignal: ServerOptions["changeSignal"];
+  liveEnabled: boolean;
   clientIp(request: FastifyRequest): string;
   /** Records an event with this request's client address. Never throws. */
   audit(
@@ -379,15 +401,26 @@ export function createHttpContext(
     { csrf, allowAdmin = false }: { csrf: boolean; allowAdmin?: boolean },
   ): Promise<AuthenticatedAccount | null> {
     if (authBlocked(request, reply)) return null;
-    const token = readCookie(request.headers.cookie, sessionCookieName);
-    const auth = token ? await accounts.authenticate(token) : null;
+    // An app sends its session as a bearer; browsers send the cookie. Each
+    // kind is only accepted its own way.
+    const fromHeader = accountBearer(request);
+    const token =
+      fromHeader ?? readCookie(request.headers.cookie, sessionCookieName);
+    const found = token ? await accounts.authenticate(token) : null;
+    const auth =
+      found && (found.session.kind === "app") === (fromHeader !== undefined)
+        ? found
+        : null;
     if (!auth) {
       authFailed(request, reply);
       return null;
     }
     const sent = request.headers["x-csrf-token"];
+    // CSRF guards the cookie only: a browser never attaches a bearer header
+    // on its own, so an app session needs no CSRF token.
     if (
       csrf &&
+      fromHeader === undefined &&
       !(
         typeof sent === "string" &&
         constantTimeEqual(sent, auth.session.csrfToken)
@@ -470,6 +503,8 @@ export function createHttpContext(
     pairing: options.pairing,
     agentConnect: options.agentConnect,
     auditLog: options.audit,
+    changeSignal: options.changeSignal,
+    liveEnabled: options.liveEnabled ?? false,
     clientIp,
     audit,
     live: options.live,

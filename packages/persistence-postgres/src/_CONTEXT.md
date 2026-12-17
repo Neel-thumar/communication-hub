@@ -31,13 +31,14 @@ Purpose: Isolate PostgreSQL details from application operations.
 
 ### index.ts
 
-- Exposes: `createPostgresPool`, `checkPostgres`, `PostgresDeviceRepository` (owner-scoped create, findOwned, list, disable, update), `PostgresCredentialRepository` (owner-scoped create, revoke, update, list; authenticate lookup is by token), and `PostgresAccountRepository` (accounts with role, sessions, signup links, atomic `signUp`).
+- Exposes: `createPostgresPool`, `checkPostgres`, `PostgresDeviceRepository` (owner-scoped create, findOwned, list, disable, update), `PostgresCredentialRepository` (owner-scoped create, revoke, update, list; authenticate lookup is by token), and `PostgresAccountRepository` (accounts with role, sessions with `kind` browser|app and `label`, `listSessions`/`revokeOwnedSession` scoped by account and kind, signup links, atomic `signUp`).
 - How: Parameterized SQL maps rows to domain types. Credential creation is one `INSERT ... SELECT` that succeeds only for an active device. Login failure counting, lock start, and bulk session revocation (`setPassword`) are single statements.
 - Careful: `signUp` is one statement (a CTE) so a taken username never burns an invitation; a rare same-name race can still use one. Unknown roles read as `user`. Credential lookups fetch the device's assigned channels joined to the device OWNER's membership (so removing a member cuts their devices off) plus the read-only subset (a guest's own role wins) and per-channel history floors. Readiness requires the devices, `device_channels`, credentials, accounts, account sessions, signup links, channels, messages, and audit_events tables. `recordUse` and `touchSession` skip writes within 5 minutes and 1 minute of the last one. Unknown scopes in rows are dropped, never granted. Verifiers are returned only from the lookup methods.
 
 ### channels.ts
 
 - Exposes: `PostgresChannelRepository` (`create` also inserts the owner membership; `findForMember`/`listForMember` return the role), `PostgresMessageRepository` and `PostgresReceiptRepository` (re-exported from `index.ts`).
+- Also: `PostgresMessageRepository.latest(list)` is one statement: `unnest` of (channel, after) pairs with a `LATERAL ... ORDER BY seq DESC LIMIT 1` per channel (an index probe each on `messages_channel_seq_idx`).
 - Replies: `append` stores optional `replyTo`; `existsInChannel(channelId, messageId)` backs the service check. Rows keep `reply_to` after the original is trimmed.
 - Channels carry the `encrypted` flag (`update` takes it; owner only).
 - Receipts: `markRead` upserts `channel_reads` and writes only when the position advances; `readers` lists up to 100 devices; `deviceNames` maps ids to names.
@@ -57,7 +58,7 @@ Purpose: Isolate PostgreSQL details from application operations.
 ### platform.ts
 
 - Exposes: `PostgresPlatformRepository`.
-- How: `deleteAccount` is ONE statement of chained data-modifying CTEs (foreign keys are checked at its end, so parents and children go together): the person's devices, tokens, channels, messages (including ones their devices sent into other people's channels), memberships, guests and sessions; invites they made in other people's channels are handed to that channel's owner and revoked. `setStatus` revokes sessions in the same statement; credential lookups join the owner and require `accounts.status = 'active'`, so a suspended owner's tokens stop at once. Limits: a flag/value pair per column so `null` can reset to the default.
+- How: `deleteAccount` is ONE statement of chained data-modifying CTEs (foreign keys are checked at its end, so parents and children go together): the person's devices, tokens, channels, messages (including ones their devices sent into other people's channels), memberships, guests and sessions; invites they made in other people's channels are handed to that channel's owner and revoked. `setStatus` revokes sessions in the same statement; credential lookups join the owner and require `accounts.status = 'active'`, so a suspended owner's tokens stop at once. Limits: a flag/value pair per column so `null` can reset to the default. Device counts (admin overview and quota `usage`) count only active, non-guest devices, so signed-out phones free their slot.
 - Careful: Only `role = 'user'` can be deleted. Device counts exclude guest devices. Report listings select no channel name and no message content.
 
 ### pairing.ts

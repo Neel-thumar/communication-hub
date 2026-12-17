@@ -104,6 +104,80 @@ export interface AccountSessionResponse {
   csrfToken: string;
 }
 
+/** One app sign-in (an "app" session). Never carries the token. */
+export interface AppSessionDto {
+  id: string;
+  label: string | null;
+  createdAt: string;
+  lastSeenAt: string;
+  /** Hard end; the session also ends after `idleTimeoutSeconds` unused. */
+  expiresAt: string;
+  /** True for the session that made this request. */
+  current: boolean;
+}
+
+/**
+ * Reply of `POST /auth/app-login`: send `Authorization: Bearer <token>` to
+ * account routes; no cookie and no CSRF header. The token is shown once.
+ */
+export interface AppLoginResponse {
+  account: { id: string; username: string; role: AccountRole };
+  token: string;
+  session: AppSessionDto;
+  idleTimeoutSeconds: number;
+}
+
+export interface AppSessionListResponse {
+  sessions: AppSessionDto[];
+}
+
+/** A channel that has messages newer than the caller's cursor. */
+export interface ChannelChangeDto {
+  channelId: string;
+  /** Cursor of the channel's newest message the caller may see. */
+  latestCursor: string;
+  latestAt: string;
+}
+
+/**
+ * Reply of `GET /devices/me/changes`. `channels` lists only channels with
+ * messages after `after` (all channels with messages when `after` is absent).
+ * `cursor` is the value to pass as `after` next time.
+ */
+export interface ChannelChangesResponse {
+  cursor: string | null;
+  channels: ChannelChangeDto[];
+  /** Every channel the device may read now; a new or missing id = list changed. */
+  channelIds: string[];
+}
+
+/**
+ * Reply of `GET /capabilities`: what this hub supports and its limits, so
+ * clients need not hard-code them. New features add names to `features`.
+ */
+export interface CapabilitiesResponse {
+  apiVersion: 1;
+  features: string[];
+  liveWebSocket: boolean;
+  limits: {
+    minPollIntervalSeconds: number;
+    changesMaxWaitSeconds: number;
+    retentionMax: number;
+    retentionDefault: number;
+    chatTextMaxChars: number;
+    encryptedTextMaxChars: number;
+    jsonPayloadMaxBytes: number;
+    messagePageMax: number;
+    browserSessionHours: number;
+    browserIdleMinutes: number;
+    appSessionDays: number;
+    appIdleDays: number;
+    deviceTokenMaxDays: number;
+    deviceTokenDefaultDays: number;
+    pairingCodeMinutes: number;
+  };
+}
+
 /** An account with its limits (null = platform default) and usage counts. */
 export interface AdminAccountDto extends AccountDto {
   maxDevices: number | null;

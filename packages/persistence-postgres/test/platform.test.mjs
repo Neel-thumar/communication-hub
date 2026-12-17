@@ -351,6 +351,12 @@ test("limits count only the person's own devices, and null restores the default"
     assert.equal(usage.maxChannels, 2);
     await r.platform.setQuotas(user.id, { maxDevices: null });
     assert.equal((await r.platform.usage(user.id)).maxDevices, null);
+
+    // A disabled (signed-out) device stops counting toward the limit.
+    const spare = await r.devices.create(user.id, unique());
+    assert.equal((await r.platform.usage(user.id)).deviceCount, 2);
+    await r.devices.disable(user.id, spare.id);
+    assert.equal((await r.platform.usage(user.id)).deviceCount, 1);
     assert.equal(await r.platform.usage(randomUUID()), null);
     await assert.rejects(
       client.query(

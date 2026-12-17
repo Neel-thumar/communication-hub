@@ -20,12 +20,14 @@ interface OverviewRow {
   channel_count: number;
 }
 
-// Counts of what an account owns. Guest devices are not the person's devices.
+// Counts of what an account owns. Guest devices are not the person's devices,
+// and disabled (signed-out) devices don't count toward the limit.
 const overviewSelect = `
   SELECT a.id, a.username, a.role, a.status, a.created_at,
          a.max_devices, a.max_channels,
          (SELECT count(*) FROM public.devices d
-           WHERE d.owner_id = a.id AND d.kind <> 'guest')::int AS device_count,
+           WHERE d.owner_id = a.id AND d.kind <> 'guest'
+             AND d.status = 'active')::int AS device_count,
          (SELECT count(*) FROM public.channels c
            WHERE c.owner_id = a.id)::int AS channel_count
   FROM public.accounts a`;

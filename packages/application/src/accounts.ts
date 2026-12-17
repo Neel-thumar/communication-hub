@@ -2,6 +2,7 @@ import type {
   Account,
   AccountRole,
   AccountSession,
+  AccountSessionKind,
   SignupLink,
 } from "@hub/domain";
 import { isAccountRole } from "@hub/domain";
@@ -27,6 +28,8 @@ export interface NewAccountSession {
   readonly csrfToken: string;
   readonly createdAt: Date;
   readonly expiresAt: Date;
+  readonly kind: AccountSessionKind;
+  readonly label: string | null;
 }
 
 export interface AccountSessionRecord {
@@ -107,6 +110,20 @@ export interface AccountRepository {
   /** May skip the write when the last recorded activity is recent. */
   touchSession(id: string, at: Date): Promise<void>;
   revokeSession(id: string, at: Date): Promise<boolean>;
+  /** The account's unrevoked, unexpired sessions of one kind, newest first. */
+  listSessions(
+    accountId: string,
+    kind: AccountSessionKind,
+    at: Date,
+    limit: number,
+  ): Promise<AccountSession[]>;
+  /** Revokes one of the account's sessions of that kind; false if none. */
+  revokeOwnedSession(
+    accountId: string,
+    id: string,
+    kind: AccountSessionKind,
+    at: Date,
+  ): Promise<boolean>;
   createSignupLink(input: NewSignupLink): Promise<SignupLink>;
   /** Newest first; never exposes verifiers. */
   listSignupLinks(limit: number): Promise<SignupLink[]>;
@@ -149,6 +166,10 @@ export class AccountInputError extends InputError {}
 
 export const accountSessionTtlMs = 8 * 60 * 60 * 1000;
 export const accountIdleTimeoutMs = 30 * 60 * 1000;
+/** App sessions (bearer, no CSRF): long-lived, ended by disuse or revocation. */
+export const appSessionTtlMs = 365 * 24 * 60 * 60 * 1000;
+export const appIdleTimeoutMs = 60 * 24 * 60 * 60 * 1000;
+export const maxAppSessionsListed = 100;
 export const lockoutPolicy: LockoutPolicy = {
   maxAttempts: 5,
   lockMs: 15 * 60 * 1000,
@@ -158,6 +179,24 @@ export const maxPasswordLength = 128;
 
 const usernamePattern = /^[a-z0-9][a-z0-9._-]{2,31}$/;
 const tokenPattern = /^hubs_([0-9a-f]{32})\.([A-Za-z0-9_-]{43})$/;
+
+export const maxAppLabelLength = 60;
+
+/** An app's name for itself: optional, 1-60 characters, no control characters. */
+function validateAppLabel(label: string | undefined): string | null {
+  if (label === undefined) return null;
+  const clean = label.trim();
+  if (
+    clean.length === 0 ||
+    Array.from(clean).length > maxAppLabelLength ||
+    /\p{Cc}/u.test(clean)
+  ) {
+    throw new AccountInputError(
+      `App label must be 1 to ${maxAppLabelLength} characters without control characters.`,
+    );
+  }
+  return clean;
+}
 
 export function normalizeUsername(value: string): string | null {
   const username = value.trim().toLowerCase();
@@ -266,8 +305,10 @@ export class AccountService {
   async login(
     username: string,
     password: string,
-    context: { ip?: string } = {},
+    context: { ip?: string; app?: { label?: string | undefined } } = {},
   ): Promise<AccountLogin | null> {
+    // A bad label is the caller's mistake, not a failed sign-in.
+    const appLabel = context.app ? validateAppLabel(context.app.label) : null;
     const name = normalizeUsername(username);
     const record = name ? await this.accounts.findForLogin(name) : null;
 
@@ -313,13 +354,22 @@ export class AccountService {
     }
 
     await this.accounts.recordLoginSuccess(record.account.id);
-    const login = await this.openSession(record.account, now);
+    const login = await this.openSession(
+      record.account,
+      now,
+      context.app ? { label: appLabel } : undefined,
+    );
     await this.audit?.record({
       action: "account.login.succeeded",
       actorType: "account",
       actorId: record.account.id,
       actorLabel: record.account.username,
       ip: context.ip ?? null,
+      ...(context.app && {
+        targetType: "session",
+        targetId: login.session.id,
+        details: { client: "app" },
+      }),
     });
     return login;
   }
@@ -327,6 +377,7 @@ export class AccountService {
   private async openSession(
     account: Account,
     now: Date,
+    app?: { label: string | null },
   ): Promise<AccountLogin> {
     const secret = this.secrets.generateSecret();
     const session = await this.accounts.createSession({
@@ -334,7 +385,11 @@ export class AccountService {
       verifier: this.secrets.createVerifier(secret),
       csrfToken: this.secrets.generateSecret(),
       createdAt: now,
-      expiresAt: new Date(now.getTime() + accountSessionTtlMs),
+      expiresAt: new Date(
+        now.getTime() + (app ? appSessionTtlMs : accountSessionTtlMs),
+      ),
+      kind: app ? "app" : "browser",
+      label: app?.label ?? null,
     });
     return {
       account,
@@ -370,7 +425,8 @@ export class AccountService {
     if (
       session.revokedAt !== null ||
       session.expiresAt.getTime() <= now.getTime() ||
-      now.getTime() - session.lastSeenAt.getTime() > accountIdleTimeoutMs ||
+      now.getTime() - session.lastSeenAt.getTime() >
+        (session.kind === "app" ? appIdleTimeoutMs : accountIdleTimeoutMs) ||
       account.status !== "active"
     ) {
       return null;
@@ -381,6 +437,33 @@ export class AccountService {
 
   async logout(sessionId: string): Promise<void> {
     await this.accounts.revokeSession(sessionId, this.now());
+  }
+
+  /** The account's app sign-ins that still work, newest first. */
+  async listAppSessions(accountId: string): Promise<AccountSession[]> {
+    const id = normalizeUuid(accountId);
+    if (!id) return [];
+    const now = this.now();
+    const sessions = await this.accounts.listSessions(
+      id,
+      "app",
+      now,
+      maxAppSessionsListed,
+    );
+    return sessions.filter(
+      (s) => now.getTime() - s.lastSeenAt.getTime() <= appIdleTimeoutMs,
+    );
+  }
+
+  /** Ends one of the account's app sign-ins. False when it isn't theirs. */
+  async revokeAppSession(
+    accountId: string,
+    sessionId: string,
+  ): Promise<boolean> {
+    const owner = normalizeUuid(accountId);
+    const id = normalizeUuid(sessionId);
+    if (!owner || !id) return false;
+    return this.accounts.revokeOwnedSession(owner, id, "app", this.now());
   }
 
   /**

@@ -342,3 +342,87 @@ test("a taken username never uses up an invitation,", () =>
     });
     assert.equal(ok.status, "ok");
   }));
+
+test("app sessions keep their kind and label, list per account and kind, and revoke only their own", () =>
+  inRolledBackTransaction(async (client) => {
+    const accounts = new PostgresAccountRepository(client);
+    const alice = await accounts.createAccount(
+      `it-${randomUUID().slice(0, 8)}`,
+      "h",
+      "user",
+    );
+    const bob = await accounts.createAccount(
+      `it-${randomUUID().slice(0, 8)}`,
+      "h",
+      "user",
+    );
+    const at = new Date("2026-12-18T10:00:00Z");
+    const make = (accountId, kind, label, offsetMs = 0, ttlMs = 86_400_000) =>
+      accounts.createSession({
+        accountId,
+        verifier: Buffer.alloc(32, 7),
+        csrfToken: "csrf",
+        createdAt: new Date(at.getTime() + offsetMs),
+        expiresAt: new Date(at.getTime() + offsetMs + ttlMs),
+        kind,
+        label,
+      });
+
+    const browser = await make(alice.id, "browser", null);
+    const old = await make(alice.id, "app", "Old phone", 1000);
+    const phone = await make(alice.id, "app", "Pixel 8", 2000);
+    const expired = await make(alice.id, "app", null, 3000, 1);
+    const bobs = await make(bob.id, "app", "Bob");
+    assert.equal(browser.kind, "browser");
+    assert.equal(phone.kind, "app");
+    assert.equal(phone.label, "Pixel 8");
+    assert.deepEqual((await accounts.findSession(phone.id)).session, phone);
+
+    const now = new Date(at.getTime() + 60_000);
+    const listed = await accounts.listSessions(alice.id, "app", now, 10);
+    assert.deepEqual(
+      listed.map((s) => s.id),
+      [phone.id, old.id],
+      "newest first, no expired, no browser",
+    );
+    assert.equal(
+      listed.some((s) => s.id === expired.id),
+      false,
+    );
+    assert.deepEqual(
+      (await accounts.listSessions(alice.id, "app", now, 1)).map((s) => s.id),
+      [phone.id],
+    );
+
+    // Bob cannot revoke Alice's, and a browser session is not an app one.
+    assert.equal(
+      await accounts.revokeOwnedSession(bob.id, phone.id, "app", now),
+      false,
+    );
+    assert.equal(
+      await accounts.revokeOwnedSession(alice.id, browser.id, "app", now),
+      false,
+    );
+    assert.equal(
+      (await accounts.findSession(browser.id)).session.revokedAt,
+      null,
+    );
+    assert.equal(
+      await accounts.revokeOwnedSession(alice.id, old.id, "app", now),
+      true,
+    );
+    assert.deepEqual(
+      (await accounts.listSessions(alice.id, "app", now, 10)).map((s) => s.id),
+      [phone.id],
+    );
+    assert.deepEqual(
+      (await accounts.listSessions(bob.id, "app", now, 10)).map((s) => s.id),
+      [bobs.id],
+    );
+
+    // setPassword ends app sessions too.
+    await accounts.setPassword(alice.username, "h2", now);
+    assert.deepEqual(await accounts.listSessions(alice.id, "app", now, 10), []);
+
+    await assert.rejects(make(alice.id, "robot", null), /check/i);
+  }));

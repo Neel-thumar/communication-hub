@@ -11,6 +11,10 @@ Purpose: Verify API behavior without a database.
 
 - Does: Exercise config validation (pepper, cookie flag) and the HTTP surface with Fastify injection and fake services: probes, `devices/me`, admin login cookie and strict body validation, cookie parsing, CSRF on every state-changing route, device list bounds, credential list, issue and revoke, logout, channel management, error mapping (400/403/404), device publish and read, the bearer-versus-cookie rule for reading messages, the `after`/`peek` query options, admin edit routes (CSRF, audit), assignments, device login (uniform failure), device self-rename, and credential labels.
 
+### app.test.mjs
+
+- Does: Native-app routes with fakes: `app-login` (token, no cookie, strict body), app bearer without CSRF vs cookie with CSRF, each session kind only its own way, message reads with an app token taking the account path, app-session list/revoke/audit, logout, `devices/me/changes` (scope, query validation, 25 s cap, two waits per credential), sign-out (scope, disable, live cut, audit), `/capabilities`.
+
 ### limits.test.mjs
 
 - Does: Checks the per-address login limit and `Retry-After`, the failed-auth limiter (successes are free), the per-credential publish limit, and that a limited attempt never reaches the check.

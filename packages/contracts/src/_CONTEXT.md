@@ -7,6 +7,8 @@ Purpose: Define shared API response shapes.
 
 ### index.ts
 
+- Also: native-app DTOs: `AppLoginResponse` (token shown once), `AppSessionDto`, `AppSessionListResponse`, `ChannelChangesResponse`/`ChannelChangeDto`, `CapabilitiesResponse` (`features` names are a contract with the mobile app: add, never rename).
+
 - Also exposes: `OperationsResponse` (per-channel rows carry `owner`, never a name) for WebSocket availability (`liveEnabled`), the process-local live snapshot, and PostgreSQL storage/retention summary.
 
 - Also: agent connect DTOs (`AgentRoomDto` with `now`/`expiresInSeconds` and per-side `claimExpiresAt` in `AgentSlotDto`, `CreateAgentRoomResponse` with the link/watch secrets, `AgentStartResponse`, `AgentClaimResponse`, `AgentSendResponse`, `AgentInviteResponse` (with the link secret), `AgentMessagesResponse`, `AgentConnectConfigResponse`); the console builds full URLs from the secrets.

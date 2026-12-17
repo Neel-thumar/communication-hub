@@ -44,8 +44,23 @@ export function ApiDoc() {
               </>,
               "Management routes and the console; everything is scoped to your account.",
             ],
+            [
+              "App session",
+              <>
+                <Code>POST /auth/app-login</Code> returns a <Code>hubs_…</Code>{" "}
+                token. Send it as <Code>Authorization: Bearer</Code>; no cookie,
+                no CSRF header.
+              </>,
+              "Native apps: the same account routes. Lasts 365 days, ends after 60 days unused, on logout or a password change.",
+            ],
           ]}
         />
+        <p>
+          <Code>GET /capabilities</Code> (no auth) says what this hub supports:{" "}
+          <Code>features</Code> (for example <Code>app-sessions</Code>,{" "}
+          <Code>changes-wait</Code>), whether the WebSocket is on, and its
+          limits, so clients need not hard-code them.
+        </p>
         <p>
           Scopes: <Code>channel:read</Code>, <Code>channel:publish</Code>,{" "}
           <Code>device:read</Code>, <Code>device:write</Code>. A token reaches a
@@ -231,6 +246,13 @@ export function ApiDoc() {
             deletes old messages server-side; keep your local copy if you need
             it.
           </li>
+          <li>
+            Many channels: loop{" "}
+            <Code>GET /devices/me/changes?after=GLOBAL&amp;wait=25</Code> and
+            run step 2 only for the channels it lists. Cursors are one global
+            sequence, so a single <Code>GLOBAL</Code> covers every channel.
+            Treat it as a hint; step 2 per channel stays the source of truth.
+          </li>
         </ol>
         <H3>Read receipts</H3>
         <p>
@@ -362,6 +384,37 @@ async function decrypt(keyB64, envelope) {
               </>,
             ],
             [
+              ep("GET", "/devices/me/changes"),
+              <>
+                token, <Code key="c">channel:read</Code>
+              </>,
+              <>
+                Query <Code>after</Code> (cursor) and <Code>wait</Code> (0-25
+                s). Reply{" "}
+                <Code>
+                  {
+                    "{cursor, channels:[{channelId, latestCursor, latestAt}], channelIds}"
+                  }
+                </Code>
+                : only channels with messages newer than <Code>after</Code>.
+                Pass <Code>cursor</Code> back next time. With <Code>wait</Code>{" "}
+                an empty answer is held until a message arrives (two waiting
+                requests per token). <Code>channelIds</Code> lists every usable
+                channel, to spot added or removed chats.
+              </>,
+            ],
+            [
+              ep("POST", "/devices/me/sign-out"),
+              <>
+                token, <Code key="w">device:write</Code>
+              </>,
+              <>
+                Disables this device: all its tokens stop working and it no
+                longer counts toward the account&apos;s device limit. The owner
+                can turn it back on.
+              </>,
+            ],
+            [
               ep("POST", "/device/login"),
               "none",
               <>
@@ -379,7 +432,7 @@ async function decrypt(keyB64, envelope) {
 `}</Pre>
       </Section>
 
-      <Section id="admin" title="Account routes (session cookie)">
+      <Section id="admin" title="Account routes (session cookie or app token)">
         <p>
           “CSRF” means the <Code>X-CSRF-Token</Code> header is required. All are
           under <Code>/api/v1</Code>. You only ever see and change your own
@@ -397,6 +450,27 @@ async function decrypt(keyB64, envelope) {
                 Body <Code>{'{"username","password"}'}</Code> →{" "}
                 <Code>{"{account, csrfToken}"}</Code> and cookie.
               </>,
+            ],
+            [
+              ep("POST", "/auth/app-login"),
+              "–",
+              <>
+                Body <Code>{'{"username","password","label"?}'}</Code> →{" "}
+                <Code>{"{account, token, session, idleTimeoutSeconds}"}</Code>.
+                No cookie; use the token as a bearer (no CSRF needed).
+              </>,
+            ],
+            [
+              ep("GET", "/auth/app-sessions"),
+              "–",
+              <>
+                Your app sign-ins (label, dates, <Code>current</Code>).
+              </>,
+            ],
+            [
+              ep("DELETE", "/auth/app-sessions/:id"),
+              "yes",
+              "Sign one app out (204). An app token needs no CSRF.",
             ],
             [
               ep("POST", "/auth/signup"),

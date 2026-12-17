@@ -112,11 +112,17 @@ export class DeviceRegistry {
     if (Object.keys(change).length === 0) {
       throw new DeviceInputError("Nothing to change.");
     }
-    return this.devices.update(
-      this.validateOwner(ownerId),
-      this.validateId(id),
-      change,
-    );
+    const owner = this.validateOwner(ownerId);
+    const deviceId = this.validateId(id);
+    // Disabled devices don't count toward the limit, so turning one back on
+    // must fit under it.
+    if (change.status === "active" && this.quota) {
+      const current = await this.devices.findOwned(owner, deviceId);
+      if (current?.status === "disabled") {
+        await this.quota.assertRoom(owner, "devices");
+      }
+    }
+    return this.devices.update(owner, deviceId, change);
   }
 
   private validateId(id: string): string {

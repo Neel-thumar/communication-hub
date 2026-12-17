@@ -9,6 +9,12 @@ Purpose: One module per route group; `server.ts` registers them.
 ### auth.ts
 
 - Does: `POST /auth/login`, `POST /auth/signup` (invite + username + password; makes a signed-in `user`; a bad invitation is one generic 400 that costs an auth-failure token), `GET /auth/me`, `POST /auth/logout`. Body is `{account:{id,username,role}, csrfToken}`.
+- Also: `POST /auth/app-login {username,password,label?}` (same login limiter and checks; returns `{account, token, session, idleTimeoutSeconds}`, no cookie), `GET /auth/app-sessions` (`current` marks the caller), `DELETE /auth/app-sessions/:id` (CSRF for cookies; audited `account.app_session_revoked`). All three allow admins and are not blocked by read-only mode, so a lost phone can always be signed out.
+
+### app.ts
+
+- Does: Native-app routes. Device token: `GET /devices/me/changes?after&wait` (`channel:read`; which channels have messages newer than one global cursor, plus `channelIds`; `wait` 0-25 s long-polls on `changeSignal`), `POST /devices/me/sign-out` (`device:write`; disables the calling device, `live.deviceDisabled`, audited `device.signed_out` by the device). Public `GET /capabilities` (features, `liveWebSocket`, limits read from the application constants).
+- Careful: At most 2 waiting changes requests per credential (in memory); more answer at once. Without `changeSignal` in `ServerOptions` nothing waits and `changes-wait` is not advertised. `onClose` wakes every waiter so shutdown isn't held up. Keep `features` names stable: the mobile app feature-detects on them. The global cursor is a hint: concurrent inserts can commit out of `seq` order, so clients should also check without `after` now and then (documented in llms.txt and the bridge).
 
 ### admin.ts
 
@@ -60,6 +66,7 @@ Purpose: One module per route group; `server.ts` registers them.
 
 ### health.ts, devices.ts, credentials.ts, channels.ts, messages.ts, admin.ts, audit.ts
 
+- `messages.ts` GET and `members.ts` GET pick the device path for any `Authorization` header EXCEPT an app session (`accountBearer`, `Bearer hubs_...`), which takes the account path.
 - `members.ts` GET `/channels/:id/members` also accepts a device bearer token (`channel:read`, `MessageService.authorizeChannel` then `MemberService.listForChannel`): accounts only, guests excluded.
 - `channels.ts` PATCH accepts `encrypted` (boolean; owner only through the service); the audit event is `channel.updated` with `changed: ["encrypted"]`.
 - `messages.ts` and the view-as-device POST accept optional `replyTo` (uuid, schema-checked; the service checks it belongs to the channel, else 400) and pass it to `MessageService.publish`.

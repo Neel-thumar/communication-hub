@@ -15,7 +15,7 @@ Purpose: Verify PostgreSQL behavior against the migrated schema.
 
 ### accounts.test.mjs
 
-- Does: Rolled-back transactions covering unique usernames, roles, lockout start, no extension during a lock, counter reset, session create, lookup, throttled touch, first-wins revoke, bulk revoke on `setPassword`, and signup links (verifier hidden, revoke, atomic `signUp`: uses, expiry, revoked, a taken username never burns a use).
+- Does: Rolled-back transactions covering unique usernames, roles, lockout start, no extension during a lock, counter reset, session create, lookup, throttled touch, first-wins revoke, bulk revoke on `setPassword` (app sessions too), app sessions (kind/label stored, listed per account and kind, newest first, expired left out, revoked only by their own account), and signup links (verifier hidden, revoke, atomic `signUp`: uses, expiry, revoked, a taken username never burns a use).
 
 ### invites.test.mjs
 
@@ -29,7 +29,7 @@ Purpose: Verify PostgreSQL behavior against the migrated schema.
 
 - Also tests the Operations snapshot after retention trimming and channel disable.
 
-- Does: Rolled-back transactions covering case-insensitive unique channel names, database CHECK constraints, retention trimming (including retention 1 and other channels untouched), cursor paging, jsonb round-tripping of every JSON kind, and read positions (forward-only, device names).
+- Does: Rolled-back transactions covering case-insensitive unique channel names, database CHECK constraints, retention trimming (including retention 1 and other channels untouched), cursor paging, jsonb round-tripping of every JSON kind, read positions (forward-only, device names), and `latest()` (newest per channel above its cursor, empty channels left out).
 
 ### audit.test.mjs
 

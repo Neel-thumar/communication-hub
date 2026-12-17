@@ -112,3 +112,35 @@ test("every owner-scoped method rejects a non-UUID owner and forwards a valid on
     assert.equal(fn.mock.calls[0].arguments[0], ownerId);
   }
 });
+
+test("turning a disabled device back on must fit under the device limit", async (t) => {
+  const stored = { id, ownerId, name: "Phone", status: "disabled" };
+  const findOwned = t.mock.fn(async () => stored);
+  const update = t.mock.fn(async (_o, _i, patch) => ({ ...stored, ...patch }));
+  let full = true;
+  const assertRoom = t.mock.fn(async () => {
+    if (full) throw new Error("limit reached");
+  });
+  const registry = new DeviceRegistry({ findOwned, update }, { assertRoom });
+
+  await assert.rejects(
+    registry.update(ownerId, id, { status: "active" }),
+    /limit reached/,
+  );
+  assert.equal(update.mock.callCount(), 0);
+  assert.deepEqual(assertRoom.mock.calls[0].arguments, [ownerId, "devices"]);
+
+  full = false;
+  assert.equal(
+    (await registry.update(ownerId, id, { status: "active" })).status,
+    "active",
+  );
+
+  // Renaming, disabling, or "enabling" an active device needs no room.
+  stored.status = "active";
+  full = true;
+  await registry.update(ownerId, id, { status: "active" });
+  await registry.update(ownerId, id, { status: "disabled" });
+  await registry.update(ownerId, id, { name: "New" });
+  assert.equal(assertRoom.mock.callCount(), 2);
+});

@@ -15,7 +15,7 @@ Purpose: Verify application rules without PostgreSQL.
 
 ### account-service.test.mjs
 
-- Does: With fakes, checks account creation and roles, login success and uniform failure (including hash spending), lockout and expiry, session secret, revocation, idle and absolute expiry, disabled accounts, `setPassword`, signup links (validation, one-time secret), and signing up (users only, every bad invitation is `null`, input errors never use an invitation).
+- Does: With fakes, checks account creation and roles, login success and uniform failure (including hash spending), lockout and expiry, session secret, revocation, idle and absolute expiry, disabled accounts, app sessions (kind, label validation, 60-day idle, listing and revoking only your own), `setPassword`, signup links (validation, one-time secret), and signing up (users only, every bad invitation is `null`, input errors never use an invitation).
 
 ### invite-service.test.mjs
 
@@ -24,6 +24,10 @@ Purpose: Verify application rules without PostgreSQL.
 ### member-service.test.mjs
 
 - Does: Roles for list/add/setRole/remove/leave (stranger 404, member 403 on owner actions, owner untouchable), plus id validation.
+
+### changes.test.mjs
+
+- Does: `changesAsDevice` with a fake global sequence: scope and cursor checks, all-channels vs `after`, disabled channels skipped, history floors, and `ChannelSignal` waits (wake on own channel only, deadline, `wakeAll`/abort, no leaked subscriptions).
 
 ### channel-service.test.mjs
 

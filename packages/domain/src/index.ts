@@ -72,7 +72,16 @@ export interface AccountSession {
   readonly expiresAt: Date;
   readonly lastSeenAt: Date;
   readonly revokedAt: Date | null;
+  /**
+   * "browser": the cookie session of the web console (8 h, CSRF). "app": a
+   * long-lived session a native app sends as a bearer token (no CSRF).
+   */
+  readonly kind: AccountSessionKind;
+  /** The app's own name for itself ("Pixel 8"); null for browser sessions. */
+  readonly label: string | null;
 }
+
+export type AccountSessionKind = "browser" | "app";
 
 /** An admin-issued invitation to sign up. Never carries the secret. */
 export interface SignupLink {
@@ -192,6 +201,7 @@ export const auditActions = [
   "account.login.succeeded",
   "account.login.failed",
   "account.logout",
+  "account.app_session_revoked",
   "account.created",
   "account.signed_up",
   "account.password_changed",
@@ -211,6 +221,7 @@ export const auditActions = [
   "device.pairing_code_created",
   "device.paired",
   "device.disabled",
+  "device.signed_out",
   "device.enabled",
   "device.renamed",
   "device.channel_assigned",

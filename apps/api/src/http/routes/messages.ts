@@ -1,5 +1,5 @@
 import type { MessagePage } from "@hub/application";
-import { idParams, limitQuerySchema } from "../context.js";
+import { accountBearer, idParams, limitQuerySchema } from "../context.js";
 import { toMessageDto, toMessageList } from "../dto.js";
 import type { HttpContext } from "../context.js";
 
@@ -89,7 +89,10 @@ export function registerMessageRoutes(ctx: HttpContext): void {
         ...(peek === "true" && { peek: true }),
       };
       let page: MessagePage;
-      if (request.headers.authorization !== undefined) {
+      if (
+        request.headers.authorization !== undefined &&
+        accountBearer(request) === undefined
+      ) {
         const auth = await requireDevice(request, reply, "channel:read");
         if (!auth) return reply;
         page = await messages.readAsDevice(auth, request.params.id, options);
