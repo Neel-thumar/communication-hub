@@ -400,7 +400,45 @@ async function decrypt(keyB64, envelope) {
                 Pass <Code>cursor</Code> back next time. With <Code>wait</Code>{" "}
                 an empty answer is held until a message arrives (two waiting
                 requests per token). <Code>channelIds</Code> lists every usable
-                channel, to spot added or removed chats.
+                channel, to spot added or removed chats. Add{" "}
+                <Code>readsAfter</Code> for other devices' read positions (read
+                ticks) and <Code>peersVersion</Code> to be woken when someone
+                comes online or changes photo.
+              </>,
+            ],
+            [
+              ep("GET", "/devices/me/peers"),
+              <>
+                token, <Code key="c">channel:read</Code>
+              </>,
+              <>
+                Other devices in your chats with <Code>online</Code>,{" "}
+                <Code>lastSeenAt</Code> and <Code>avatarVersion</Code>.
+              </>,
+            ],
+            [
+              ep("PUT", "/devices/me/avatar"),
+              <>
+                token, <Code key="w">device:write</Code>
+              </>,
+              <>
+                Profile photo: raw JPEG, PNG or WebP, up to 512 KiB.{" "}
+                <Code>GET /devices/{"{id}"}/avatar</Code> reads it (chat peers
+                only); <Code>DELETE</Code> removes it.
+              </>,
+            ],
+            [
+              ep("POST", "/channels/{id}/blobs"),
+              <>
+                token, <Code key="p">channel:publish</Code>
+              </>,
+              <>
+                Share a file (already encrypted): announce its <Code>size</Code>
+                , PUT the bytes to the returned link, then{" "}
+                <Code>POST /blobs/{"{id}"}/complete</Code>. Receivers{" "}
+                <Code>GET /blobs/{"{id}"}</Code> for a download link and{" "}
+                <Code>POST /blobs/{"{id}"}/ack</Code>; the file is deleted once
+                everyone has it, or after 14 days (then 410).
               </>,
             ],
             [

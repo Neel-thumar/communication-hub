@@ -165,6 +165,56 @@ export const settingDefinitions: readonly SettingDefinition[] = [
       "Platform-wide cap on rooms that are in use (someone joined, or a link can still be claimed). Rooms are made without an account, so this bounds abuse.",
   },
   {
+    key: "presence.enabled",
+    group: "features",
+    type: "boolean",
+    default: true,
+    label: "Show who is online",
+    description:
+      "Apps see which devices in their chats are online (an app counts as online while it is open and checking for messages) and when they were last seen. Off: everyone looks offline, with no last-seen time.",
+  },
+  {
+    key: "files.enabled",
+    group: "features",
+    type: "boolean",
+    default: true,
+    label: "File sharing",
+    description:
+      "Apps can send photos, voice notes, videos and files (encrypted on the phone; kept only until everyone has fetched them). Needs object storage (R2) configured on the server. Off stops new uploads; waiting files can still be fetched.",
+  },
+  {
+    key: "files.max_mb",
+    group: "features",
+    type: "integer",
+    default: 25,
+    min: 1,
+    max: 500,
+    label: "Largest file (MiB)",
+    description: "One shared file, in MiB (after encryption).",
+  },
+  {
+    key: "files.ttl_days",
+    group: "features",
+    type: "integer",
+    default: 14,
+    min: 1,
+    max: 30,
+    label: "Keep unfetched files (days)",
+    description:
+      "A file is deleted once every device in the chat has fetched it, or after this many days, whichever comes first. Applies to new files.",
+  },
+  {
+    key: "files.account_quota_mb",
+    group: "features",
+    type: "integer",
+    default: 200,
+    min: 10,
+    max: 100_000,
+    label: "Waiting files per account (MiB)",
+    description:
+      "All of one account's files that are not deleted yet, together. Protects the storage bucket from one account filling it.",
+  },
+  {
     key: "maintenance.read_only",
     group: "maintenance",
     type: "boolean",

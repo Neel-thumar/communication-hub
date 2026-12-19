@@ -4,6 +4,9 @@
 Purpose: Owner-run release helpers; not part of the build, tests or deploy.
 
 ## Files
+### make-bucket.mjs
+- Does: Second half of `pnpm files:up`: waits for the local object store (RustFS in `compose.yaml`, profile `files`) and creates the bucket, using the `OBJECT_STORE_*` values from `.env` or the compose defaults.
+
 ### publish-apk.sh
 - Does: `scripts/publish-apk.sh <apk> [--dry-run] [--notes "…"] [--allow-debug]`: reads the APK (aapt2: package, versionName/Code, minSdk, debuggable; apksigner: signature and certificate), creates GitHub release `android-v<versionName>` with asset `linkwell-<versionName>.apk` (notes carry install steps, file SHA-256 and signing-cert SHA-256), checks the public URL answers, then rewrites the `mobileApp` block in `apps/admin-web/src/site/mobileApp.ts` and runs Prettier on it.
 - Needs: `gh` logged in, Android SDK build tools (`$ANDROID_HOME`, default `~/Android/Sdk`), a JDK (falls back to `~/.local/jdk/current`), python3.

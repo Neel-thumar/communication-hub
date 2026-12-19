@@ -3,6 +3,8 @@ import {
   AgentConnectService,
   AccountService,
   AuditService,
+  AvatarService,
+  BlobService,
   ChannelService,
   CredentialService,
   DeviceRegistry,
@@ -11,7 +13,9 @@ import {
   MessageService,
   ChannelSignal,
   PairingService,
+  PeerService,
   PlatformService,
+  PresenceTracker,
   SettingsService,
   TokenBucketLimiter,
 } from "@hub/application";
@@ -23,6 +27,8 @@ import {
   PostgresAgentRoomRepository,
   PostgresAssignmentRepository,
   PostgresAuditRepository,
+  PostgresAvatarRepository,
+  PostgresBlobRepository,
   PostgresChannelRepository,
   PostgresCredentialRepository,
   PostgresDeviceRepository,
@@ -30,6 +36,7 @@ import {
   PostgresMemberRepository,
   PostgresMessageRepository,
   PostgresPairingRepository,
+  PostgresPeerRepository,
   PostgresPlatformRepository,
   PostgresSettingsRepository,
   PostgresReceiptRepository,
@@ -38,6 +45,7 @@ import {
 import { LiveHub } from "@hub/transport-websocket";
 import { fileURLToPath } from "node:url";
 import { loadConfig } from "./config.js";
+import { createObjectStore } from "./object-store.js";
 import { errorDiagnostic } from "./http/logging.js";
 import { buildServer } from "./server.js";
 import { StartupError } from "./startup-error.js";
@@ -56,6 +64,7 @@ async function main() {
     production,
     liveWebSocketEnabled,
     androidAppFingerprints,
+    objectStore: objectStoreConfig,
   } = loadConfig(process.env);
   const pool = createPostgresPool(databaseUrl, databaseConnectTimeoutMs);
   const secrets = new HmacCredentialSecrets(credentialPepper);
@@ -108,6 +117,8 @@ async function main() {
         changeSignal.notify(message.channelId);
         hubRef.current?.messagePublished(message);
       },
+      // Someone read further: waiting apps report it (read ticks).
+      readMoved: (channelId) => changeSignal.notify(channelId),
     },
     new PostgresReceiptRepository(pool),
   );
@@ -163,8 +174,53 @@ async function main() {
     },
   );
 
+  // Presence: in memory; only online/offline flips touch the database.
+  const presence = new PresenceTracker();
+  const peerRepository = new PostgresPeerRepository(pool);
+  const peers = new PeerService(peerRepository, presence, () =>
+    settings.get<boolean>("presence.enabled"),
+  );
+  presence.onChange(({ deviceId, channelIds, at }) => {
+    for (const id of channelIds) changeSignal.notify(id);
+    peerRepository.saveLastSeen(deviceId, at).catch(() => {});
+  });
+
+  // Shared files and profile photos need object storage (R2).
+  const store = objectStoreConfig ? createObjectStore(objectStoreConfig) : null;
+  const blobs = store
+    ? new BlobService(
+        new PostgresBlobRepository(pool),
+        store,
+        messages,
+        async () => {
+          const [enabled, maxMb, ttlDays, quotaMb] = await Promise.all([
+            settings.get<boolean>("files.enabled"),
+            settings.get<number>("files.max_mb"),
+            settings.get<number>("files.ttl_days"),
+            settings.get<number>("files.account_quota_mb"),
+          ]);
+          return {
+            enabled,
+            maxBytes: maxMb * 1024 * 1024,
+            ttlDays,
+            accountQuotaBytes: quotaMb * 1024 * 1024,
+          };
+        },
+        () => secrets.generateSecret(),
+      )
+    : undefined;
+  const avatars = store
+    ? new AvatarService(new PostgresAvatarRepository(pool), store, () =>
+        secrets.generateSecret(),
+      )
+    : undefined;
+
   const server = buildServer({
     agentConnect,
+    presence,
+    peers,
+    ...(blobs && { blobs }),
+    ...(avatars && { avatars }),
     checkReadiness: () => checkPostgres(pool),
     credentials,
     devices: new DeviceRegistry(new PostgresDeviceRepository(pool), platform),
@@ -247,10 +303,17 @@ async function main() {
       agentConnect.sweep().catch((err: unknown) => {
         server.log.error({ err }, "Agent room sweep failed");
       }),
+      blobs?.sweep().catch((err: unknown) => {
+        server.log.error({ err }, "File sweep failed");
+      }),
     ]);
   const purgeTimer = setInterval(() => void purgeAudit(), 3_600_000);
   purgeTimer.unref();
   server.addHook("onClose", () => clearInterval(purgeTimer));
+  // Presence: quiet devices go offline (memory only, every 10 s).
+  const presenceTimer = setInterval(() => presence.sweep(), 10_000);
+  presenceTimer.unref();
+  server.addHook("onClose", () => clearInterval(presenceTimer));
 
   try {
     await server.listen({ host, port });

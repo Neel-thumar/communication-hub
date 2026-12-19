@@ -1,4 +1,10 @@
-import { ForbiddenError, InputError, NotFoundError } from "@hub/application";
+import {
+  ConflictError,
+  ForbiddenError,
+  GoneError,
+  InputError,
+  NotFoundError,
+} from "@hub/application";
 import Fastify, { type FastifyError } from "fastify";
 import { registerConsole } from "./http/console.js";
 
@@ -6,6 +12,7 @@ import { createHttpContext, type ServerOptions } from "./http/context.js";
 import { errorDiagnostic } from "./http/logging.js";
 import { registerAdminRoutes } from "./http/routes/admin.js";
 import { registerAppRoutes } from "./http/routes/app.js";
+import { registerFileRoutes } from "./http/routes/files.js";
 import { registerAuthRoutes } from "./http/routes/auth.js";
 import { registerAuditRoutes } from "./http/routes/audit.js";
 import { registerChannelRoutes } from "./http/routes/channels.js";
@@ -72,6 +79,12 @@ export function buildServer(options: ServerOptions) {
       if (err instanceof NotFoundError) {
         return ctx.sendError(request, reply, 404, err.message);
       }
+      if (err instanceof ConflictError) {
+        return ctx.sendError(request, reply, 409, err.message);
+      }
+      if (err instanceof GoneError) {
+        return ctx.sendError(request, reply, 410, err.message);
+      }
       const clientError =
         typeof err.statusCode === "number" &&
         err.statusCode >= 400 &&
@@ -87,6 +100,7 @@ export function buildServer(options: ServerOptions) {
   registerDeviceRoutes(ctx);
   registerAccessRoutes(ctx);
   registerAppRoutes(ctx);
+  registerFileRoutes(ctx);
   registerAuthRoutes(ctx);
   registerAdminRoutes(ctx);
   registerSettingsRoutes(ctx);

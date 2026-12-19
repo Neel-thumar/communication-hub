@@ -19,5 +19,22 @@ services:
       interval: 2s
       timeout: 3s
       retries: 15
+  # Optional S3-compatible store standing in for Cloudflare R2 (shared files,
+  # profile photos), checked request signatures included. Start it with
+  # `pnpm files:up`, which also makes the bucket; see .env.example.
+  objectstore:
+    image: rustfs/rustfs:latest
+    profiles: ["files"]
+    environment:
+      RUSTFS_ACCESS_KEY: ${OBJECT_STORE_ACCESS_KEY_ID:-linkwell-local}
+      RUSTFS_SECRET_KEY: ${OBJECT_STORE_SECRET_ACCESS_KEY:-linkwell-local-secret}
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: ":9000"
+      RUSTFS_CONSOLE_ENABLE: "false"
+    ports:
+      - "127.0.0.1:9000:9000"
+    volumes:
+      - objectstore-data:/data
 volumes:
   postgres-data:
+  objectstore-data:

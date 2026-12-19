@@ -6,15 +6,24 @@ export * from "./access.js";
 export * from "./agent-connect.js";
 export * from "./accounts.js";
 export * from "./audit.js";
+export * from "./avatars.js";
+export * from "./blobs.js";
 export * from "./channels.js";
 export * from "./credentials.js";
 export * from "./invites.js";
 export * from "./members.js";
 export * from "./pairing.js";
 export * from "./platform.js";
+export * from "./presence.js";
 export * from "./rate-limit.js";
 export * from "./settings.js";
-export { ForbiddenError, InputError, NotFoundError } from "./errors.js";
+export {
+  ConflictError,
+  ForbiddenError,
+  GoneError,
+  InputError,
+  NotFoundError,
+} from "./errors.js";
 
 /** Every method is scoped to one owner; another account's device is "not found". */
 export interface DeviceRepository {

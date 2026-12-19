@@ -18,6 +18,9 @@ export interface ErrorResponse {
       | "unavailable"
       | "forbidden"
       | "not_found"
+      | "conflict"
+      | "gone"
+      | "too_large"
       | "rate_limited"
       | "bad_request"
       | "internal_error";
@@ -149,6 +152,90 @@ export interface ChannelChangesResponse {
   channels: ChannelChangeDto[];
   /** Every channel the device may read now; a new or missing id = list changed. */
   channelIds: string[];
+  /**
+   * With `readsAfter`: read positions of OTHER devices that moved after that
+   * cursor (`readsAfter=` empty = just give me the current cursor).
+   */
+  reads?: {
+    events: ReadEventDto[];
+    /** Pass as `readsAfter` next time. */
+    cursor: string | null;
+    /** More read events are waiting: ask again at once. */
+    more: boolean;
+  };
+  /**
+   * Changes when a peer comes online or goes offline, changes photo or name,
+   * or joins/leaves your chats. Different from yours: GET /devices/me/peers.
+   * Pass yours as `peersVersion` so a waiting request ends when it changes.
+   */
+  peersVersion?: string;
+}
+
+export interface ReadEventDto {
+  channelId: string;
+  deviceId: string;
+  /** That device has fetched messages up to this cursor. */
+  latestReadCursor: string;
+  readAt: string;
+}
+
+/** GET /devices/me/peers: the other devices in your chats. */
+export interface PeersResponse {
+  peers: PeerDto[];
+  /** Same as `peersVersion` in the changes feed. */
+  version: string;
+}
+
+export interface PeerDto {
+  deviceId: string;
+  name: string;
+  /** Your chats this device is in. */
+  channelIds: string[];
+  /** The app is open and checking for messages (seen in the last ~45 s). */
+  online: boolean;
+  lastSeenAt: string | null;
+  /** Null without a photo; changes with the photo (cache key). */
+  avatarVersion: string | null;
+}
+
+/** PUT /devices/me/avatar. */
+export interface AvatarResponse {
+  avatarVersion: string;
+  type: string;
+  bytes: number;
+}
+
+/** POST /channels/{id}/blobs {size}. Upload with `upload`, then /complete. */
+export interface BlobCreateResponse {
+  blobId: string;
+  size: number;
+  /** Deleted at this time at the latest (earlier once everyone acked). */
+  expiresAt: string;
+  /** Devices that must fetch it before it is deleted early. */
+  recipients: number;
+  upload: {
+    url: string;
+    method: "PUT";
+    /** Send exactly these headers with the bytes. */
+    headers: Record<string, string>;
+    expiresAt: string;
+  };
+}
+
+export interface BlobStatusResponse {
+  blobId: string;
+  status: "pending" | "ready";
+  size: number;
+  expiresAt: string;
+}
+
+/** GET /blobs/{id}: a short-lived link to download the encrypted bytes. */
+export interface BlobDownloadResponse {
+  blobId: string;
+  size: number;
+  expiresAt: string;
+  url: string;
+  urlExpiresAt: string;
 }
 
 /**
@@ -175,6 +262,13 @@ export interface CapabilitiesResponse {
     deviceTokenMaxDays: number;
     deviceTokenDefaultDays: number;
     pairingCodeMinutes: number;
+    /** A device counts as online this long after its last request. */
+    presenceOnlineSeconds: number;
+    /** Present with the "avatars" feature. */
+    avatarMaxBytes?: number;
+    /** Present with the "blobs" feature (current settings). */
+    blobMaxBytes?: number;
+    blobTtlDays?: number;
   };
 }
 

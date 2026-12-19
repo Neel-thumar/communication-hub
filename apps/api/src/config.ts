@@ -1,3 +1,4 @@
+import type { ObjectStoreConfig } from "./object-store.js";
 import { minPepperLength } from "@hub/auth";
 import { isIP } from "node:net";
 import { StartupError } from "./startup-error.js";
@@ -57,6 +58,17 @@ export function loadDatabaseUrl(env: NodeJS.ProcessEnv): string {
     );
   }
   return databaseUrl;
+}
+
+/**
+ * The signing region: OBJECT_STORE_REGION if set; else taken from a
+ * Backblaze B2 endpoint (s3.<region>.backblazeb2.com, which checks it);
+ * else "auto" (Cloudflare R2, local stores).
+ */
+function storeRegion(endpoint: string, explicit: string | undefined): string {
+  if (explicit?.trim()) return explicit.trim();
+  const b2 = /^https?:\/\/s3\.([a-z0-9-]+)\.backblazeb2\.com/i.exec(endpoint);
+  return b2?.[1]?.toLowerCase() ?? "auto";
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv) {
@@ -140,9 +152,44 @@ export function loadConfig(env: NodeJS.ProcessEnv) {
     }
   }
 
+  // Object storage (Cloudflare R2 or any S3-compatible store) for shared
+  // files and profile photos: all four values, or none (features off).
+  const storeKeys = [
+    "OBJECT_STORE_ENDPOINT",
+    "OBJECT_STORE_BUCKET",
+    "OBJECT_STORE_ACCESS_KEY_ID",
+    "OBJECT_STORE_SECRET_ACCESS_KEY",
+  ] as const;
+  const storeSet = storeKeys.filter((key) => (env[key] ?? "").trim() !== "");
+  if (storeSet.length > 0 && storeSet.length < storeKeys.length) {
+    throw new StartupError(
+      `Object storage needs all of ${storeKeys.join(", ")} (or none)`,
+    );
+  }
+  let objectStore: ObjectStoreConfig | null = null;
+  if (storeSet.length === storeKeys.length) {
+    const endpoint = env.OBJECT_STORE_ENDPOINT!.trim();
+    if (!/^https?:\/\/[^\s/]+(\/.*)?$/.test(endpoint)) {
+      throw new StartupError("OBJECT_STORE_ENDPOINT must be an http(s) URL");
+    }
+    if (production && !endpoint.startsWith("https://")) {
+      throw new StartupError(
+        "OBJECT_STORE_ENDPOINT must use https in production",
+      );
+    }
+    objectStore = {
+      endpoint,
+      bucket: env.OBJECT_STORE_BUCKET!.trim(),
+      accessKeyId: env.OBJECT_STORE_ACCESS_KEY_ID!.trim(),
+      secretAccessKey: env.OBJECT_STORE_SECRET_ACCESS_KEY!.trim(),
+      region: storeRegion(endpoint, env.OBJECT_STORE_REGION),
+    };
+  }
+
   return {
     databaseUrl,
     androidAppFingerprints,
+    objectStore,
     credentialPepper: loadCredentialPepper(env),
     host,
     port,

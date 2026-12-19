@@ -107,7 +107,39 @@ export interface ChannelChanges {
   readonly channels: ChannelLatest[];
   /** Every channel the device may read now, to spot added or removed chats. */
   readonly channelIds: string[];
+  /** With `readsAfter` (or its bootstrap): read positions of other devices. */
+  readonly reads?: ReadEvents;
+  /** With a peers source: changes when a peer's presence, photo or name does. */
+  readonly peersVersion?: string;
 }
+
+/** A device's read position that moved after the reads cursor. */
+export interface ReadEvent {
+  readonly channelId: string;
+  readonly deviceId: string;
+  /** Cursor of the newest message that device has fetched. */
+  readonly cursor: string;
+  readonly readAt: Date;
+}
+
+export interface ReadEvents {
+  readonly events: ReadEvent[];
+  /** Pass as `readsAfter` next time. */
+  readonly cursor: string | null;
+  /** More events wait beyond this page. */
+  readonly more: boolean;
+}
+
+/** Extras the changes feed can report besides new messages. */
+export interface ChangesExtras {
+  /** Read events after this cursor; "" asks only for the current cursor. */
+  readonly readsAfter?: string;
+  /** The caller's last `peersVersion`; a different one ends a wait. */
+  readonly peersVersion?: string;
+  readonly peers?: { version(auth: AuthenticatedDevice): Promise<string> };
+}
+
+export const readEventsPageSize = 200;
 
 /** Longest wait a changes request may ask for, in seconds. */
 export const maxChangesWaitSeconds = 25;
@@ -170,8 +202,27 @@ export interface ChannelReader {
 
 /** Who has fetched how far, for read receipts. */
 export interface ReceiptRepository {
-  /** Moves the device's read position forward; it never moves back. */
-  markRead(channelId: string, deviceId: string, cursor: string): Promise<void>;
+  /**
+   * Moves the device's read position forward (never back); true when it
+   * moved. Each move gets a new read-event number.
+   */
+  markRead(
+    channelId: string,
+    deviceId: string,
+    cursor: string,
+  ): Promise<boolean | void>;
+  /**
+   * Read positions (of devices other than `exceptDeviceId`) whose event
+   * number is above `after`, oldest event first, at most `limit`. `cursor`
+   * is the highest event number looked at (own events included). With
+   * `after` null: no events, only the current highest number.
+   */
+  readEvents?(
+    channelIds: readonly string[],
+    after: string | null,
+    exceptDeviceId: string,
+    limit: number,
+  ): Promise<ReadEvents>;
   readers(channelId: string): Promise<ChannelReader[]>;
   /** Device display names by id; unknown ids are absent. */
   deviceNames(ids: string[]): Promise<Map<string, string>>;
@@ -181,6 +232,8 @@ export interface ReceiptRepository {
 export interface MessageEvents {
   /** Must not throw or block; delivery problems are the listener's to handle. */
   messagePublished(message: Message): void;
+  /** A device's read position moved in this channel (wakes changes waits). */
+  readMoved?(channelId: string, deviceId: string): void;
 }
 
 export interface MessageReplay {
@@ -555,6 +608,7 @@ export class MessageService {
     wait:
       | { waitMs: number; signal: ChannelSignal; aborted?: () => boolean }
       | undefined,
+    extras: ChangesExtras = {},
   ): Promise<ChannelChanges> {
     if (!hasScope(auth.credential, "channel:read")) {
       throw new ForbiddenError("The credential lacks the required scope.");
@@ -562,6 +616,16 @@ export class MessageService {
     if (after !== undefined && !cursorPattern.test(after)) {
       throw new InputError("Cursor is not valid.");
     }
+    const { readsAfter, peersVersion, peers } = extras;
+    if (
+      readsAfter !== undefined &&
+      readsAfter !== "" &&
+      !cursorPattern.test(readsAfter)
+    ) {
+      throw new InputError("readsAfter is not valid.");
+    }
+    const readEvents =
+      readsAfter !== undefined ? this.receipts?.readEvents : undefined;
     const active = (
       await this.channels.findByIds(auth.credential.allowedChannelIds)
     ).filter((channel) => channel.status === "active");
@@ -581,8 +645,31 @@ export class MessageService {
           cursor = row.cursor;
         }
       }
-      return { cursor, channels: found, channelIds };
+      const reads = readEvents
+        ? await readEvents.call(
+            this.receipts,
+            channelIds,
+            readsAfter === "" ? null : readsAfter!,
+            auth.device.id,
+            readEventsPageSize,
+          )
+        : undefined;
+      const version = peers ? await peers.version(auth) : undefined;
+      return {
+        cursor,
+        channels: found,
+        channelIds,
+        ...(reads && { reads }),
+        ...(version !== undefined && { peersVersion: version }),
+      };
     };
+    // Something to report: a message, someone else's read, or a peer change.
+    const news = (result: ChannelChanges) =>
+      result.channels.length > 0 ||
+      (result.reads?.events.length ?? 0) > 0 ||
+      (peersVersion !== undefined &&
+        result.peersVersion !== undefined &&
+        result.peersVersion !== peersVersion);
 
     if (!wait || wait.waitMs <= 0 || channelIds.length === 0) return look();
     const deadline = Date.now() + wait.waitMs;
@@ -591,7 +678,7 @@ export class MessageService {
       try {
         const result = await look();
         const left = deadline - Date.now();
-        if (result.channels.length > 0 || left <= 0 || wait.aborted?.()) {
+        if (news(result) || left <= 0 || wait.aborted?.()) {
           return result;
         }
         let timer: ReturnType<typeof setTimeout> | undefined;
@@ -691,7 +778,18 @@ export class MessageService {
       // Messages are newest first, so the first one is the newest received.
       const newest = page.messages[0];
       if (newest && !peek && before === undefined) {
-        await receipts.markRead(channelId, auth.device.id, newest.cursor);
+        const moved = await receipts.markRead(
+          channelId,
+          auth.device.id,
+          newest.cursor,
+        );
+        if (moved) {
+          try {
+            this.events?.readMoved?.(channelId, auth.device.id);
+          } catch {
+            // Waking waiters is best effort.
+          }
+        }
       }
       const readers = await receipts.readers(channelId);
       const ids = new Set([

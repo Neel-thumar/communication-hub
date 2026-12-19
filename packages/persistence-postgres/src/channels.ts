@@ -7,6 +7,7 @@ import type {
   MessageRepository,
   NewChannel,
   NewMessage,
+  ReadEvents,
   ReceiptRepository,
 } from "@hub/application";
 import {
@@ -338,20 +339,70 @@ export class PostgresReceiptRepository implements ReceiptRepository {
 
   // The WHERE clause skips the write when nothing advanced, so repeated
   // polls of an unchanged channel cost a read, not a row update.
+  // Every real move takes a new read-event number (the changes feed's
+  // reads cursor); a skipped write takes none.
   async markRead(
     channelId: string,
     deviceId: string,
     cursor: string,
-  ): Promise<void> {
-    await this.client.query(
+  ): Promise<boolean> {
+    const { rowCount } = await this.client.query(
       `INSERT INTO public.channel_reads
-         (channel_id, device_id, last_read_seq)
-       VALUES ($1, $2, $3::bigint)
+         (channel_id, device_id, last_read_seq, event_seq)
+       VALUES ($1, $2, $3::bigint, nextval('public.channel_read_event_seq'))
        ON CONFLICT (channel_id, device_id) DO UPDATE
-         SET last_read_seq = EXCLUDED.last_read_seq, last_read_at = now()
+         SET last_read_seq = EXCLUDED.last_read_seq, last_read_at = now(),
+             event_seq = EXCLUDED.event_seq
          WHERE public.channel_reads.last_read_seq < EXCLUDED.last_read_seq`,
       [channelId, deviceId, cursor],
     );
+    return rowCount === 1;
+  }
+
+  async readEvents(
+    channelIds: readonly string[],
+    after: string | null,
+    exceptDeviceId: string,
+    limit: number,
+  ): Promise<ReadEvents> {
+    if (channelIds.length === 0) {
+      return { events: [], cursor: after, more: false };
+    }
+    if (after === null) {
+      const { rows } = await this.client.query<{ max: string | null }>(
+        `SELECT max(event_seq)::text AS max FROM public.channel_reads
+         WHERE channel_id = ANY($1::uuid[])`,
+        [channelIds],
+      );
+      return { events: [], cursor: rows[0]?.max ?? "0", more: false };
+    }
+    const { rows } = await this.client.query<{
+      channel_id: string;
+      device_id: string;
+      last_read_seq: string;
+      last_read_at: Date;
+      event_seq: string;
+    }>(
+      `SELECT channel_id, device_id, last_read_seq::text AS last_read_seq,
+              last_read_at, event_seq::text AS event_seq
+       FROM public.channel_reads
+       WHERE channel_id = ANY($1::uuid[]) AND event_seq > $2::bigint
+       ORDER BY event_seq LIMIT $3`,
+      [channelIds, after, limit + 1],
+    );
+    const page = rows.slice(0, limit);
+    return {
+      events: page
+        .filter((row) => row.device_id !== exceptDeviceId)
+        .map((row) => ({
+          channelId: row.channel_id,
+          deviceId: row.device_id,
+          cursor: row.last_read_seq,
+          readAt: row.last_read_at,
+        })),
+      cursor: page.at(-1)?.event_seq ?? after,
+      more: rows.length > limit,
+    };
   }
 
   async readers(channelId: string): Promise<ChannelReader[]> {

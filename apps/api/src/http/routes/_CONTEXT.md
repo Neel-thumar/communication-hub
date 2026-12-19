@@ -13,8 +13,13 @@ Purpose: One module per route group; `server.ts` registers them.
 
 ### app.ts
 
-- Does: Native-app routes. Device token: `GET /devices/me/changes?after&wait` (`channel:read`; which channels have messages newer than one global cursor, plus `channelIds`; `wait` 0-25 s long-polls on `changeSignal`), `POST /devices/me/sign-out` (`device:write`; disables the calling device, `live.deviceDisabled`, audited `device.signed_out` by the device). Public `GET /capabilities` (features, `liveWebSocket`, limits read from the application constants).
+- Does: Native-app routes. Device token: `GET /devices/me/changes?after&wait` (`channel:read`; which channels have messages newer than one global cursor, plus `channelIds`; `wait` 0-25 s long-polls on `changeSignal`; optional `readsAfter` (empty = bootstrap) adds `reads` and `peersVersion` ends a wait when the peers' version changes; a waiting device is held online in `presence`), `POST /devices/me/sign-out` (`device:write`; disables the calling device, `live.deviceDisabled`, audited `device.signed_out` by the device). Public `GET /capabilities` (features incl. `read-events`, `presence`, and `avatars`/`blobs` only when configured; limits from the application constants and the files settings).
 - Careful: At most 2 waiting changes requests per credential (in memory); more answer at once. Without `changeSignal` in `ServerOptions` nothing waits and `changes-wait` is not advertised. `onClose` wakes every waiter so shutdown isn't held up. Keep `features` names stable: the mobile app feature-detects on them. The global cursor is a hint: concurrent inserts can commit out of `seq` order, so clients should also check without `after` now and then (documented in llms.txt and the bridge).
+
+### files.ts
+
+- Does: Device-token routes: `GET /devices/me/peers` (peers with `online`, `lastSeenAt`, `avatarVersion`, plus `version`); `PUT|DELETE /devices/me/avatar` (`device:write`, raw image body via an `image/*` buffer parser in its own scope, publish limiter keyed `avatar:<device>`), `GET /devices/:id/avatar?v=` (`device:read`; immutable cache when `v` matches, else ETag/304); file relay `POST /channels/:id/blobs {size}` (201 with signed PUT), `POST /blobs/:id/complete`, `GET /blobs/:id` (signed GET link), `POST /blobs/:id/ack`.
+- Careful: Photo and file routes exist only when `ServerOptions.avatars`/`blobs` are set (object storage configured). A photo change invalidates the peers cache and wakes the device's chats. File bytes never pass through here: the app talks to the store with the signed links. No audit events (like message publishing).
 
 ### admin.ts
 

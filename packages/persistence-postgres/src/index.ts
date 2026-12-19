@@ -30,6 +30,7 @@ export * from "./access.js";
 export * from "./agent-connect.js";
 export * from "./audit.js";
 export * from "./channels.js";
+export * from "./files.js";
 export * from "./invites.js";
 export * from "./members.js";
 export * from "./pairing.js";

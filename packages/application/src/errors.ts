@@ -6,3 +6,9 @@ export class NotFoundError extends Error {}
 
 /** The caller is authenticated but lacks the required scope (403). */
 export class ForbiddenError extends Error {}
+
+/** The resource exists but isn't in a state that allows this yet (409). */
+export class ConflictError extends Error {}
+
+/** The resource existed and is gone for good (410), e.g. a relayed file. */
+export class GoneError extends Error {}

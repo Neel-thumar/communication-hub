@@ -19,7 +19,38 @@ test("defaults to a loopback address with secure cookies and rejects invalid bin
     liveWebSocketEnabled: true,
     auditRetentionDays: 90,
     androidAppFingerprints: [],
+    objectStore: null,
   });
+  assert.throws(
+    () => loadConfig({ ...base, OBJECT_STORE_BUCKET: "files" }),
+    /all of OBJECT_STORE_ENDPOINT/,
+  );
+  assert.deepEqual(
+    loadConfig({
+      ...base,
+      OBJECT_STORE_ENDPOINT: "http://127.0.0.1:9000",
+      OBJECT_STORE_BUCKET: "files",
+      OBJECT_STORE_ACCESS_KEY_ID: "id",
+      OBJECT_STORE_SECRET_ACCESS_KEY: "secret",
+    }).objectStore,
+    {
+      endpoint: "http://127.0.0.1:9000",
+      bucket: "files",
+      accessKeyId: "id",
+      secretAccessKey: "secret",
+      region: "auto",
+    },
+  );
+  assert.equal(
+    loadConfig({
+      ...base,
+      OBJECT_STORE_ENDPOINT: "https://s3.us-east-005.backblazeb2.com",
+      OBJECT_STORE_BUCKET: "files",
+      OBJECT_STORE_ACCESS_KEY_ID: "id",
+      OBJECT_STORE_SECRET_ACCESS_KEY: "secret",
+    }).objectStore.region,
+    "us-east-005",
+  );
   assert.throws(() => loadConfig({ ...base, PORT: "65536" }), /PORT/);
   assert.throws(
     () => loadConfig({ ...base, ANDROID_APP_CERT_SHA256: "not-a-print" }),

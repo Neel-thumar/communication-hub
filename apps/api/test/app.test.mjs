@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { Buffer } from "node:buffer";
 import { setTimeout } from "node:timers";
 import { test } from "node:test";
 import { ChannelSignal } from "@hub/application";
@@ -468,4 +469,273 @@ test("capabilities are public and describe limits and features", async (t) => {
   ).json();
   assert.equal(without.features.includes("changes-wait"), false);
   assert.equal(without.limits.changesMaxWaitSeconds, 0);
+});
+
+// ---------------------------------------------------------------------------
+// Read events, presence, profile photos and shared files.
+
+test("changes passes readsAfter and peersVersion through and reports reads; a waiting device is online", async (t) => {
+  const { PresenceTracker } = await import("@hub/application");
+  const presence = new PresenceTracker();
+  const seen = [];
+  const { api } = build(t, {
+    presence,
+    peers: {
+      list: async () => [],
+      version: async () => "v9",
+      invalidate: () => {},
+    },
+    changeSignal: new ChannelSignal(),
+    messages: {
+      changesAsDevice: async (auth, after, wait, extras) => {
+        seen.push({ online: presence.isOnline(auth.device.id), wait, extras });
+        return {
+          cursor: "7",
+          channels: [],
+          channelIds: [channelId],
+          reads: {
+            events: [
+              { channelId, deviceId: "peer", cursor: "6", readAt: createdAt },
+            ],
+            cursor: "41",
+            more: false,
+          },
+          peersVersion: await extras.peers.version(auth),
+        };
+      },
+    },
+  });
+  const res = await api.inject({
+    url: "/api/v1/devices/me/changes?wait=1&readsAfter=40&peersVersion=v8",
+    headers: { authorization: "Bearer hubt_read" },
+  });
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.json().reads, {
+    events: [
+      {
+        channelId,
+        deviceId: "peer",
+        latestReadCursor: "6",
+        readAt: createdAt.toISOString(),
+      },
+    ],
+    cursor: "41",
+    more: false,
+  });
+  assert.equal(res.json().peersVersion, "v9");
+  assert.equal(seen[0].online, true);
+  assert.equal(seen[0].extras.readsAfter, "40");
+  assert.equal(seen[0].extras.peersVersion, "v8");
+
+  const empty = await api.inject({
+    url: "/api/v1/devices/me/changes?readsAfter=",
+    headers: { authorization: "Bearer hubt_read" },
+  });
+  assert.equal(empty.statusCode, 200);
+  assert.equal(seen[1].extras.readsAfter, "");
+  const bad = await api.inject({
+    url: "/api/v1/devices/me/changes?peersVersion=NOPE!",
+    headers: { authorization: "Bearer hubt_read" },
+  });
+  assert.equal(bad.statusCode, 400);
+});
+
+test("peers, profile photos and capabilities", async (t) => {
+  const { AvatarService } = await import("@hub/application");
+  const objects = new Map();
+  const store = {
+    put: async (key, bytes, type) =>
+      void objects.set(key, { bytes, contentType: type }),
+    get: async (key) => objects.get(key) ?? null,
+    delete: async (key) => void objects.delete(key),
+  };
+  let record = null;
+  const avatars = new AvatarService(
+    {
+      find: async () => record,
+      set: async (_id, next) => {
+        const old = record;
+        record = next;
+        return old;
+      },
+      reaches: async () => true,
+    },
+    store,
+    () => "k",
+  );
+  const { api } = build(t, {
+    avatars,
+    peers: {
+      list: async () => [
+        {
+          deviceId: "22222222-2222-4222-8222-222222222222",
+          name: "Bob",
+          channelIds: [channelId],
+          online: true,
+          lastSeenAt: createdAt,
+          avatarVersion: null,
+        },
+      ],
+      version: async () => "v1",
+      invalidate: () => {},
+    },
+  });
+  const auth = { authorization: "Bearer hubt_full" };
+
+  const peers = await api.inject({
+    url: "/api/v1/devices/me/peers",
+    headers: auth,
+  });
+  assert.equal(peers.json().version, "v1");
+  assert.equal(peers.json().peers[0].online, true);
+
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7]);
+  const put = await api.inject({
+    method: "PUT",
+    url: "/api/v1/devices/me/avatar",
+    headers: { ...auth, "content-type": "image/png" },
+    payload: png,
+  });
+  assert.equal(put.statusCode, 200);
+  assert.equal(put.json().type, "image/png");
+  const version = put.json().avatarVersion;
+
+  const svg = await api.inject({
+    method: "PUT",
+    url: "/api/v1/devices/me/avatar",
+    headers: { ...auth, "content-type": "image/svg+xml" },
+    payload: "<svg/>",
+  });
+  assert.equal(svg.statusCode, 400);
+  const readOnly = await api.inject({
+    method: "PUT",
+    url: "/api/v1/devices/me/avatar",
+    headers: { authorization: "Bearer hubt_read", "content-type": "image/png" },
+    payload: png,
+  });
+  assert.equal(readOnly.statusCode, 403);
+
+  const got = await api.inject({
+    url: `/api/v1/devices/${deviceId}/avatar?v=${version}`,
+    headers: auth,
+  });
+  assert.equal(got.statusCode, 200);
+  assert.equal(got.headers["content-type"], "image/png");
+  assert.match(got.headers["cache-control"], /immutable/);
+  assert.deepEqual(Buffer.from(got.rawPayload), png);
+  const again = await api.inject({
+    url: `/api/v1/devices/${deviceId}/avatar`,
+    headers: { ...auth, "if-none-match": got.headers.etag },
+  });
+  assert.equal(again.statusCode, 304);
+
+  const del = await api.inject({
+    method: "DELETE",
+    url: "/api/v1/devices/me/avatar",
+    headers: auth,
+  });
+  assert.equal(del.statusCode, 204);
+  assert.equal(
+    (
+      await api.inject({
+        url: `/api/v1/devices/${deviceId}/avatar`,
+        headers: auth,
+      })
+    ).statusCode,
+    404,
+  );
+
+  const caps = (await api.inject("/api/v1/capabilities")).json();
+  assert.ok(caps.features.includes("presence"));
+  assert.ok(caps.features.includes("avatars"));
+  assert.ok(caps.features.includes("read-events"));
+  assert.ok(!caps.features.includes("blobs"));
+  assert.equal(caps.limits.avatarMaxBytes, 512 * 1024);
+  assert.equal(caps.limits.presenceOnlineSeconds, 45);
+});
+
+test("file routes map the service and its errors", async (t) => {
+  const { GoneError, ConflictError } = await import("@hub/application");
+  const blob = {
+    id: "0b000000-0000-4000-8000-000000000001",
+    size: 10,
+    status: "ready",
+    expiresAt: createdAt,
+    uploadExpiresAt: createdAt,
+  };
+  const calls = [];
+  const { api } = build(t, {
+    blobs: {
+      settings: async () => ({
+        enabled: true,
+        maxBytes: 5000,
+        ttlDays: 14,
+        accountQuotaBytes: 1,
+      }),
+      create: async (_auth, channel, size) => {
+        calls.push(["create", channel, size]);
+        return {
+          blob,
+          recipients: 2,
+          upload: {
+            url: "https://r2/put",
+            method: "PUT",
+            headers: { "Content-Length": "10" },
+          },
+        };
+      },
+      complete: async () => {
+        throw new ConflictError("Nothing has been uploaded yet.");
+      },
+      download: async () => {
+        throw new GoneError("gone");
+      },
+      ack: async () => ({ deleted: true }),
+    },
+  });
+  const auth = { authorization: "Bearer hubt_full" };
+  const made = await api.inject({
+    method: "POST",
+    url: `/api/v1/channels/${channelId}/blobs`,
+    headers: auth,
+    payload: { size: 10 },
+  });
+  assert.equal(made.statusCode, 201);
+  assert.equal(made.json().upload.url, "https://r2/put");
+  assert.equal(made.json().recipients, 2);
+  assert.deepEqual(calls[0], ["create", channelId, 10]);
+  assert.equal(
+    (
+      await api.inject({
+        method: "POST",
+        url: `/api/v1/channels/${channelId}/blobs`,
+        headers: auth,
+        payload: { size: "10" },
+      })
+    ).statusCode,
+    400,
+  );
+  const complete = await api.inject({
+    method: "POST",
+    url: `/api/v1/blobs/${blob.id}/complete`,
+    headers: auth,
+  });
+  assert.equal(complete.statusCode, 409);
+  assert.equal(complete.json().error.code, "conflict");
+  const download = await api.inject({
+    url: `/api/v1/blobs/${blob.id}`,
+    headers: auth,
+  });
+  assert.equal(download.statusCode, 410);
+  assert.equal(download.json().error.code, "gone");
+  const ack = await api.inject({
+    method: "POST",
+    url: `/api/v1/blobs/${blob.id}/ack`,
+    headers: auth,
+  });
+  assert.deepEqual(ack.json(), { deleted: true });
+
+  const caps = (await api.inject("/api/v1/capabilities")).json();
+  assert.ok(caps.features.includes("blobs"));
+  assert.equal(caps.limits.blobMaxBytes, 5000);
 });

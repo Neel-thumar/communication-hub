@@ -47,7 +47,7 @@ Purpose: Define device, credential, and admin operations independently of Postgr
 ### settings.ts
 
 - Does: Platform flags as data. `settingDefinitions` is the registry (key, group, type boolean/integer/text, default, range, label, description); the DB stores values only. `SettingsService`: `get(key)` (cached 5 s per process; an invalid or missing row reads as the default; a DB failure keeps the last known value), `publicConfig`, `list` (fresh), `update(actorId, {key: value})` (validates the whole batch, saves together, returns only real changes for the audit trail).
-- Also: groups are access, limits, features, agents (the `agent_connect.*` flags: on/off, claim minutes, lifetime minutes, phone room lifetime minutes, max message KiB, room MiB, open rooms) and maintenance; a new group also needs `SettingGroup` in `@hub/contracts` and an entry in the console's `SettingsPage` groups.
+- Also: `presence.enabled` and `files.*` (enabled, max MiB, keep days, per-account MiB) are in the features group. Groups are access, limits, features, agents (the `agent_connect.*` flags: on/off, claim minutes, lifetime minutes, phone room lifetime minutes, max message KiB, room MiB, open rooms) and maintenance; a new group also needs `SettingGroup` in `@hub/contracts` and an entry in the console's `SettingsPage` groups.
 - Careful: Cache is per process, so another API replica sees a change within about 5 s. Adding a flag needs no migration (a missing row = default). Never put secrets in a setting.
 
 ### accounts.ts
@@ -73,13 +73,29 @@ Purpose: Define device, credential, and admin operations independently of Postgr
 - Exposes: `MemberService.listForChannel(channelId)` lists members for an already authorized device. `ChannelService` (create, list, update, disable; all take `ownerId` first), `MessageService` (`publish(auth, channelId, payload, replyTo?)` rejects with `InputError` unless `replyTo` is a stored message of that channel; `readAsDevice`, `readAsMember(accountId, channelId)`, `authorizeChannel`, `replayAsDevice`), the `MessageEvents` port, the `ChannelRepository`, `MessageRepository` and `ReceiptRepository` ports, and the limit constants.
 - How: A device needs the scope first (403), then the channel in its credential's `allowedChannelIds`, then an active channel; the last two failures are both `NotFoundError`. Chat payloads must be exactly `{text}` (trimmed, 1-2000 characters). JSON payloads must be non-null, at most 32 levels deep (checked iteratively) and within the channel's UTF-8 byte limit. Pages fetch `limit + 1` rows to compute `nextCursor`.
 - Encryption: when `channel.encrypted`, `validatePayload` accepts only the `enc1` envelope (chat text `enc1.<8 hex>.<base64url>` up to `maxEncryptedTextChars` 11,000; json `{enc:"1",kid,ct}`), else `InputError`. `ChannelService.update` takes `encrypted` (owner only, via the repository).
-- Read receipts: an optional 4th constructor arg `receipts`. A device read (not `before`, not `peek`) moves that device's read position to the newest message it received, then returns `readers` and device `names`. Receipt failures are swallowed so a read never fails. `after` returns the oldest `limit` messages newer than the cursor (listed newest first, `nextCursor` null).
-- Also: `changesAsDevice(auth, after?, {waitMs, signal, aborted?}?)` returns `{cursor, channels:[{channelId,cursor,createdAt}], channelIds}` for the device's active channels via `MessageRepository.latest` (one global cursor, history floors applied); with a wait it subscribes to `ChannelSignal` BEFORE each query, so nothing landing in between is missed. `ChannelSignal` (`subscribe(ids)`, `notify(id)`, `wakeAll`) is in memory, per process; `maxChangesWaitSeconds` 25.
+- Read receipts: an optional 4th constructor arg `receipts`. A device read (not `before`, not `peek`) moves that device's read position to the newest message it received (when it moved, `MessageEvents.readMoved` fires, which wakes changes waits), then returns `readers` and device `names`. Receipt failures are swallowed so a read never fails. `after` returns the oldest `limit` messages newer than the cursor (listed newest first, `nextCursor` null).
+- Also: `changesAsDevice(auth, after?, {waitMs, signal, aborted?}?, extras?)` returns `{cursor, channels:[{channelId,cursor,createdAt}], channelIds}` (plus `reads` with `extras.readsAfter` via the optional `ReceiptRepository.readEvents`, and `peersVersion` with `extras.peers`; a wait also ends on another device's read or a changed `peersVersion`) for the device's active channels via `MessageRepository.latest` (one global cursor, history floors applied); with a wait it subscribes to `ChannelSignal` BEFORE each query, so nothing landing in between is missed. `ChannelSignal` (`subscribe(ids)`, `notify(id)`, `wakeAll`) is in memory, per process; `maxChangesWaitSeconds` 25.
 - Careful: `MessageEvents.messagePublished` announces stored messages to the live hub; a throwing listener is swallowed so it never fails a publish. `replayAsDevice` returns messages after a cursor (up to `replayLimit` 100, with a truncated flag). An empty `allowedChannelIds` grants no channels. An account reads any channel it is a member of (any role, even disabled) but never publishes; a channel it isn't in is "not found". `publish` refuses channels in `auth.readOnlyChannelIds` (403) on every transport. `ChannelService.list(accountId)` returns `{channel, role, historyFrom}` for every channel the account belongs to. History limits: `ChannelAccess.historyFrom` and `auth.historyFloors[channelId]` hide messages at or before that cursor on every read path (`recent` floor, and `after`/replay use the later of the caller's cursor and the floor). Retention itself is applied by the repository's `append`.
+
+### presence.ts
+
+- Exposes: `PresenceTracker` (`seen`, `hold` (online while a wait is open), `isOnline`, `lastSeen`, `sweep`, `onChange` listener for flips), `PeerService` (`list`, `version` (fingerprint of peers' id/online/photo/name; peer rows cached 30 s per device), `invalidate`), the `PeerRepository` port, `presenceLimits` (online 45 s, 500 peers), `avatarVersion`.
+- Careful: In memory, per process (like `ChannelSignal`); only flips are saved (`last_seen_at`). The `presence.enabled` setting makes everyone look offline with no last-seen.
+
+### blobs.ts
+
+- Exposes: `BlobService` (`create` (needs `channel:publish`, not read-only; size 1..max; quota), `complete` (uploader only; HEAD must match the size), `download` (any device that reads the chat now; signed GET), `ack` (deletes object + marks deleted when every recipient acked), `sweep` (expired files and abandoned uploads, then tombstones older than 30 days)), the `ObjectStore`, `BlobRepository` and `ChannelGate` ports, `blobLimits`, `BlobConfig`.
+- How: Bytes go straight between app and store by signed links (PUT 15 min with the exact Content-Length signed, GET 10 min). The hub never sees plaintext (the app encrypts). Deleted or expired = `GoneError` (410); still uploading = `ConflictError` (409).
+
+### avatars.ts
+
+- Exposes: `AvatarService` (`set` (sniffed JPEG/PNG/WebP up to 512 KiB, new key each time, old object deleted), `remove`, `get` (self, or a device that `reaches` one of the caller's channels; else 404)), the `AvatarRepository` port, `sniffImage`, `avatarLimits`.
+- How: Photo bytes are cached in memory by object key (32 MiB, least recently used first); keys are never rewritten, so the cache can't go stale, and each view no longer costs a storage read (B2 counts them).
+- Careful: Photos are not encrypted on purpose (every chat peer must see them) and are permanent: only replaced or removed. A deleted device's photo object is not cleaned up (see Open items in the root note).
 
 ### errors.ts
 
-- Exposes: `InputError` (400), `NotFoundError` (404), and `ForbiddenError` (403); the HTTP edge maps them.
+- Exposes: `InputError` (400), `NotFoundError` (404), `ForbiddenError` (403), `ConflictError` (409) and `GoneError` (410); the HTTP edge maps them.
 
 ### uuid.ts
 

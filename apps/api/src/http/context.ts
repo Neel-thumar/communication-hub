@@ -1,6 +1,10 @@
 import {
   type AccountService,
   type AgentConnectService,
+  type AvatarService,
+  type BlobService,
+  type PeerService,
+  type PresenceTracker,
   type AuditService,
   type NewAuditEvent,
   type AuthenticatedAccount,
@@ -135,6 +139,16 @@ export interface ServerOptions {
   /** Without limiters nothing is rate limited (used by most unit tests). */
   limits?: RateLimits;
   trustedProxyHops?: number;
+  /** Who is online (in memory); devices are "seen" on every device request. */
+  presence?: PresenceTracker;
+  peers?: Pick<PeerService, "list" | "version" | "invalidate">;
+  /** Shared files (R2); without it the /blobs routes are absent. */
+  blobs?: Pick<
+    BlobService,
+    "settings" | "create" | "complete" | "download" | "ack"
+  >;
+  /** Profile photos (R2); without it the avatar routes are absent. */
+  avatars?: Pick<AvatarService, "set" | "remove" | "get">;
   /**
    * Signing-certificate fingerprints of the LinkWell Android app. When set,
    * `/.well-known/assetlinks.json` lets the app open phone links directly.
@@ -215,7 +229,8 @@ export function constantTimeEqual(a: string, b: string): boolean {
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
-export type ErrorStatus = 400 | 401 | 403 | 404 | 429 | 500 | 503;
+export type ErrorStatus =
+  400 | 401 | 403 | 404 | 409 | 410 | 413 | 429 | 500 | 503;
 
 /** Everything a route module needs; built once in `buildServer`. */
 export interface HttpContext {
@@ -233,6 +248,10 @@ export interface HttpContext {
   settings: ServerOptions["settings"];
   pairing: ServerOptions["pairing"];
   agentConnect: ServerOptions["agentConnect"];
+  presence: ServerOptions["presence"];
+  peers: ServerOptions["peers"];
+  blobs: ServerOptions["blobs"];
+  avatars: ServerOptions["avatars"];
   auditLog: ServerOptions["audit"];
   changeSignal: ServerOptions["changeSignal"];
   liveEnabled: boolean;
@@ -295,6 +314,9 @@ const statusCodes = {
   401: "unauthorized",
   403: "forbidden",
   404: "not_found",
+  409: "conflict",
+  410: "gone",
+  413: "too_large",
   429: "rate_limited",
   500: "internal_error",
   503: "unavailable",
@@ -380,6 +402,8 @@ export function createHttpContext(
       );
       return null;
     }
+    // Any device request counts as being online.
+    options.presence?.seen(auth.device.id, auth.credential.allowedChannelIds);
     return auth;
   }
 
@@ -509,6 +533,10 @@ export function createHttpContext(
     settings: options.settings,
     pairing: options.pairing,
     agentConnect: options.agentConnect,
+    presence: options.presence,
+    peers: options.peers,
+    blobs: options.blobs,
+    avatars: options.avatars,
     auditLog: options.audit,
     changeSignal: options.changeSignal,
     liveEnabled: options.liveEnabled ?? false,

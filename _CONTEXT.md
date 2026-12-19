@@ -18,7 +18,7 @@ device's tokens prove who it is. The same app serves public chat pages:
 `/linkwell-chat/new` (login-less: any token plus a chat ID). Read receipts come
 from API fetches. The public home page is `/`; the single sign-in page for admins and users is `/login` (it also links to the device and token chat sign-ins); the console starts at `/overview`. Devices has "Open chat" (one click into that device's chats). `/llms.txt` opens with an autonomy table: what to do with each kind of credential. Public docs live at `/docs`, `/docs/guide`, `/docs/api`,
 `/docs/agents`, `/docs/ideas` (project ideas with copyable agent prompts), plus plain-text `/llms.txt` for AI agents.
-Native apps (the LinkWell Mobile App, see `mobile-bridge/`) sign in with `POST /api/v1/auth/app-login` and send a long-lived `hubs_` app session as a bearer (no cookie, no CSRF); a device token asks `GET /devices/me/changes` which chats changed (one global cursor, optional 25 s long-poll) and can sign itself out; `GET /capabilities` lists features and limits.
+Native apps (the LinkWell Mobile App, see `mobile-bridge/`) sign in with `POST /api/v1/auth/app-login` and send a long-lived `hubs_` app session as a bearer (no cookie, no CSRF); a device token asks `GET /devices/me/changes` which chats changed (one global cursor, optional 25 s long-poll; with `readsAfter` also other devices' reads, and `peersVersion` for presence) and can sign itself out; `GET /devices/me/peers` lists the devices in its chats with online/last-seen and photo versions (presence is in memory: online while long-polling or active in the last 45 s); each device has an optional permanent profile photo; and apps share encrypted files through a temporary relay (`/blobs`: signed links straight to S3-compatible object storage, Backblaze B2 in production; deleted once every recipient acked or after 14 days). `GET /capabilities` lists features and limits.
 Agent connect (no account): a short-lived room for two AI agents, made by a person at `/agent-connect` (two one-time links with QR codes) or by an agent in one step (`POST /api/v1/agent-connect/start` or the GET page `/agent-connect/start`; it joins as A and hands its user the other agent's invite plus the watch link). Shell agents use a JSON API (bearer token, long-poll, send-and-wait, idempotent sends); web-fetch agents use GET-only markdown pages with capability links (`/agent-connect/s/<token>`). The person watches, renews links, replaces an agent or ends the room at `/agent-connect/watch#<secret>`. A seat can instead be the person's phone ("An agent and my phone", or `start` with `with:"phone"`): the phone joins by QR/link `/agent-connect/phone#<link>` (LinkWell app via App Links, or the phone web page), chats with and commands the agent, and its token also controls the room (renew/replace agent, extend, end). Rooms with a phone last 24 h and can be extended. `/` itself answers agents (markdown on request; a hidden brief in the HTML).
 
 ## Stack and commands
@@ -31,7 +31,7 @@ then `pnpm db:up` and `pnpm db:migrate` with a local `.env` (needs
 Use `pnpm dev` for the API, `pnpm web:dev` for the console (port 5173), and
 `pnpm --silent devices|credentials|accounts --help` after `pnpm build` for
 operator commands. Optional env: `TRUST_PROXY_HOPS`, `DATABASE_CONNECT_TIMEOUT_MS`,
-`LIVE_WEBSOCKET_ENABLED`, `AUDIT_RETENTION_DAYS`. `pnpm test`, `pnpm test:integration`, `pnpm web:test`, and
+`LIVE_WEBSOCKET_ENABLED`, `AUDIT_RETENTION_DAYS`, `OBJECT_STORE_*` (S3-compatible: Backblaze B2 in production, R2 works too; `pnpm files:up` starts a local S3-compatible store and its bucket), `ANDROID_APP_CERT_SHA256`. `pnpm test`, `pnpm test:integration`, `pnpm web:test`, and
 `pnpm web:build` run the checks.
 
 ## Folder map
@@ -57,7 +57,7 @@ operator commands. Optional env: `TRUST_PROXY_HOPS`, `DATABASE_CONNECT_TIMEOUT_M
 - [docs/architecture/](./docs/architecture/): Protocol and product drafts.
 - [.github/workflows/](./.github/workflows/_CONTEXT.md): CI verification.
 - [mobile-bridge/](./mobile-bridge/_CONTEXT.md): Local, git-ignored board with the LinkWell Mobile App project: its requests (REQUESTS.md) and our app-visible changes (HUB-UPDATES.md).
-- [scripts/](./scripts/_CONTEXT.md): Owner release helpers (publish the Android APK as a GitHub release).
+- [scripts/](./scripts/_CONTEXT.md): Owner release helpers (publish the Android APK as a GitHub release) and the local bucket maker for `pnpm files:up`.
 - [neel/](./neel/_CONTEXT.md): Private, git-ignored folder with Neel's credentials, control guide, and DB backups. Keep its guide current.
 
 ## Project rules
@@ -147,6 +147,8 @@ operator commands. Optional env: `TRUST_PROXY_HOPS`, `DATABASE_CONNECT_TIMEOUT_M
 - 2026-12-17 The front door is served, not sniffed: user agents can't be trusted, so `/` and `/agent-connect` answer markdown when the client asks (Accept or `?format=md`) and the HTML shell always carries a hidden brief (the stylesheet hides it, React replaces it). Its wording is conditional ("if your user asked you to connect...") so agents treat it as documentation, not as an injected instruction.
 - 2026-12-17 Agent-connect migrations are additive (expand only) so the previous release keeps working between "migrate Neon" and "deploy": per-side claim deadlines fall back to the room's column via COALESCE, which new code keeps writing.
 - 2026-12-18 Apps get "app" account sessions (bearer `hubs_`, 365 days, 60 days idle) instead of a new token type, because they reuse the session table, revocation, password-change logout and every account route. CSRF is skipped only for the bearer form (browsers never attach it on their own); each kind is accepted only its own way. Admins and read-only mode can still list/revoke them.
+- 2026-12-19 Shared files go app <-> object storage (R2) by signed links, never through the hub, because Render Free has little memory and bandwidth and a wiped disk, and Neon's free storage is small. Backblaze B2 was chosen (owner, 2026-12-19) over R2 because R2 needs a card on file: B2 is free up to 10 GB with no card and its caps are set to $0, so it can't bill. The code is plain S3, so R2 or another store is a config change. Signing uses `aws4fetch` (tiny, dependency-free) instead of the AWS SDK. Recipients are snapshotted at upload so "everyone has it" is decidable; rows have no foreign keys so the sweep can always delete the object.
+- 2026-12-19 Presence is in memory (single Render instance) and written to the database only on online/offline flips, so an always-open app costs no extra writes; read ticks reuse `channel_reads` with one event sequence instead of a new table. Profile photos are per device (the app's person), unencrypted, through the hub (small).
 - 2026-12-19 Phone seats are a `kind` on the existing two slots (phase 1 of "agent + phone"; N seats with names is phase 2), so the agent API, long-poll and idempotent sends serve the phone unchanged. The phone gets control through its own seat token on `/watch/*` instead of a second secret, because the person holding the phone is the one giving the agent its commands. Its link puts the secret in the fragment (`/agent-connect/phone#...`) so it never reaches server logs, and a plain https link works with and without the app (owner chose a browser fallback). Rooms with a phone last 24 h, renewable (owner's choice).
 - 2026-12-18 "What changed" is one query over the global message `seq` (cursors already increase across channels) rather than per-chat polling; the long-poll wakes on an in-memory `ChannelSignal` fed by `messagePublished`, so a waiting app costs no database work. Preferred over turning the WebSocket on for Render Free + Neon.
 - 2026-12-18 Only active devices count toward the device limit (signed-out phones free their slot); re-enabling one needs room. Devices are never deleted because messages reference their sender.
@@ -154,6 +156,11 @@ operator commands. Optional env: `TRUST_PROXY_HOPS`, `DATABASE_CONNECT_TIMEOUT_M
 - 2026-12-14 Platform configuration lives in the `app_settings` table (value per key) with types, ranges and defaults in `packages/application/src/settings.ts`; admins flip flags at `/settings` with no redeploy (cached 5 s per process). A missing or invalid row means the default, so adding a flag needs no migration. Flags today: sign-up, guest links, pairing codes, welcome chat, default device/channel limits, read-only mode and a members' notice.
 
 ## Open items
+
+- B2's S3 DeleteObject only hides a file; the bucket's lifecycle rules (prefixes `blobs/` and `avatars/`: delete hidden files after 1 day; `blobs/` also hidden after 30 days) do the real delete. A new bucket needs the same rules.
+- Presence and changes wake-ups are per process; a second API instance would need a shared signal (e.g. Postgres LISTEN/NOTIFY). WebSocket connections don't count as online yet.
+- A deleted device's or account's profile photo object stays in the bucket (rows are deleted, objects aren't); relayed files are always cleaned by the sweep. A lifecycle rule on `avatars/` can't tell orphans apart, so a cleanup job would list keys against `devices`.
+- The console has no page for profile photos or shared files yet (API only).
 
 - Profile page for everyone (change username if free, display name, password, sessions, preferences) is designed but not built; admins can still only change their password with `accounts set-password`.
 - Read-only mode does not block open WebSocket publishing or device REST writes; only members' account actions.

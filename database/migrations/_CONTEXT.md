@@ -95,6 +95,11 @@ Purpose: Hold the canonical ordered dbmate migrations.
 - Does: `agent_room_slots.kind` (`agent` default | `phone`, CHECK).
 - Careful: Additive only: the previous release keeps writing agent seats through the default. Down drops the column.
 
+### 20261219000200_reads_presence_files.sql
+
+- Does: `channel_read_event_seq` + `channel_reads.event_seq` (partial index) for read events; `devices.last_seen_at` and `avatar_key|type|bytes|updated_at` (profile photo); `blobs` (file relay: channel, uploader, owner, object key, size, pending|ready, upload and file expiry, `deleted_at` tombstone) and `blob_recipients` (blob, device, acked_at).
+- Careful: Additive only. `blobs` has no foreign keys on purpose (the sweep must outlive deleted channels/devices/accounts to delete the stored object). Down drops all of it.
+
 ### 20261218000100_app_sessions.sql
 
 - Does: `account_sessions.kind` (`browser` default | `app`, CHECK) and `label` (1-60 chars or NULL), plus partial index `account_sessions_app_idx (account_id, created_at DESC) WHERE kind = 'app'` for listing an account's app sign-ins.

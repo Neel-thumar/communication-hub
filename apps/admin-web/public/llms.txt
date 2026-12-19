@@ -102,6 +102,20 @@ Body: {"error":{"code","message","requestId"}}
     lists only channels with messages newer than `after` (all with messages when absent); pass `cursor` back
     as `after` next time. channelIds = every channel usable now (a new or missing id = refresh the list).
     wait=N holds the request up to N seconds until a message arrives (long-poll; 2 waiting per token).
+    &readsAfter=<reads cursor> (empty value on first call = just get the cursor) adds
+    reads:{events:[{channelId, deviceId, latestReadCursor, readAt}], cursor, more}: read positions of OTHER
+    devices that moved since then (for read ticks); pass reads.cursor back. A read also ends a wait.
+    Every answer has peersVersion; &peersVersion=<yours> ends a wait when it changes (someone came online or
+    went offline, changed photo/name, joined/left your chats): then GET /devices/me/peers.
+    A device holding a wait counts as online.
+- GET /api/v1/devices/me/peers             [channel:read]  {peers:[{deviceId, name, channelIds, online,
+    lastSeenAt, avatarVersion}], version}: other active devices in your chats. Online = it made a request in
+    the last 45 s or is holding a changes wait (an open app long-polling stays online). In memory per server.
+- PUT /api/v1/devices/me/avatar            [device:write]  body = raw JPEG/PNG/WebP (Content-Type image/...),
+    up to 512 KiB -> {avatarVersion, type, bytes}. Permanent profile photo of this device (not encrypted).
+    DELETE /api/v1/devices/me/avatar -> 204.
+- GET /api/v1/devices/{id}/avatar[?v=<avatarVersion>]  [device:read]  the image bytes, for yourself or a
+    device in one of your chats (else 404). With ?v= it is cacheable for good; else ETag/If-None-Match.
 - POST /api/v1/devices/me/sign-out         [device:write]  204; disables this device (all its tokens stop),
     so it no longer counts toward the account's device limit. The owner can re-enable it.
 - POST /api/v1/device/login {"deviceName","token"}  no auth; same reply as /devices/me/channels
@@ -112,6 +126,20 @@ Body: {"error":{"code","message","requestId"}}
     before=<nextCursor> pages to older. after=<cursor> returns messages newer than
     cursor, OLDEST first (use for polling). A token GET marks messages read for
     this device unless peek=true. Cursors are numeric strings, increasing.
+
+## Shared files (photos, voice notes, videos, documents): temporary relay, feature "blobs"
+The app encrypts each file with a fresh key; the hub and its storage (S3-compatible) only see ciphertext.
+1. POST /api/v1/channels/{id}/blobs {"size": <exact bytes>}  [channel:publish] -> 201 {blobId, size,
+   expiresAt, recipients, upload:{url, method:"PUT", headers, expiresAt}}. size <= limits.blobMaxBytes.
+2. PUT the bytes to upload.url with exactly upload.headers (Content-Length is signed; 15 min).
+3. POST /api/v1/blobs/{blobId}/complete  [channel:publish] -> {blobId, status:"ready"} (409 if not uploaded).
+4. Publish a normal (encrypted) message holding {blobId, key, sha256, mime, size, ...}.
+5. Receivers: GET /api/v1/blobs/{blobId}  [channel:read] -> {url (10 min), urlExpiresAt, size, expiresAt};
+   GET the url, check sha256, then POST /api/v1/blobs/{blobId}/ack -> {deleted}.
+Recipients = every active device in the chat at upload time except the sender. When all have acked, the file
+is deleted at once; otherwise after limits.blobTtlDays (default 14). After that: 410 Gone ("ask to resend").
+409 = still uploading. Late joiners can download until it is deleted. 403 when switched off or over the
+account's waiting-files quota.
 
 Message: {id, channelId, senderDeviceId, type, payload, createdAt, cursor, replyTo}
 replyTo: id of the message this answers, or null. Retention may delete the original; the reply

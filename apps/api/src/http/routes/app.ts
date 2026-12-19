@@ -13,6 +13,8 @@ import {
   maxPayloadBytesLimit,
   maxRetentionCount,
   pairingCodeTtlMs,
+  avatarLimits,
+  presenceLimits,
 } from "@hub/application";
 import type {
   CapabilitiesResponse,
@@ -38,7 +40,14 @@ export function registerAppRoutes(ctx: HttpContext): void {
     server.addHook("onClose", async () => signal.wakeAll());
   }
 
-  server.get<{ Querystring: { after?: string; wait?: string } }>(
+  server.get<{
+    Querystring: {
+      after?: string;
+      wait?: string;
+      readsAfter?: string;
+      peersVersion?: string;
+    };
+  }>(
     "/api/v1/devices/me/changes",
     {
       schema: {
@@ -48,6 +57,9 @@ export function registerAppRoutes(ctx: HttpContext): void {
           properties: {
             after: { type: "string", pattern: "^[0-9]{1,18}$" },
             wait: { type: "string", pattern: "^[0-9]{1,2}$" },
+            // Empty = "just give me the current reads cursor".
+            readsAfter: { type: "string", pattern: "^[0-9]{0,18}$" },
+            peersVersion: { type: "string", pattern: "^[0-9a-z]{1,20}$" },
           },
         },
       },
@@ -67,6 +79,11 @@ export function registerAppRoutes(ctx: HttpContext): void {
         ctx.changeSignal !== undefined &&
         busy < maxWaitsPerCredential;
       if (canWait) waiting.set(key, busy + 1);
+      // A device waiting for news is online for as long as it waits.
+      const release = canWait
+        ? ctx.presence?.hold(auth.device.id, auth.credential.allowedChannelIds)
+        : undefined;
+      const { readsAfter, peersVersion } = request.query;
       try {
         const changes = await messages.changesAsDevice(
           auth,
@@ -78,6 +95,11 @@ export function registerAppRoutes(ctx: HttpContext): void {
                 aborted: () => request.raw.destroyed,
               }
             : undefined,
+          {
+            ...(readsAfter !== undefined && { readsAfter }),
+            ...(peersVersion !== undefined && { peersVersion }),
+            ...(ctx.peers && { peers: ctx.peers }),
+          },
         );
         const body: ChannelChangesResponse = {
           cursor: changes.cursor,
@@ -87,10 +109,26 @@ export function registerAppRoutes(ctx: HttpContext): void {
             latestAt: c.createdAt.toISOString(),
           })),
           channelIds: changes.channelIds,
+          ...(changes.reads && {
+            reads: {
+              events: changes.reads.events.map((e) => ({
+                channelId: e.channelId,
+                deviceId: e.deviceId,
+                latestReadCursor: e.cursor,
+                readAt: e.readAt.toISOString(),
+              })),
+              cursor: changes.reads.cursor,
+              more: changes.reads.more,
+            },
+          }),
+          ...(changes.peersVersion !== undefined && {
+            peersVersion: changes.peersVersion,
+          }),
         };
         reply.header("Cache-Control", "no-store");
         return body;
       } finally {
+        release?.();
         if (canWait) {
           const left = (waiting.get(key) ?? 1) - 1;
           if (left > 0) waiting.set(key, left);
@@ -120,6 +158,7 @@ export function registerAppRoutes(ctx: HttpContext): void {
   });
 
   server.get("/api/v1/capabilities", async (_request, reply) => {
+    const blobs = ctx.blobs ? await ctx.blobs.settings() : null;
     const body: CapabilitiesResponse = {
       apiVersion: 1,
       features: [
@@ -131,6 +170,10 @@ export function registerAppRoutes(ctx: HttpContext): void {
         "replies",
         "encryption-enc1",
         "read-receipts",
+        "read-events",
+        ...(ctx.peers ? ["presence"] : []),
+        ...(ctx.avatars ? ["avatars"] : []),
+        ...(blobs?.enabled ? ["blobs"] : []),
       ],
       liveWebSocket: ctx.liveEnabled,
       limits: {
@@ -149,6 +192,12 @@ export function registerAppRoutes(ctx: HttpContext): void {
         deviceTokenMaxDays: maxCredentialTtlDays,
         deviceTokenDefaultDays: defaultCredentialTtlDays,
         pairingCodeMinutes: pairingCodeTtlMs / 60_000,
+        presenceOnlineSeconds: presenceLimits.onlineSeconds,
+        ...(ctx.avatars && { avatarMaxBytes: avatarLimits.maxBytes }),
+        ...(blobs?.enabled && {
+          blobMaxBytes: blobs.maxBytes,
+          blobTtlDays: blobs.ttlDays,
+        }),
       },
     };
     reply.header("Cache-Control", "no-store");

@@ -10,7 +10,8 @@ Purpose: Wire the HTTP/WebSocket server and trusted local operator commands to i
 
 - Does: Composition root; wires services, pool, conditional live upgrades, Operations WebSocket availability/storage snapshot, production bundle path and hourly audit purge. Closes pool on shutdown.
 - How: `SettingsService` (DB-backed flags) is built here and passed to both `PlatformService` (default limits) and the server.
-- How: `messagePublished` also notifies `changeSignal` (a `ChannelSignal`, passed to the server) so waiting `GET /devices/me/changes` requests wake; `liveEnabled` is passed for `/capabilities`.
+- How: `messagePublished` also notifies `changeSignal` (a `ChannelSignal`, passed to the server) so waiting `GET /devices/me/changes` requests wake; so does `readMoved`. `liveEnabled` is passed for `/capabilities`.
+- How: `PresenceTracker` + `PeerService` (setting `presence.enabled`); each online/offline flip notifies the device's channels and saves `last_seen_at`; a 10 s timer sweeps quiet devices offline. With `objectStore` config it builds `createObjectStore`, `BlobService` (settings `files.*`) and `AvatarService`; the hourly housekeeping also runs `blobs.sweep()`.
 - How: `MessageService` and `LiveHub` need each other, so `hubRef` is filled after the hub exists. `logRef` does the same for the audit logger (the server logger exists only after `buildServer`). The `live` notifier passed to the server is how REST revoke/disable cuts open sockets at once.
 - Careful: Limits are per process: login 10 burst + 1/6 s per address, auth failures 20 + 1/3 s, publish 60 + 20/s per credential, agent rooms 20 + 1/30 s per address, agent reads 30 + 1/s per room side, bad agent secrets 60 + 2/s per address (own limiter: chat-app agents share their provider's addresses).
 - How: `AgentConnectService` reads its config (`agent_connect.*` settings, KiB/MiB turned into bytes) on every call. The hourly timer runs the audit purge and the agent room sweep together, so an idle serverless database is woken at most once an hour.
@@ -27,10 +28,15 @@ Purpose: Wire the HTTP/WebSocket server and trusted local operator commands to i
 - Careful: `enabled: false` rejects upgrades with 404 before authentication and starts no live timers. REST is unaffected.
 - Careful: Shutdown closes sockets in a `preClose` hook; an `onClose` hook hangs because Fastify waits for open sockets first.
 
+### object-store.ts
+
+- Does: `createObjectStore(config)`: the `ObjectStore` port over the S3 API with `aws4fetch` (path-style `<endpoint>/<bucket>/<key>`): signed PUT links whose `content-length` is part of the signature (exact size), signed GET links, HEAD, PUT, GET, DELETE (404 counts as deleted).
+- Careful: Works with Backblaze B2 (production; region taken from `s3.<region>.backblazeb2.com`), Cloudflare R2 (region `auto`) and the local RustFS from `pnpm files:up`. `fetch-types.d.ts` declares `HeadersInit`/`BodyInit` for aws4fetch's types (Node has the globals, `@types/node` lacks the aliases).
+
 ### config.ts
 
 - Exposes: `loadDatabaseUrl`, `loadCredentialPepper`, `loadConfig`. `NODE_ENV=production` requires secure cookies and verified TLS for remote PostgreSQL. `DATABASE_CONNECT_TIMEOUT_MS` controls pool acquisition/connection, not query time.
-- Needs: `LIVE_WEBSOCKET_ENABLED` is an optional strict boolean; default false in production, true elsewhere. `ANDROID_APP_CERT_SHA256` (optional, comma-separated `AB:CD:...` SHA-256 fingerprints of the LinkWell app's signing cert) becomes `androidAppFingerprints`.
+- Needs: `LIVE_WEBSOCKET_ENABLED` is an optional strict boolean; default false in production, true elsewhere. `OBJECT_STORE_ENDPOINT`, `_BUCKET`, `_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY` (all or none; `_REGION` from a B2 endpoint, else `auto`; https required in production) become `objectStore`. `ANDROID_APP_CERT_SHA256` (optional, comma-separated `AB:CD:...` SHA-256 fingerprints of the LinkWell app's signing cert) becomes `androidAppFingerprints`.
 - Careful: Positive `TRUST_PROXY_HOPS` requires a verified fixed proxy path and inaccessible direct origin. `TRUST_PROXY=true` is a legacy alias for one hop.
 
 ### startup-error.ts
