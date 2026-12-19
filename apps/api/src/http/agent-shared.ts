@@ -1,5 +1,7 @@
 import {
+  hasPhoneSeat,
   roomStatus,
+  seatKind,
   type AgentAuth,
   type AgentConnectConfig,
   type AgentMessage,
@@ -34,8 +36,10 @@ export function roomDto(room: AgentRoomView, config: SizeConfig): AgentRoomDto {
     bytesUsed: room.bytesUsed,
     maxMessageBytes: config.maxMessageBytes,
     maxRoomBytes: config.maxRoomBytes,
+    extendable: hasPhoneSeat(room),
     slots: room.slots.map((s) => ({
       slot: s.slot,
+      kind: s.kind,
       name: s.name,
       claimed: s.claimedAt !== null,
       claimedAt: s.claimedAt?.toISOString() ?? null,
@@ -88,13 +92,28 @@ export const agentUrls = (origin: string) => ({
   link: (secret: string) => `${origin}/agent-connect/c/${secret}`,
   join: (secret: string) => `${origin}/agent-connect/c/${secret}/join`,
   session: (token: string) => `${origin}/agent-connect/s/${token}`,
-  watch: (secret: string) => `${origin}/agent-connect/watch#${secret}`,
+  /** The phone's join link: opens the LinkWell app (App Link) or the phone page. */
+  phone: (secret: string) => `${origin}/agent-connect/phone#${secret}`,
+  /** With `phoneLink`, the watch page also shows that link's QR code. */
+  watch: (secret: string, phoneLink?: string) =>
+    `${origin}/agent-connect/watch#${secret}${phoneLink ? `&p=${phoneLink}` : ""}`,
   api: `${origin}/api/v1/agent-connect`,
   llms: `${origin}/llms.txt`,
 });
 
 export const peerOf = (slot: AgentSlot): AgentSlot =>
   slot === "a" ? "b" : "a";
+
+/** A side's join link: the agent page, or the phone link for a phone seat. */
+export function seatLinkUrl(
+  origin: string,
+  room: AgentRoomView,
+  slot: AgentSlot,
+  secret: string,
+): string {
+  const u = agentUrls(origin);
+  return seatKind(room, slot) === "phone" ? u.phone(secret) : u.link(secret);
+}
 
 export const badLink =
   "This agent link is not valid, was already used, or has expired. Ask for a new one: the person watching the room or the agent who invited you can make one.";

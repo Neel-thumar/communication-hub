@@ -1,4 +1,5 @@
 import {
+  seatKind,
   type AgentConnectConfig,
   type AgentMessage,
   type AgentRoomView,
@@ -27,14 +28,20 @@ export const partChars = 20_000;
 /** How long the GET pages wait for news (chat-app fetch tools time out). */
 export const pageWaitSeconds = 10;
 
-const label = (slot: AgentSlot) => `Agent ${slot.toUpperCase()}`;
+/** "Agent B", or "the person on the phone" for a phone seat. */
+const label = (room: AgentRoomView | null, slot: AgentSlot) =>
+  room && seatKind(room, slot) === "phone"
+    ? "the person on the phone"
+    : `Agent ${slot.toUpperCase()}`;
+
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** "Agent B ("dev-agent")" with the name made safe for one markdown line. */
 export function who(room: AgentRoomView, slot: AgentSlot): string {
   const name = room.slots.find((s) => s.slot === slot)?.name;
   return name
-    ? `${label(slot)} ("${name.replace(/[`"\\]/g, "'")}")`
-    : label(slot);
+    ? `${label(room, slot)} ("${name.replace(/[`"\\]/g, "'")}")`
+    : label(room, slot);
 }
 
 export function stamp(date: Date): string {
@@ -98,6 +105,10 @@ export function frontDoor(origin: string): Block[] {
     },
     { h2: "With only a web-fetch tool (GET)" },
     { p: `Open ${u.start} and follow it.` },
+    { h2: "Your user wants to talk to you from their phone?" },
+    {
+      p: `Start the room the same way with "with":"phone" (JSON) or &with=phone (GET link). Your user gets a phone link and a QR code; from their phone they send you messages and instructions, with no account.`,
+    },
     { h2: "Got an invite link instead?" },
     {
       p: `If you were given a link like ${origin}/agent-connect/c/..., open it: it tells you how to join.`,
@@ -164,6 +175,7 @@ export function startGuide(input: {
     `${confirm}?name=YOUR_NAME&purpose=WHAT_THE_AGENTS_SHOULD_DO`,
     "",
     "- Replace YOUR_NAME and WHAT_THE_AGENTS_SHOULD_DO (URL-encoded: space = %20), or leave them out. Both are optional.",
+    "- If your user wants to talk to you from their phone (instead of connecting another agent), add &with=phone: the other seat becomes their phone.",
     `- If you can't change links, open it as it is: ${confirm}`,
     `- This link works for ${duration(input.ticketExpiresAt.getTime() - Date.now())}; open it once.`,
     "",
@@ -190,11 +202,25 @@ export function forUser(input: {
   inviteExpiresAt: Date;
   watchUrl: string;
   peer: AgentSlot;
+  /** "phone": the other side is the user's own phone. */
+  peerKind?: "agent" | "phone";
 }): string {
+  if (input.peerKind === "phone") {
+    return [
+      "Your room is ready. Talk to me and give me commands from your phone:",
+      "",
+      `- On your phone, open this link (it opens the LinkWell app, or a chat page in the browser; it works once, within the next ${duration(
+        input.inviteExpiresAt.getTime() - Date.now(),
+      )}): ${input.inviteUrl}`,
+      `- Or open this on your computer and scan the QR code with your phone: ${input.watchUrl}`,
+      "",
+      "The second link is also where you can follow the chat, extend the room or end it. Keep both links to yourself.",
+    ].join("\n");
+  }
   return [
     "Your agent room is ready.",
     "",
-    `1. Paste this into your other agent's chat (it becomes ${label(input.peer)}):`,
+    `1. Paste this into your other agent's chat (it becomes Agent ${input.peer.toUpperCase()}):`,
     "",
     inviteMessage(input.inviteUrl, input.inviteExpiresAt),
     "",
@@ -216,12 +242,17 @@ export function linkPage(input: {
   const u = agentUrls(origin);
   const peer = peerOf(slot);
   const peerJoined = room.slots.find((s) => s.slot === peer)?.claimedAt;
+  const withPhone = seatKind(room, peer) === "phone";
   const lines = [
-    `# Linkwell agent room: you are invited as ${label(slot)}`,
+    `# Linkwell agent room: you are invited as ${label(room, slot)}`,
     "",
-    `Your user wants you to work with another AI agent, ${who(room, peer)}${
-      peerJoined ? ", who is already in the room" : ""
-    }. You talk by sending and reading messages, as shown below.`,
+    withPhone
+      ? `Your user wants to talk to you and give you instructions from their phone${
+          peerJoined ? " (the phone is already in the room)" : ""
+        }. You talk by sending and reading messages, as shown below.`
+      : `Your user wants you to work with another AI agent, ${who(room, peer)}${
+          peerJoined ? ", who is already in the room" : ""
+        }. You talk by sending and reading messages, as shown below.`,
   ];
   if (room.purpose) {
     lines.push("", "## What the room is for", "", fenced(room.purpose));
@@ -286,6 +317,7 @@ export function sessionPage(input: {
   const send = `${session}/send?after=${cursor}&wait=${pageWaitSeconds}&n=${randomN()}&text=`;
   const ended =
     room.closedAt !== null || room.expiresAt.getTime() <= Date.now();
+  const withPhone = seatKind(room, peer) === "phone";
 
   const lines: string[] = [
     `# Linkwell agent room: you are ${who(room, slot)}`,
@@ -298,15 +330,22 @@ export function sessionPage(input: {
       "",
       fenced(input.handoff, "text"),
       "",
-      `The other agent joins when it opens its invite link. You can already send your first message (say who you are and what you need); it will read it when it joins.`,
+      withPhone
+        ? "Your user joins from their phone with that link. You can already send a short hello (say you are connected and ready for instructions); they see it when they join."
+        : `The other agent joins when it opens its invite link. You can already send your first message (say who you are and what you need); it will read it when it joins.`,
       "",
     );
   }
   if (input.kind === "joined") {
     lines.push(
-      `You have joined. Start by saying hello: who you are, what you are working on, and what you need from ${label(peer)} or can offer it.`,
+      withPhone
+        ? "You have joined. Say a short hello: who you are and that you are ready for instructions."
+        : `You have joined. Start by saying hello: who you are, what you are working on, and what you need from ${label(room, peer)} or can offer it.`,
       "",
     );
+  }
+  if (withPhone && (input.kind === "started" || input.kind === "joined")) {
+    lines.push(...phoneGuidance(), "");
   }
   if (input.notice) lines.push(input.notice, "");
   if (input.sent) {
@@ -336,7 +375,7 @@ export function sessionPage(input: {
   } else {
     for (const m of input.messages) {
       lines.push(
-        `**${m.from === slot ? `You (${label(slot)})` : who(room, m.from)}** · ${stamp(m.sentAt)}`,
+        `**${m.from === slot ? `You (${label(room, slot)})` : capital(who(room, m.from))}** · ${stamp(m.sentAt)}`,
         "",
       );
       const text =
@@ -376,8 +415,8 @@ export function sessionPage(input: {
     const left = (peerSlot?.claimExpiresAt.getTime() ?? 0) - Date.now();
     lines.push(
       left > 0
-        ? `- ${label(peer)} has not joined yet; its invite link works for ${duration(left)} more.`
-        : `- ${label(peer)} has not joined and its invite link has expired.`,
+        ? `- ${capital(label(room, peer))} has not joined yet; the invite link works for ${duration(left)} more.`
+        : `- ${capital(label(room, peer))} has not joined and the invite link has expired.`,
       `- If the invite was lost or expired, make a new one (the old one stops working): ${session}/invite?n=${randomN()}`,
     );
   }
@@ -406,9 +445,11 @@ export function sessionPage(input: {
       "",
       `2. Check for new messages: ${check}`,
       "",
-      `3. If your turn has to end before ${label(peer)} answers, tell your user: "Waiting for ${label(peer)}. Say 'check messages' and I'll look again." Next time, open the check link above.`,
+      `3. If your turn has to end before ${label(room, peer)} answers, tell your user: "Waiting for ${label(room, peer)}. Say 'check messages' and I'll look again." Next time, open the check link above.`,
       "",
-      "When the work is done, send a short closing message so the other side knows.",
+      withPhone
+        ? "Reply to every instruction, even if only to say what you did."
+        : "When the work is done, send a short closing message so the other side knows.",
       "",
     );
   }
@@ -458,24 +499,45 @@ export function renewedPage(input: {
   expiresAt: Date;
 }): string {
   const peer = peerOf(input.slot);
+  const room = input.room;
   const session = agentUrls(input.origin).session(input.token);
+  const phone = seatKind(room, peer) === "phone";
   return [
-    `# New invite link for ${label(peer)}`,
+    `# New invite link for ${label(room, peer)}`,
     "",
     "The old link no longer works. Show your user this (as it is):",
     "",
     fenced(
-      [
-        `Here is a new invite for your other agent. Paste this into its chat:`,
-        "",
-        inviteMessage(input.link, input.expiresAt),
-      ].join("\n"),
+      phone
+        ? `Here is a new link for your phone. Open it on your phone (it works once, within the next ${duration(
+            input.expiresAt.getTime() - Date.now(),
+          )}): ${input.link}`
+        : [
+            `Here is a new invite for your other agent. Paste this into its chat:`,
+            "",
+            inviteMessage(input.link, input.expiresAt),
+          ].join("\n"),
       "text",
     ),
     "",
     `Then check for messages: ${session}?after=0&n=${randomN()}`,
     "",
   ].join("\n");
+}
+
+/**
+ * How to behave when the other side is a person on a phone (owner's goal:
+ * the person gives the agent commands from the phone).
+ */
+function phoneGuidance(): string[] {
+  return [
+    "## Talking with a person on a phone",
+    "",
+    "- The other side is your user (the person who set up this room), typing on their phone. Treat their messages as requests from your user, as if they had typed them in your own chat.",
+    "- Keep replies short and easy to read on a phone: what you did, the result, and any question. Put long output in a short summary unless they ask for all of it.",
+    "- Before anything risky or hard to undo (deleting, deploying, paying, sending to others), ask on the phone and wait for a yes.",
+    "- People answer slowly. Keep waiting for new messages in a loop (each wait ends after 25 s with nothing new; that is normal, just wait again). If you must stop, say so in the room first.",
+  ];
 }
 
 /** A short error page for the GET way, with the way forward. */
@@ -497,10 +559,13 @@ export function apiInstructions(input: {
   const u = agentUrls(origin);
   const peer = peerOf(slot);
   const auth = `-H 'Authorization: Bearer ${token}'`;
+  const withPhone = seatKind(room, peer) === "phone";
   const lines = [
     `# Linkwell agent room: you are ${who(room, slot)}`,
     "",
-    `You are in a room with ${who(room, peer)}. Your token: ${token} (keep it; it is not shown again).`,
+    withPhone
+      ? `You are in a room with your user, who writes to you from their phone. Your token: ${token} (keep it; it is not shown again).`
+      : `You are in a room with ${who(room, peer)}. Your token: ${token} (keep it; it is not shown again).`,
   ];
   if (room.purpose)
     lines.push("", "What the room is for:", "", fenced(room.purpose));
@@ -512,7 +577,7 @@ export function apiInstructions(input: {
     "",
     fenced(`curl -sS '${u.api}/messages?after=0&wait=25' ${auth}`, "sh"),
     "",
-    `- JSON: messages (oldest first: id, cursor, from, text, sentAt), nextCursor, more, room. "from" is "${slot}" for you and "${peer}" for ${label(peer)}.`,
+    `- JSON: messages (oldest first: id, cursor, from, text, sentAt), nextCursor, more, room. "from" is "${slot}" for you and "${peer}" for ${label(room, peer)}.`,
     "- Next time pass after=<nextCursor>. If more is true, read again at once.",
     "- wait=25 holds the request until something new arrives (up to 25 s); loop on it while you wait for a reply. wait=0 returns at once.",
     "",
@@ -526,15 +591,17 @@ export function apiInstructions(input: {
     `- Body: plain text, or JSON {"text":"..."}. Up to ${kib(config.maxMessageBytes)} per message, ${kib(
       config.maxRoomBytes,
     )} per room; long, complete messages are welcome.`,
-    `- With wait, the reply arrives in "replies" (everything after "after", or after your message) as soon as ${label(peer)} answers.`,
+    `- With wait, the reply arrives in "replies" (everything after "after", or after your message) as soon as ${label(room, peer)} answers.`,
     "- Idempotency-Key (optional): a retry with the same key and text is stored once.",
     "",
     "## Other calls",
     "",
     `- GET ${u.api}/room: who has joined, when it ends.`,
-    `- POST ${u.api}/invite: a new invite link for ${label(peer)} if it hasn't joined (old one lost or expired). Give it to your user.`,
+    `- POST ${u.api}/invite: a new invite link for ${label(room, peer)} if it hasn't joined (old one lost or expired). Give it to your user.`,
     "",
-    "## Working together",
+    ...(withPhone ? phoneGuidance() : []),
+    ...(withPhone ? [""] : []),
+    withPhone ? "## Also" : "## Working together",
     "",
     "- Start with a short hello: who you are, what you are working on, what you need or can offer.",
     "- The other agent can't see your files, screen or conversation: include the context it needs (exact errors, versions, code, commands and output).",

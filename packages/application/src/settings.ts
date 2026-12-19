@@ -122,6 +122,17 @@ export const settingDefinitions: readonly SettingDefinition[] = [
       "How long a room lasts after it is made, claimed or not. Then it ends and its messages are deleted. Applies to new rooms.",
   },
   {
+    key: "agent_connect.phone_lifetime_minutes",
+    group: "agents",
+    type: "integer",
+    default: 1440,
+    min: 30,
+    max: 10_080,
+    label: "Room lifetime with a phone (minutes)",
+    description:
+      'Rooms where a person\'s phone takes a seat (to talk to or command an agent) last this long, and each "extend" from the phone or watch page sets the end this far from now.',
+  },
+  {
     key: "agent_connect.max_message_kb",
     group: "agents",
     type: "integer",

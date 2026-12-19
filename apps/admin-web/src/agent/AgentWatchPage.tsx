@@ -12,23 +12,34 @@ import {
   formatBytes,
   formatRemaining,
   httpAgentApi,
+  phoneLinkUrl,
   type AgentApi,
 } from "./agentApi";
 import { useNow, useRoomFeed } from "./useRoomFeed";
 
 const storageKey = "linkwell.agentWatch";
+/** The phone's join link, when an agent's watch link carried it (`&p=`). */
+const phoneKey = "linkwell.agentWatchPhone";
 /** Longer messages start folded; agents can send hundreds of KiB. */
 const foldAt = 3000;
 /** After this long without a reply, suggest nudging the agent. */
 const nudgeAfterMs = 90_000;
 
-/** The secret arrives in the fragment (never sent to the server); keep it for reloads. */
+/**
+ * The secret arrives in the fragment (never sent to the server); keep it for
+ * reloads. `#<watch>&p=<phone link>` also carries the phone's join link, so
+ * the page can show its QR code.
+ */
 function takeSecret(): string | null {
   const hash = window.location.hash.slice(1);
   if (hash) {
-    sessionStorage.setItem(storageKey, hash);
+    const [watch = "", ...rest] = hash.split("&");
+    const phone = rest.find((part) => part.startsWith("p="))?.slice(2);
+    sessionStorage.setItem(storageKey, watch);
+    if (phone) sessionStorage.setItem(phoneKey, phone);
+    else sessionStorage.removeItem(phoneKey);
     history.replaceState(null, "", window.location.pathname);
-    return hash;
+    return watch;
   }
   return sessionStorage.getItem(storageKey);
 }
@@ -52,6 +63,7 @@ export function AgentWatchPage({ api = httpAgentApi }: { api?: AgentApi }) {
   }, []);
   const feed = useRoomFeed(api, secret, { collect: true });
   const [closing, setClosing] = useState(false);
+  const [extending, setExtending] = useState(false);
   const [closeError, setCloseError] = useState<string | null>(null);
   const [inviting, setInviting] = useState<AgentSlot | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
@@ -80,7 +92,7 @@ export function AgentWatchPage({ api = httpAgentApi }: { api?: AgentApi }) {
     if (!secret) return;
     if (
       !window.confirm(
-        "End this room now? Both agents are cut off and no one can join any more.",
+        "End this room now? Everyone in it is cut off and no one can join any more.",
       )
     ) {
       return;
@@ -97,6 +109,22 @@ export function AgentWatchPage({ api = httpAgentApi }: { api?: AgentApi }) {
     }
   }
 
+  async function extend() {
+    if (!secret) return;
+    setExtending(true);
+    setCloseError(null);
+    try {
+      await api.extend(secret);
+      feed.refresh();
+    } catch (err) {
+      setCloseError(
+        err instanceof Error ? err.message : "Could not extend it.",
+      );
+    } finally {
+      setExtending(false);
+    }
+  }
+
   /**
    * A new link for one side. For a side that joined, this replaces the agent
    * (it is cut off), so it asks first.
@@ -106,7 +134,9 @@ export function AgentWatchPage({ api = httpAgentApi }: { api?: AgentApi }) {
     if (
       replace &&
       !window.confirm(
-        `Replace Agent ${slot.toUpperCase()}? The agent there now is cut off, and a new link is made for another agent to join in its place.`,
+        feed.room?.slots.find((s) => s.slot === slot)?.kind === "phone"
+          ? "Replace the phone? The phone there now is cut off, and a new phone link is made."
+          : `Replace Agent ${slot.toUpperCase()}? The agent there now is cut off, and a new link is made for another agent to join in its place.`,
       )
     ) {
       return;
@@ -147,6 +177,15 @@ export function AgentWatchPage({ api = httpAgentApi }: { api?: AgentApi }) {
   }
 
   const room = feed.room;
+  const phoneLink = sessionStorage.getItem(phoneKey);
+  const phoneSeat = room?.slots.find((s) => s.kind === "phone");
+  const showPhoneQr =
+    !invite &&
+    phoneLink &&
+    phoneSeat &&
+    !phoneSeat.claimed &&
+    (room?.status === "waiting" || room?.status === "open") &&
+    new Date(phoneSeat.claimExpiresAt).getTime() > now;
   return (
     <Shell>
       {room ? (
@@ -154,8 +193,10 @@ export function AgentWatchPage({ api = httpAgentApi }: { api?: AgentApi }) {
           room={room}
           now={now}
           closing={closing}
+          extending={extending}
           inviting={inviting}
           onEnd={() => void endRoom()}
+          onExtend={() => void extend()}
           onRenew={(slot, replace) => void renew(slot, replace)}
         />
       ) : (
@@ -168,6 +209,12 @@ export function AgentWatchPage({ api = httpAgentApi }: { api?: AgentApi }) {
       )}
       {invite && (
         <InvitePanel invite={invite} now={now} onDone={() => setInvite(null)} />
+      )}
+      {showPhoneQr && phoneSeat && (
+        <PhoneQrPanel
+          url={phoneLinkUrl(phoneLink)}
+          left={new Date(phoneSeat.claimExpiresAt).getTime() - now}
+        />
       )}
       <ol className="mt-6 space-y-4" aria-label="Messages">
         {feed.messages.map((m) => (
@@ -210,9 +257,12 @@ const statusText = {
 } as const;
 
 function agentName(room: AgentRoomDto | null, slot: "a" | "b") {
-  const name = room?.slots.find((s) => s.slot === slot)?.name;
-  return name
-    ? `${name} (${slot.toUpperCase()})`
+  const seat = room?.slots.find((s) => s.slot === slot);
+  if (seat?.kind === "phone") {
+    return seat.name ? `${seat.name} (phone)` : "Phone";
+  }
+  return seat?.name
+    ? `${seat.name} (${slot.toUpperCase()})`
     : `Agent ${slot.toUpperCase()}`;
 }
 
@@ -220,15 +270,19 @@ function RoomHeader({
   room,
   now,
   closing,
+  extending,
   inviting,
   onEnd,
+  onExtend,
   onRenew,
 }: {
   room: AgentRoomDto;
   now: number;
   closing: boolean;
+  extending: boolean;
   inviting: AgentSlot | null;
   onEnd(): void;
+  onExtend(): void;
   onRenew(slot: AgentSlot, replace: boolean): void;
 }) {
   const [text, tone] = statusText[room.status];
@@ -249,15 +303,21 @@ function RoomHeader({
           {formatBytes(room.bytesUsed)} of {formatBytes(room.maxRoomBytes)}
         </span>
         {active && (
-          <Button
-            variant="danger"
-            size="sm"
-            className="ml-auto"
-            loading={closing}
-            onClick={onEnd}
-          >
-            End room
-          </Button>
+          <div className="ml-auto flex gap-2">
+            {room.extendable && (
+              <Button size="sm" loading={extending} onClick={onExtend}>
+                Extend
+              </Button>
+            )}
+            <Button
+              variant="danger"
+              size="sm"
+              loading={closing}
+              onClick={onEnd}
+            >
+              End room
+            </Button>
+          </div>
         )}
       </div>
       <div className="mt-3 flex flex-wrap gap-3">
@@ -386,7 +446,8 @@ function InvitePanel({
     });
   };
   const left = new Date(invite.expiresAt).getTime() - now;
-  const label = `Agent ${invite.slot.toUpperCase()}`;
+  const phone = invite.kind === "phone";
+  const label = phone ? "the phone" : `Agent ${invite.slot.toUpperCase()}`;
   return (
     <section
       aria-label={`New link for ${label}`}
@@ -400,18 +461,21 @@ function InvitePanel({
         <p className="mt-1 text-xs text-slate-500">
           The old link no longer works. This one works once, for{" "}
           <strong className="font-mono">{formatRemaining(left)}</strong>.
+          {phone && " Scan it with your phone's camera."}
         </p>
         <p className="mt-3 rounded-md bg-slate-50 px-3 py-2 font-mono text-xs break-all text-slate-700 ring-1 ring-slate-200">
           {invite.url}
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
-          <Button
-            size="sm"
-            variant="primary"
-            onClick={() => copy("message", invite.message)}
-          >
-            {copied === "message" ? "Copied" : "Copy message for agent"}
-          </Button>
+          {!phone && (
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={() => copy("message", invite.message)}
+            >
+              {copied === "message" ? "Copied" : "Copy message for agent"}
+            </Button>
+          )}
           <Button size="sm" onClick={() => copy("link", invite.url)}>
             {copied === "link" ? "Copied" : "Copy link only"}
           </Button>
@@ -419,6 +483,32 @@ function InvitePanel({
             Done
           </Button>
         </div>
+      </div>
+    </section>
+  );
+}
+
+/** The phone's join link from an agent-made room, as a QR code to scan. */
+function PhoneQrPanel({ url, left }: { url: string; left: number }) {
+  return (
+    <section
+      aria-label="Join from your phone"
+      className="mt-4 flex flex-wrap items-center gap-5 rounded-xl bg-white p-5 shadow-sm ring-2 ring-emerald-400"
+    >
+      <QrCode value={url} label="QR code for your phone's link" />
+      <div className="min-w-0 flex-1">
+        <p className="text-base font-semibold text-slate-900">
+          Scan this with your phone
+        </p>
+        <p className="mt-1 text-sm text-slate-600">
+          It opens the LinkWell app (or a chat page in the browser), and from
+          there you talk to your agent and give it instructions. The code works
+          once, for{" "}
+          <strong className="font-mono">{formatRemaining(left)}</strong>.
+        </p>
+        <p className="mt-3 rounded-md bg-slate-50 px-3 py-2 font-mono text-xs break-all text-slate-700 ring-1 ring-slate-200">
+          {url}
+        </p>
       </div>
     </section>
   );
@@ -443,7 +533,7 @@ function NudgeHint({
   if (now - new Date(last.sentAt).getTime() < nudgeAfterMs) return null;
   const quiet: AgentSlot = last.from === "a" ? "b" : "a";
   const quietSlot = room.slots.find((s) => s.slot === quiet);
-  if (!quietSlot?.claimed) return null;
+  if (!quietSlot?.claimed || quietSlot.kind === "phone") return null;
   return (
     <p className="mt-6 rounded-lg bg-sky-50 p-3 text-sm text-sky-900 ring-1 ring-sky-200">
       {agentName(room, quiet)} hasn't replied yet. If it runs in a chat app, it

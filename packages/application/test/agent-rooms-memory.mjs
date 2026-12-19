@@ -28,6 +28,7 @@ export function memoryAgentRooms() {
     messageCount: r.messages.length,
     slots: r.slots.map((s) => ({
       slot: s.slot,
+      kind: s.kind,
       name: s.name,
       claimedAt: s.claimedAt,
       claimExpiresAt: s.claimExpiresAt,
@@ -67,6 +68,7 @@ export function memoryAgentRooms() {
         messages: [],
         slots: input.slots.map((s) => ({
           slot: s.slot,
+          kind: s.kind,
           claim: key(s.claimHash),
           claimExpiresAt: s.claimExpiresAt,
           token: s.claimed ? key(s.claimed.tokenHash) : null,
@@ -153,6 +155,12 @@ export function memoryAgentRooms() {
       r.closedAt = at;
       return true;
     },
+    extend: async (roomId, expiresAt, at) => {
+      const r = rooms.get(roomId);
+      if (!open(r, at)) return false;
+      if (expiresAt > r.expiresAt) r.expiresAt = expiresAt;
+      return true;
+    },
     sweep: async (before) => {
       let n = 0;
       for (const [id, r] of rooms) {
@@ -176,6 +184,7 @@ export const defaultConfig = {
   enabled: true,
   claimMinutes: 30,
   lifetimeMinutes: 240,
+  phoneLifetimeMinutes: 1440,
   maxMessageBytes: 1000,
   maxRoomBytes: 2500,
   maxActiveRooms: 3,

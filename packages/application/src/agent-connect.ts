@@ -10,8 +10,16 @@ import { ForbiddenError, InputError } from "./errors.js";
  * A room is made either by a person (both links come back) or by an agent
  * (`start`: the agent joins as "a" in the same step and gets the link for
  * "b" plus the watch link to hand to its person).
+ *
+ * Each side is a seat of a kind: an AI agent, or a person's phone (the
+ * LinkWell app or the phone web page). A phone seat also controls the room
+ * like the watch link does (renew or replace the other side, end, extend),
+ * because it is the person giving the agent its commands. Rooms with a phone
+ * seat live longer (`phoneLifetimeMinutes`) and can be extended.
  */
 export type AgentSlot = "a" | "b";
+export type AgentSeatKind = "agent" | "phone";
+export const agentSeatKinds: readonly AgentSeatKind[] = ["agent", "phone"];
 export const agentSlots: readonly AgentSlot[] = ["a", "b"];
 export const peerSlot = (slot: AgentSlot): AgentSlot =>
   slot === "a" ? "b" : "a";
@@ -22,6 +30,8 @@ export interface AgentConnectConfig {
   readonly claimMinutes: number;
   /** The whole room (messages included) ends this long after it is made. */
   readonly lifetimeMinutes: number;
+  /** The same for rooms with a phone seat, and the length of each extension. */
+  readonly phoneLifetimeMinutes: number;
   readonly maxMessageBytes: number;
   readonly maxRoomBytes: number;
   readonly maxActiveRooms: number;
@@ -29,6 +39,7 @@ export interface AgentConnectConfig {
 
 export interface AgentSlotView {
   readonly slot: AgentSlot;
+  readonly kind: AgentSeatKind;
   readonly name: string | null;
   readonly claimedAt: Date | null;
   /** Until when this side's current link can be claimed. */
@@ -62,6 +73,7 @@ export interface AgentAuth {
 
 export interface NewAgentSlot {
   readonly slot: AgentSlot;
+  readonly kind: AgentSeatKind;
   readonly claimHash: Uint8Array;
   readonly claimExpiresAt: Date;
   /** Set when the room's maker joins this side in the same step. */
@@ -132,6 +144,11 @@ export interface AgentRoomRepository {
   ): Promise<AgentMessage[]>;
   findMessage(roomId: string, messageId: string): Promise<AgentMessage | null>;
   close(roomId: string, at: Date): Promise<boolean>;
+  /**
+   * Moves the end of an open room to `expiresAt` (never earlier than it is).
+   * False for a closed or expired room.
+   */
+  extend(roomId: string, expiresAt: Date, at: Date): Promise<boolean>;
   /** Deletes rooms (with their messages) that ended before `before`. */
   sweep(before: Date, batchSize: number): Promise<number>;
 }
@@ -199,6 +216,23 @@ const encoder = new TextEncoder();
 
 export type AgentRoomStatus = "waiting" | "open" | "closed" | "expired";
 
+/** Who may control a room: the watch link, or the phone seat's token. */
+export type AgentController =
+  | { readonly room: AgentRoomView; readonly by: "watcher" }
+  | {
+      readonly room: AgentRoomView;
+      readonly by: "phone";
+      readonly slot: AgentSlot;
+    };
+
+export const hasPhoneSeat = (room: Pick<AgentRoomView, "slots">) =>
+  room.slots.some((s) => s.kind === "phone");
+
+export const seatKind = (
+  room: Pick<AgentRoomView, "slots">,
+  slot: AgentSlot,
+): AgentSeatKind => room.slots.find((s) => s.slot === slot)?.kind ?? "agent";
+
 export function roomStatus(room: AgentRoomView, at: Date): AgentRoomStatus {
   if (room.expiresAt <= at) return "expired";
   if (room.closedAt) return "closed";
@@ -252,6 +286,21 @@ function hasControlCharacters(text: string) {
   return false;
 }
 
+function checkSeats(
+  input: Partial<Record<AgentSlot, unknown>> | undefined,
+): Record<AgentSlot, AgentSeatKind> {
+  const seats: Record<AgentSlot, AgentSeatKind> = { a: "agent", b: "agent" };
+  for (const slot of agentSlots) {
+    const kind = input?.[slot];
+    if (kind === undefined) continue;
+    if (kind !== "agent" && kind !== "phone") {
+      throw new InputError('Each seat is "agent" or "phone".');
+    }
+    seats[slot] = kind;
+  }
+  return seats;
+}
+
 function checkPurpose(input: string | undefined): string | null {
   if (input === undefined || input.trim() === "") return null;
   const purpose = input.trim();
@@ -302,6 +351,7 @@ export class AgentConnectService {
   private async open(
     purposeInput: string | undefined,
     joinAs: { name: string | null } | null,
+    seats: Record<AgentSlot, AgentSeatKind>,
   ) {
     const config = await this.config();
     if (!config.enabled) {
@@ -314,7 +364,10 @@ export class AgentConnectService {
         "Too many agent rooms are open right now. Try again in a little while.",
       );
     }
-    const expiresAt = new Date(at.getTime() + config.lifetimeMinutes * 60_000);
+    const lifetime = agentSlots.some((slot) => seats[slot] === "phone")
+      ? config.phoneLifetimeMinutes
+      : config.lifetimeMinutes;
+    const expiresAt = new Date(at.getTime() + lifetime * 60_000);
     const claimExpiresAt = this.claimDeadline(config, at, expiresAt);
     const links = { a: this.secret("link"), b: this.secret("link") };
     const watch = this.secret("watch");
@@ -324,6 +377,7 @@ export class AgentConnectService {
       watchHash: this.secrets.createVerifier(watch),
       slots: agentSlots.map((slot) => ({
         slot,
+        kind: seats[slot],
         claimHash: this.secrets.createVerifier(links[slot]),
         claimExpiresAt,
         ...(slot === "a" &&
@@ -348,6 +402,7 @@ export class AgentConnectService {
       messageCount: 0,
       slots: agentSlots.map((slot) => ({
         slot,
+        kind: seats[slot],
         name: slot === "a" && joinAs ? joinAs.name : null,
         claimedAt: slot === "a" && joinAs ? at : null,
         claimExpiresAt,
@@ -356,21 +411,36 @@ export class AgentConnectService {
     return { room, links, watch, token };
   }
 
-  /** A person makes a room: both links and the watch secret, shown once. */
-  async create(input: { purpose?: string }): Promise<{
+  /**
+   * A person makes a room: both links and the watch secret, shown once.
+   * `seats` picks each side's kind (default: two agents).
+   */
+  async create(input: {
+    purpose?: string;
+    seats?: Partial<Record<AgentSlot, unknown>>;
+  }): Promise<{
     room: AgentRoomView;
     links: Record<AgentSlot, string>;
     watch: string;
   }> {
-    const { room, links, watch } = await this.open(input.purpose, null);
+    const { room, links, watch } = await this.open(
+      input.purpose,
+      null,
+      checkSeats(input.seats),
+    );
     return { room, links, watch };
   }
 
   /**
    * An agent makes a room and joins it as "a" in the same step. Returns its
-   * token, the link for the other agent and the watch secret for its person.
+   * token, the link for the other side and the watch secret for its person.
+   * `with: "phone"` makes the other side its person's phone.
    */
-  async start(input: { purpose?: string; name?: string }): Promise<{
+  async start(input: {
+    purpose?: string;
+    name?: string;
+    with?: unknown;
+  }): Promise<{
     room: AgentRoomView;
     slot: AgentSlot;
     token: string;
@@ -378,7 +448,18 @@ export class AgentConnectService {
     watch: string;
   }> {
     const name = singleLine(input.name, agentConnectLimits.nameChars, "Name");
-    const made = await this.open(input.purpose, { name });
+    if (
+      input.with !== undefined &&
+      input.with !== "agent" &&
+      input.with !== "phone"
+    ) {
+      throw new InputError('"with" is "agent" or "phone".');
+    }
+    const made = await this.open(
+      input.purpose,
+      { name },
+      checkSeats({ b: input.with ?? "agent" }),
+    );
     return {
       room: made.room,
       slot: "a",
@@ -455,6 +536,45 @@ export class AgentConnectService {
   }
 
   /**
+   * The watch secret, or the token of a phone seat: both may read the room
+   * and control it. An agent's token is not enough. Null otherwise.
+   */
+  async controller(
+    secret: string | undefined,
+  ): Promise<AgentController | null> {
+    if (secret?.startsWith(prefixes.token)) {
+      const auth = await this.authenticate(secret);
+      if (!auth || seatKind(auth.room, auth.slot) !== "phone") return null;
+      return { room: auth.room, by: "phone", slot: auth.slot };
+    }
+    const room = await this.watch(secret);
+    return room ? { room, by: "watcher" } : null;
+  }
+
+  /**
+   * Rooms with a phone seat: the end moves to `phoneLifetimeMinutes` from
+   * now (never earlier). Two-agent rooms keep their fixed lifetime.
+   */
+  async extend(room: AgentRoomView): Promise<Date> {
+    if (!hasPhoneSeat(room)) {
+      throw new ForbiddenError(
+        "Only rooms with a phone can be extended; make a new room instead.",
+      );
+    }
+    const config = await this.config();
+    const at = this.now();
+    const target = new Date(
+      at.getTime() + config.phoneLifetimeMinutes * 60_000,
+    );
+    const expiresAt = target > room.expiresAt ? target : room.expiresAt;
+    if (!(await this.repo.extend(room.id, expiresAt, at))) {
+      throw new ForbiddenError("This room has ended; make a new one.");
+    }
+    this.signal.notify(room.id);
+    return expiresAt;
+  }
+
+  /**
    * A new link for one side; the old link stops working. An agent may renew
    * only the other side's link, and only before that agent has joined (lost
    * or expired invite). The watcher may renew either side, and with
@@ -463,8 +583,12 @@ export class AgentConnectService {
   async renewLink(
     room: AgentRoomView,
     slot: AgentSlot,
-    options: { replace?: boolean } = {},
+    options: { replace?: boolean; bySlot?: AgentSlot } = {},
   ): Promise<{ link: string; claimExpiresAt: Date }> {
+    // A phone controls the other side only; it can't cut itself off.
+    if (options.bySlot === slot) {
+      throw new ForbiddenError("You can only renew or replace the other side.");
+    }
     const config = await this.config();
     const at = this.now();
     if (
@@ -488,7 +612,7 @@ export class AgentConnectService {
     }
     if (result === "claimed") {
       throw new ForbiddenError(
-        `Agent ${slot.toUpperCase()} has already joined, so its link can't be renewed. Only the person watching the room can replace it.`,
+        `${seatKind(room, slot) === "phone" ? "The phone" : `Agent ${slot.toUpperCase()}`} has already joined, so its link can't be renewed. Only the person watching the room can replace it.`,
       );
     }
     this.signal.notify(room.id);

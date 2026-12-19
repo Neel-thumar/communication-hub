@@ -341,3 +341,53 @@ test("concurrent sends never overshoot the room cap, and a raced retry stores on
     await pool.end();
   }
 });
+
+test("seat kinds are stored (agent by default) and extend only moves an open room's end later", () =>
+  inRolledBackTransaction(async (repo) => {
+    const watch = h();
+    const id = await repo.create({
+      purpose: null,
+      watchHash: watch,
+      slots: [
+        {
+          slot: "a",
+          kind: "agent",
+          claimHash: h(),
+          claimExpiresAt: later(60_000),
+        },
+        {
+          slot: "b",
+          kind: "phone",
+          claimHash: h(),
+          claimExpiresAt: later(60_000),
+        },
+      ],
+      at,
+      expiresAt: later(3600_000),
+    });
+    const room = await repo.findByWatch(watch, at);
+    assert.deepEqual(
+      room.slots.map((s) => s.kind),
+      ["agent", "phone"],
+    );
+    const plain = await makeRoom(repo);
+    const plainRoom = await repo.findByWatch(plain.hashes.watch, at);
+    assert.deepEqual(
+      plainRoom.slots.map((s) => s.kind),
+      ["agent", "agent"],
+    );
+
+    assert.equal(await repo.extend(id, later(24 * 3600_000), at), true);
+    assert.equal(
+      (await repo.findByWatch(watch, at)).expiresAt.getTime(),
+      later(24 * 3600_000).getTime(),
+    );
+    // Never earlier than it is.
+    assert.equal(await repo.extend(id, later(60_000), at), true);
+    assert.equal(
+      (await repo.findByWatch(watch, at)).expiresAt.getTime(),
+      later(24 * 3600_000).getTime(),
+    );
+    assert.equal(await repo.close(id, at), true);
+    assert.equal(await repo.extend(id, later(48 * 3600_000), at), false);
+  }));

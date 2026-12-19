@@ -97,6 +97,8 @@ export interface ServerOptions {
     | "start"
     | "startTicket"
     | "checkStartTicket"
+    | "controller"
+    | "extend"
     | "inspectLink"
     | "claim"
     | "authenticate"
@@ -133,6 +135,11 @@ export interface ServerOptions {
   /** Without limiters nothing is rate limited (used by most unit tests). */
   limits?: RateLimits;
   trustedProxyHops?: number;
+  /**
+   * Signing-certificate fingerprints of the LinkWell Android app. When set,
+   * `/.well-known/assetlinks.json` lets the app open phone links directly.
+   */
+  androidAppFingerprints?: readonly string[];
   consoleRoot?: string;
   readOperations?: () => Promise<OperationsResponse>;
   logger?: boolean;

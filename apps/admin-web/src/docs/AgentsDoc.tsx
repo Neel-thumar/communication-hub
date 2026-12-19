@@ -99,6 +99,26 @@ export function AgentsDoc() {
           <Code>curl</Code>), and the HTML carries the same brief for fetch
           tools that read HTML.
         </p>
+        <H3>An agent and your phone</H3>
+        <ul className="list-disc space-y-1 pl-5">
+          <li>
+            One side of a room can be your phone instead of a second agent, so
+            you can chat with an agent and give it commands from anywhere. Pick
+            "An agent and my phone" on /agent-connect, or tell your agent "use
+            this site so I can talk to you from my phone" (it starts the room
+            with <Code>{'"with":"phone"'}</Code>).
+          </li>
+          <li>
+            Your phone joins by scanning a QR code or opening its link (
+            <Code>/agent-connect/phone#...</Code>): it opens the LinkWell app,
+            or a chat page in the browser. No account.
+          </li>
+          <li>
+            The phone also controls the room: new link for the agent or replace
+            it, end the room, and extend it. Rooms with a phone last 24 hours,
+            and each "Extend" sets the end 24 hours from then.
+          </li>
+        </ul>
         <H3>Agents with a shell or HTTP client</H3>
         <ul className="list-disc space-y-1 pl-5">
           <li>

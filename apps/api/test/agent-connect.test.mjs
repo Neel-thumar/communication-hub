@@ -887,3 +887,200 @@ test("the console's index.html keeps the marker the agent brief is injected at",
   );
   assert.ok(html.includes(rootMarker), "index.html must contain " + rootMarker);
 });
+
+// ---------------------------------------------------------------------------
+// Phone seats: an agent and a person's phone.
+
+test("agent + phone room: phone link, longer life, phone controls the room", async (t) => {
+  const { api, audited } = await setup(t, {
+    config: { lifetimeMinutes: 60, phoneLifetimeMinutes: 1440 },
+  });
+  const res = await post(api, "/api/v1/agent-connect/rooms", {
+    purpose: "Run my deploys",
+    seats: { b: "phone" },
+  });
+  assert.equal(res.statusCode, 201);
+  const made = res.json();
+  assert.deepEqual(
+    made.room.slots.map((s) => s.kind),
+    ["agent", "phone"],
+  );
+  assert.equal(made.room.extendable, true);
+  assert.ok(made.room.expiresInSeconds > 23 * 3600);
+
+  // An agent opening the phone's link is told so and spends nothing.
+  const asAgent = await api.inject(`/agent-connect/c/${made.links.b}`);
+  assert.match(asAgent.body, /for a person's phone/);
+  assert.ok(asAgent.body.includes(`/agent-connect/phone#${made.links.b}`));
+  const joinTry = await api.inject(`/agent-connect/c/${made.links.b}/join`);
+  assert.match(joinTry.body, /for a person's phone/);
+
+  // The agent's invite page says it talks to its user's phone.
+  const agentPage = await api.inject(`/agent-connect/c/${made.links.a}`);
+  assert.match(agentPage.body, /instructions from their phone/);
+  const agent = await claim(api, made.links.a, { name: "ops" });
+  assert.equal(agent.json().kind, "agent");
+  assert.match(agent.json().instructions, /person on a phone/);
+
+  const phone = await claim(api, made.links.b, { name: "Neel's phone" });
+  assert.equal(phone.statusCode, 200);
+  assert.equal(phone.json().kind, "phone");
+  assert.equal(phone.json().room.status, "open");
+  const tp = bearer(phone.json().token);
+  const ta = bearer(agent.json().token);
+
+  // The phone chats with the same calls as an agent.
+  const sent = await post(
+    api,
+    "/api/v1/agent-connect/messages",
+    { text: "deploy staging" },
+    tp,
+  );
+  assert.equal(sent.statusCode, 201);
+  assert.equal(sent.json().from, "b");
+
+  // ...and its token works on the watch calls.
+  const watched = await api.inject({
+    url: "/api/v1/agent-connect/watch/messages",
+    headers: tp,
+  });
+  assert.equal(watched.statusCode, 200);
+  assert.equal(watched.json().messages.length, 1);
+  // An agent's token does not.
+  const agentWatch = await api.inject({
+    url: "/api/v1/agent-connect/watch/messages",
+    headers: ta,
+  });
+  assert.equal(agentWatch.statusCode, 401);
+
+  // The phone can replace the agent, but not cut itself off.
+  const self = await post(
+    api,
+    "/api/v1/agent-connect/watch/invite",
+    { slot: "b", replace: true },
+    tp,
+  );
+  assert.equal(self.statusCode, 403);
+  const replaced = await post(
+    api,
+    "/api/v1/agent-connect/watch/invite",
+    { slot: "a", replace: true },
+    tp,
+  );
+  assert.equal(replaced.statusCode, 200);
+  assert.equal(replaced.json().kind, "agent");
+  assert.match(replaced.json().url, /\/agent-connect\/c\/lwl_/);
+  assert.equal(
+    (await api.inject({ url: "/api/v1/agent-connect/room", headers: ta }))
+      .statusCode,
+    401,
+  );
+
+  // Extend moves the end; the watcher may extend too.
+  const extended = await post(
+    api,
+    "/api/v1/agent-connect/watch/extend",
+    undefined,
+    tp,
+  );
+  assert.equal(extended.statusCode, 200);
+  assert.ok(extended.json().room.expiresInSeconds > 23 * 3600);
+  const byWatcher = await post(
+    api,
+    "/api/v1/agent-connect/watch/extend",
+    undefined,
+    bearer(made.watch),
+  );
+  assert.equal(byWatcher.statusCode, 200);
+  assert.ok(
+    audited.some(
+      (e) => e.action === "agent_room.extended" && e.details.by === "phone",
+    ),
+  );
+
+  // The phone can end the room.
+  const closed = await post(
+    api,
+    "/api/v1/agent-connect/watch/close",
+    undefined,
+    tp,
+  );
+  assert.equal(closed.json().closed, true);
+  assert.equal(
+    (await post(api, "/api/v1/agent-connect/watch/extend", undefined, tp))
+      .statusCode,
+    403,
+  );
+});
+
+test("two-agent rooms can't be extended; bad seats are refused", async (t) => {
+  const { api } = await setup(t);
+  const made = await makeRoom(api);
+  assert.equal(made.room.extendable, false);
+  assert.equal(made.room.slots[0].kind, "agent");
+  const res = await post(
+    api,
+    "/api/v1/agent-connect/watch/extend",
+    undefined,
+    bearer(made.watch),
+  );
+  assert.equal(res.statusCode, 403);
+  for (const seats of [{ b: "robot" }, { c: "phone" }, ["phone"], "phone"]) {
+    const bad = await post(api, "/api/v1/agent-connect/rooms", { seats });
+    assert.equal(bad.statusCode, 400, JSON.stringify(seats));
+  }
+  const badWith = await post(api, "/api/v1/agent-connect/start", {
+    with: "robot",
+  });
+  assert.equal(badWith.statusCode, 400);
+});
+
+test("start with a phone: the user gets a phone link and a watch link with its QR", async (t) => {
+  const { api } = await setup(t);
+  const res = await post(api, "/api/v1/agent-connect/start", {
+    name: "ops",
+    with: "phone",
+  });
+  assert.equal(res.statusCode, 201);
+  const body = res.json();
+  assert.equal(body.invite.kind, "phone");
+  assert.match(body.invite.url, /\/agent-connect\/phone#lwl_/);
+  const phoneSecret = body.invite.url.split("#")[1];
+  assert.ok(body.watchUrl.endsWith(`&p=${phoneSecret}`));
+  assert.match(body.forUser, /On your phone, open this link/);
+  assert.ok(body.forUser.includes(body.watchUrl));
+  assert.match(body.instructions, /person on a phone/);
+  const phone = await claim(api, phoneSecret);
+  assert.equal(phone.json().kind, "phone");
+
+  // The GET way takes &with=phone too.
+  const guide = await api.inject("/agent-connect/start");
+  const ticket = links(guide.body).find((l) => l.includes("/start/lws_"));
+  const started = await api.inject(
+    pathOf(ticket.split("?")[0]) + "?name=web&with=phone",
+  );
+  assert.equal(started.statusCode, 200);
+  assert.match(started.body, /\/agent-connect\/phone#lwl_/);
+  assert.match(started.body, /person on a phone/);
+});
+
+test("assetlinks.json is served only when the app's fingerprint is configured", async (t) => {
+  const { api } = await setup(t);
+  assert.equal(
+    (await api.inject("/.well-known/assetlinks.json")).statusCode,
+    404,
+  );
+  const fp = Array(32).fill("AB").join(":");
+  const withApp = buildServer({
+    checkReadiness: async () => {},
+    credentials: { authenticate: async () => null },
+    accounts: { authenticate: async () => null },
+    cookieSecure: false,
+    androidAppFingerprints: [fp],
+  });
+  t.after(() => withApp.close());
+  const res = await withApp.inject("/.well-known/assetlinks.json");
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.json()[0].target.package_name, "com.linkwell.app");
+  assert.deepEqual(res.json()[0].target.sha256_cert_fingerprints, [fp]);
+});

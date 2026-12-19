@@ -1,5 +1,6 @@
 import type {
   AgentAuth,
+  AgentSeatKind,
   AgentMessage,
   AgentRoomRepository,
   AgentRoomView,
@@ -18,6 +19,7 @@ interface RoomRow {
   message_count: number;
   slots: {
     slot: AgentSlot;
+    kind: AgentSeatKind | null;
     name: string | null;
     claimed_at: string | null;
     claim_expires_at: string;
@@ -39,7 +41,7 @@ const slotDeadline = "COALESCE(s.claim_expires_at, r.claim_expires_at)";
 // The room with its sides as one row (sides ordered a, b).
 const roomColumns = `r.id, r.purpose, r.created_at, r.expires_at, r.closed_at,
   r.bytes_used::text AS bytes_used, r.message_count,
-  (SELECT json_agg(json_build_object('slot', s.slot, 'name', s.name,
+  (SELECT json_agg(json_build_object('slot', s.slot, 'kind', s.kind, 'name', s.name,
                      'claimed_at', s.claimed_at,
                      'claim_expires_at', ${slotDeadline}) ORDER BY s.slot)
    FROM public.agent_room_slots s WHERE s.room_id = r.id) AS slots`;
@@ -57,6 +59,7 @@ function toRoom(row: RoomRow): AgentRoomView {
     messageCount: row.message_count,
     slots: (row.slots ?? []).map((s) => ({
       slot: s.slot,
+      kind: s.kind ?? "agent",
       name: s.name,
       claimedAt: s.claimed_at ? new Date(s.claimed_at) : null,
       claimExpiresAt: new Date(s.claim_expires_at),
@@ -95,6 +98,7 @@ export class PostgresAgentRoomRepository implements AgentRoomRepository {
   ): Promise<string> {
     const slots = input.slots.map((s) => ({
       slot: s.slot,
+      kind: s.kind,
       claim_hash: Buffer.from(s.claimHash).toString("hex"),
       claim_expires_at: s.claimExpiresAt.toISOString(),
       token_hash: s.claimed
@@ -113,12 +117,12 @@ export class PostgresAgentRoomRepository implements AgentRoomRepository {
          VALUES ($1, $2, $3, $4, $5) RETURNING id),
        s AS (
          INSERT INTO public.agent_room_slots
-           (room_id, slot, claim_hash, claim_expires_at, token_hash, name, claimed_at)
-         SELECT r.id, v.slot, decode(v.claim_hash, 'hex'), v.claim_expires_at,
+           (room_id, slot, kind, claim_hash, claim_expires_at, token_hash, name, claimed_at)
+         SELECT r.id, v.slot, COALESCE(v.kind, 'agent'), decode(v.claim_hash, 'hex'), v.claim_expires_at,
                 decode(v.token_hash, 'hex'), v.name,
                 CASE WHEN v.claimed THEN $3::timestamptz END
          FROM r, json_to_recordset($6::json) AS v (
-           slot text, claim_hash text, claim_expires_at timestamptz,
+           slot text, kind text, claim_hash text, claim_expires_at timestamptz,
            token_hash text, name text, claimed boolean))
        SELECT id FROM r`,
       [
@@ -329,6 +333,15 @@ export class PostgresAgentRoomRepository implements AgentRoomRepository {
       `UPDATE public.agent_rooms SET closed_at = $2
        WHERE id = $1 AND closed_at IS NULL AND expires_at > $2`,
       [roomId, at],
+    );
+    return rowCount === 1;
+  }
+
+  async extend(roomId: string, expiresAt: Date, at: Date): Promise<boolean> {
+    const { rowCount } = await this.client.query(
+      `UPDATE public.agent_rooms SET expires_at = GREATEST(expires_at, $2)
+       WHERE id = $1 AND closed_at IS NULL AND expires_at > $3`,
+      [roomId, expiresAt, at],
     );
     return rowCount === 1;
   }

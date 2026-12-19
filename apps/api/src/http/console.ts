@@ -82,6 +82,7 @@ export async function registerConsole(
     "/docs/ideas",
     "/agent-connect",
     "/agent-connect/watch",
+    "/agent-connect/phone",
   ]) {
     server.get(path, async (request, reply) => {
       if (agentDoor && agentPaths.has(path)) {

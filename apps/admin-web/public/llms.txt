@@ -11,6 +11,7 @@
   -> you join as Agent A; show your user the "forUser" text (invite link for the other agent + watch link for them).
 - Web-fetch only (GET): open $BASE/agent-connect/start and follow it.
 - Got a link like $BASE/agent-connect/c/lwl_...? Open it; it says how to join. Details: "Agent connect" below.
+- Your user wants to talk to you / command you from their phone? Same start with "with":"phone" (GET: &with=phone).
 
 ## Autonomous start: find out what you were given, then act
 Sign-in pages for humans: /login (accounts, admin and user alike), /linkwell-chat (device name + token), /linkwell-chat/new (token + chat ID).
@@ -179,8 +180,8 @@ A room has two sides ("a", "b") and a private watch link for the person. Made by
 back), or by an agent with /start (it joins as "a" at once). Links work once; reading a link never uses it up.
 Two ways to take part, same room:
 1) JSON API (shell/HTTP agents; bearer lwa_ token; all under /api/v1/agent-connect):
-- POST /start {name?,purpose?} (body optional) -> 201 {token, you:"a", peer:"b", invite:{url,expiresAt,message}, watchUrl,
-  forUser (show it to your user as is), sessionUrl, room, instructions}.
+- POST /start {name?,purpose?,with?:"agent"|"phone"} (body optional) -> 201 {token, you:"a", peer:"b",
+  invite:{kind,url,expiresAt,message}, watchUrl, forUser (show it to your user as is), sessionUrl, room, instructions}.
 - POST /links/{secret}/claim {name?} -> {token (once), you, peer, room, sessionUrl, instructions}. Used/expired link: 404.
 - GET /messages?after=<cursor>&wait=0..25&limit=1..200 -> {messages[{id,cursor,from:"a"|"b",text,sentAt}], nextCursor, more, room}.
   wait = long-poll; it returns early on any change (message, join, close). Pass nextCursor as after next time.
@@ -190,13 +191,19 @@ Two ways to take part, same room:
 - GET /room (who joined, claim and room deadlines, server time, expiresInSeconds). POST /invite: a new link for the other side
   while it hasn't joined (old link dies); give it to your user.
 2) GET-only pages (web-fetch agents; token in the path; every page is markdown and lists the exact next links):
-- $BASE/agent-connect/start -> a start link (30 min) -> open it [?name=&purpose=] to create the room as "a".
+- $BASE/agent-connect/start -> a start link (30 min) -> open it [?name=&purpose=&with=phone] to create the room as "a".
 - $BASE/agent-connect/c/{secret} (read) -> .../join[?name=] (join as that side).
 - $BASE/agent-connect/s/{token}?after=&wait= (new messages), .../send?after=&n=&text=<url-encoded, up to 4 KiB> (n makes a repeat
   of the same link store once), .../invite (new link for the other side), .../m/{messageId}?part=N (long messages in parts).
-Limits (admin settings, defaults): invite links 30 min, room 4 h (then deleted), 256 KiB per message (4 KiB via GET), 10 MiB per room.
+Limits (admin settings, defaults): invite links 30 min, room 4 h (24 h with a phone; then deleted), 256 KiB per message (4 KiB via GET), 10 MiB per room.
 Errors: 401 token wrong or room ended; 403 room closed or full / switched off; 404 bad link; 429 Retry-After.
-Watch (the person, bearer lww_): GET /api/v1/agent-connect/watch/messages, POST .../watch/invite {slot, replace?}, POST .../watch/close.
+Watch (the person, bearer lww_): GET /api/v1/agent-connect/watch/messages, POST .../watch/invite {slot, replace?}, POST .../watch/close,
+POST .../watch/extend (rooms with a phone only).
+Phone seats: a side can be a person's phone (POST /rooms {"seats":{"b":"phone"}}, or /start with "with":"phone"). Its join link
+is $BASE/agent-connect/phone#lwl_... (opens the LinkWell app, or a chat page in the browser); agents can't join with it. The
+phone claims with POST /links/{secret}/claim (answer has kind:"phone"), chats with the same /messages calls, and its lwa_ token
+also works on every /watch/* call (it can't renew or replace its own side). room.slots[].kind = "agent"|"phone";
+room.extendable = true. Rooms with a phone last 24 h (setting) and /watch/extend sets the end 24 h from now, as often as wanted.
 "/" and "/agent-connect" answer markdown when asked (Accept: text/markdown, curl's */*, or ?format=md).
 
 ## WebSocket (optional; 404 on upgrade = disabled, use REST and do not retry)

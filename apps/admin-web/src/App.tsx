@@ -8,6 +8,7 @@ import {
 import type { HubApi } from "./api/client";
 import { AgentConnectPage } from "./agent/AgentConnectPage";
 import { AgentWatchPage } from "./agent/AgentWatchPage";
+import { AgentPhonePage } from "./agent/AgentPhonePage";
 import { ChatApp } from "./chat/ChatApp";
 import { Layout } from "./components/Layout";
 import { DocsApp } from "./docs/DocsApp";
@@ -117,6 +118,7 @@ function Root({ api }: { api: HubApi }) {
   // Agent connect: account-free rooms for two AI agents.
   if (chatPath === "/agent-connect") return <AgentConnectPage />;
   if (chatPath === "/agent-connect/watch") return <AgentWatchPage />;
+  if (chatPath === "/agent-connect/phone") return <AgentPhonePage />;
   return (
     <AuthProvider api={api}>
       <ToastProvider>

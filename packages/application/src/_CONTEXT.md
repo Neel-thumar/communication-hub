@@ -20,7 +20,8 @@ Purpose: Define device, credential, and admin operations independently of Postgr
 
 ### agent-connect.ts
 
-- Exposes: `AgentConnectService` (`create` for a person, `start` for an agent that joins as "a", `startTicket`/`checkStartTicket`, `inspectLink`, `claim`, `authenticate`, `watch`, `renewLink`, `send`, `read`, `message`, `close`, `sweep`, `settings`), the `AgentRoomRepository` port, `RoomSignal`, `roomStatus`, `peerSlot`, `utf8Bytes`, `agentConnectLimits`, `AgentConnectConfig`.
+- Exposes: `AgentConnectService` (`create` for a person (with `seats`), `start` for an agent that joins as "a" (with `with`), `startTicket`/`checkStartTicket`, `inspectLink`, `claim`, `authenticate`, `watch`, `controller`, `extend`, `renewLink`, `send`, `read`, `message`, `close`, `sweep`, `settings`), the `AgentRoomRepository` port, `RoomSignal`, `roomStatus`, `peerSlot`, `seatKind`, `hasPhoneSeat`, `AgentSeatKind`, `AgentController`, `utf8Bytes`, `agentConnectLimits`, `AgentConnectConfig`.
+- How: Seats are `agent` or `phone`. A room with a phone seat lives `phoneLifetimeMinutes` and `extend` sets its end that far from now (never earlier; two-agent rooms refuse). `controller(secret)` accepts the watch secret or a phone seat's token (never an agent's), so the phone controls the room like the watch link; `renewLink(..., {bySlot})` stops a phone renewing or replacing itself.
 - How: Secrets are `lwl_` (link), `lwa_` (agent token), `lww_` (watch) + 43 base64url chars; a wrong prefix or shape is refused before any lookup; only `createVerifier` hashes are stored. Start tickets (`lws_<exp>.<16>.<32>`) are stateless HMAC-signed and expire in 30 min; nothing is stored until one is used. Each side has its own claim deadline, capped by the room's end.
 - How: `read` subscribes to `RoomSignal` BEFORE each query, so nothing landing in between is missed. A plain wait ends on any room change (message, join, renewal, close); with `waitFor` only a message from that side ends it (send-and-wait). Pages stop at `maxBytes` (default 2 MiB, always at least one message).
 - How: `send` with an `idempotencyKey` stores `key:digest(text)`: the same key and text returns the first message (`duplicate`), a different text is a new message. `renewLink`: an agent may renew only an unclaimed side; the watcher may also `replace` a joined agent (its token dies).
@@ -46,7 +47,7 @@ Purpose: Define device, credential, and admin operations independently of Postgr
 ### settings.ts
 
 - Does: Platform flags as data. `settingDefinitions` is the registry (key, group, type boolean/integer/text, default, range, label, description); the DB stores values only. `SettingsService`: `get(key)` (cached 5 s per process; an invalid or missing row reads as the default; a DB failure keeps the last known value), `publicConfig`, `list` (fresh), `update(actorId, {key: value})` (validates the whole batch, saves together, returns only real changes for the audit trail).
-- Also: groups are access, limits, features, agents (the `agent_connect.*` flags: on/off, claim minutes, lifetime minutes, max message KiB, room MiB, open rooms) and maintenance; a new group also needs `SettingGroup` in `@hub/contracts` and an entry in the console's `SettingsPage` groups.
+- Also: groups are access, limits, features, agents (the `agent_connect.*` flags: on/off, claim minutes, lifetime minutes, phone room lifetime minutes, max message KiB, room MiB, open rooms) and maintenance; a new group also needs `SettingGroup` in `@hub/contracts` and an entry in the console's `SettingsPage` groups.
 - Careful: Cache is per process, so another API replica sees a change within about 5 s. Adding a flag needs no migration (a missing row = default). Never put secrets in a setting.
 
 ### accounts.ts

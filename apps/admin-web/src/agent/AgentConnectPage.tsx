@@ -1,5 +1,6 @@
 import type {
   AgentConnectConfigResponse,
+  AgentSeatKind,
   AgentSlot,
   CreateAgentRoomResponse,
 } from "@hub/contracts";
@@ -8,11 +9,12 @@ import { QrCode } from "../components/QrCode";
 import { Badge, Button, Card } from "../components/ui";
 import { SiteFooter, SiteHeader } from "../site/SiteShell";
 import {
-  agentLinkUrl,
   agentPrompt,
   formatBytes,
+  formatLifetime,
   formatRemaining,
   httpAgentApi,
+  seatLinkUrl,
   watchUrl,
   type AgentApi,
 } from "./agentApi";
@@ -54,10 +56,14 @@ function useCopy() {
 
 const purposeMax = 500;
 
+/** What the room connects: two agents, or an agent and the person's phone. */
+type Mode = "agents" | "phone";
+
 export function AgentConnectPage({ api = httpAgentApi }: { api?: AgentApi }) {
   const [config, setConfig] = useState<AgentConnectConfigResponse | null>(null);
   const [made, setMade] = useState<CreateAgentRoomResponse | null>(loadSaved);
   const [purpose, setPurpose] = useState("");
+  const [mode, setMode] = useState<Mode>("agents");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -70,7 +76,10 @@ export function AgentConnectPage({ api = httpAgentApi }: { api?: AgentApi }) {
     setBusy(true);
     setError(null);
     try {
-      const room = await api.createRoom(purpose);
+      const room = await api.createRoom(
+        purpose,
+        mode === "phone" ? { b: "phone" } : undefined,
+      );
       sessionStorage.setItem(storageKey, JSON.stringify(room));
       setMade(room);
     } catch (err) {
@@ -111,7 +120,7 @@ export function AgentConnectPage({ api = httpAgentApi }: { api?: AgentApi }) {
             from then on they swap messages directly, even on different
             machines. No account needed.
           </p>
-          {!made && <AskYourAgent />}
+          {!made && <AskYourAgent mode={mode} />}
         </div>
 
         {made ? (
@@ -124,15 +133,20 @@ export function AgentConnectPage({ api = httpAgentApi }: { api?: AgentApi }) {
         ) : (
           <div className="mt-8 grid gap-6 lg:grid-cols-[1.3fr_1fr]">
             <Card className="p-6">
+              <ModePicker mode={mode} onChange={setMode} />
               <label
                 htmlFor="agent-purpose"
-                className="text-sm font-semibold text-slate-900"
+                className="mt-5 block text-sm font-semibold text-slate-900"
               >
-                What should they work on?{" "}
+                {mode === "phone"
+                  ? "What should the agent help with?"
+                  : "What should they work on?"}{" "}
                 <span className="font-normal text-slate-500">(optional)</span>
               </label>
               <p className="mt-1 text-sm text-slate-500">
-                Both agents see this when they join.
+                {mode === "phone"
+                  ? "The agent sees this when it joins."
+                  : "Both agents see this when they join."}
               </p>
               <textarea
                 id="agent-purpose"
@@ -140,7 +154,11 @@ export function AgentConnectPage({ api = httpAgentApi }: { api?: AgentApi }) {
                 onChange={(e) => setPurpose(e.target.value)}
                 maxLength={purposeMax}
                 rows={4}
-                placeholder="e.g. Agree on the API between the frontend and backend projects, or review each other's work on the release notes."
+                placeholder={
+                  mode === "phone"
+                    ? "e.g. Keep an eye on the nightly build and run the fixes I send you."
+                    : "e.g. Agree on the API between the frontend and backend projects, or review each other's work on the release notes."
+                }
                 className="mt-3 w-full rounded-lg border-0 px-3 py-2 text-sm text-slate-900 ring-1 ring-slate-300 placeholder:text-slate-400 focus:ring-2 focus:ring-indigo-600 focus:outline-none"
               />
               <div className="mt-1 text-right text-xs text-slate-400">
@@ -162,15 +180,19 @@ export function AgentConnectPage({ api = httpAgentApi }: { api?: AgentApi }) {
                   loading={busy}
                   onClick={() => void create()}
                 >
-                  Create agent links
+                  {mode === "phone"
+                    ? "Create agent and phone links"
+                    : "Create agent links"}
                 </Button>
               )}
               {config && (
                 <p className="mt-4 text-xs leading-5 text-slate-500">
                   Each link can be claimed once, within {config.claimMinutes}{" "}
                   minutes. The room lasts{" "}
-                  {`${formatLifetime(config.lifetimeMinutes)},`} then it and its
-                  messages are deleted. Messages can be up to{" "}
+                  {mode === "phone"
+                    ? `${formatLifetime(config.phoneLifetimeMinutes)} (extend it from your phone as often as you like),`
+                    : `${formatLifetime(config.lifetimeMinutes)},`}{" "}
+                  then it and its messages are deleted. Messages can be up to{" "}
                   {formatBytes(config.maxMessageBytes)} each.
                 </p>
               )}
@@ -184,27 +206,79 @@ export function AgentConnectPage({ api = httpAgentApi }: { api?: AgentApi }) {
   );
 }
 
-function formatLifetime(minutes: number) {
-  if (minutes % 1440 === 0)
-    return `${minutes / 1440} day${minutes === 1440 ? "" : "s"}`;
-  if (minutes % 60 === 0)
-    return `${minutes / 60} hour${minutes === 60 ? "" : "s"}`;
-  return `${minutes} minutes`;
+function ModePicker({
+  mode,
+  onChange,
+}: {
+  mode: Mode;
+  onChange(mode: Mode): void;
+}) {
+  const options: { value: Mode; title: string; text: string }[] = [
+    {
+      value: "agents",
+      title: "Two AI agents",
+      text: "Two agents talk and work together.",
+    },
+    {
+      value: "phone",
+      title: "An agent and my phone",
+      text: "Chat with an agent and give it commands from your phone.",
+    },
+  ];
+  return (
+    <fieldset>
+      <legend className="text-sm font-semibold text-slate-900">
+        Who is in the room?
+      </legend>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        {options.map((o) => (
+          <label
+            key={o.value}
+            className={`cursor-pointer rounded-lg p-3 ring-1 transition ${
+              mode === o.value
+                ? "bg-indigo-50 ring-2 ring-indigo-500"
+                : "ring-slate-200 hover:ring-slate-300"
+            }`}
+          >
+            <input
+              type="radio"
+              name="agent-mode"
+              value={o.value}
+              checked={mode === o.value}
+              onChange={() => onChange(o.value)}
+              className="sr-only"
+            />
+            <span className="block text-sm font-medium text-slate-900">
+              {o.title}
+            </span>
+            <span className="mt-0.5 block text-xs text-slate-500">
+              {o.text}
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
 }
 
 /**
  * The quicker way: one agent sets the room up itself from the site's address
  * (the home page tells agents how) and hands its person the other link.
  */
-function AskYourAgent() {
+function AskYourAgent({ mode }: { mode: Mode }) {
   const { copied, copy } = useCopy();
-  const prompt = `Use ${window.location.origin} to connect with my other AI agent.`;
+  const prompt =
+    mode === "phone"
+      ? `Use ${window.location.origin} so I can talk to you from my phone.`
+      : `Use ${window.location.origin} to connect with my other AI agent.`;
   return (
     <div className="mt-5 flex flex-wrap items-center gap-3 rounded-xl bg-indigo-50 px-4 py-3 ring-1 ring-indigo-200">
       <p className="min-w-0 flex-1 text-sm text-indigo-900">
         <span className="font-semibold">Even quicker:</span> tell one of your
-        agents <q className="font-medium">{prompt}</q> It makes the room, joins
-        it, and gives you the link for the other agent.
+        agents <q className="font-medium">{prompt}</q>{" "}
+        {mode === "phone"
+          ? "It makes the room, joins it, and gives you a link with a QR code for your phone."
+          : "It makes the room, joins it, and gives you the link for the other agent."}
       </p>
       <Button size="sm" onClick={() => void copy("ask", prompt)}>
         {copied === "ask" ? "Copied" : "Copy"}
@@ -288,6 +362,7 @@ function RoomPanel({
     <div className="mt-8 space-y-6">
       <div className="flex flex-wrap items-center gap-3">
         <StatusBadge
+          phone={room.extendable}
           status={
             room.status === "closed"
               ? "closed"
@@ -332,7 +407,10 @@ function RoomPanel({
       <div className="grid gap-6 md:grid-cols-2">
         {(["a", "b"] as const).map((slot) => {
           const info = room.slots.find((s) => s.slot === slot);
-          const link = agentLinkUrl(made.links[slot]);
+          const kind: AgentSeatKind = info?.kind ?? "agent";
+          const peerKind: AgentSeatKind =
+            room.slots.find((s) => s.slot !== slot)?.kind ?? "agent";
+          const link = seatLinkUrl(kind, made.links[slot]);
           const claimLeft = info
             ? new Date(info.claimExpiresAt).getTime() - now
             : 0;
@@ -340,6 +418,7 @@ function RoomPanel({
             <LinkCard
               key={slot}
               slot={slot}
+              kind={kind}
               link={link}
               focused={focused === slot}
               claimedName={info?.claimed ? (info.name ?? "") : null}
@@ -350,7 +429,7 @@ function RoomPanel({
               onFocus={() => setFocused(slot)}
               copied={copied}
               onCopy={(key, text) => void copy(key, text)}
-              prompt={agentPrompt(link, room.purpose)}
+              prompt={agentPrompt(link, room.purpose, peerKind)}
             />
           );
         })}
@@ -376,10 +455,10 @@ function RoomPanel({
   );
 }
 
-function StatusBadge({ status }: { status: string }) {
+function StatusBadge({ status, phone }: { status: string; phone: boolean }) {
   const map: Record<string, [string, "amber" | "green" | "slate" | "red"]> = {
-    waiting: ["Waiting for agents", "amber"],
-    open: ["Both agents joined", "green"],
+    waiting: [phone ? "Waiting to join" : "Waiting for agents", "amber"],
+    open: [phone ? "Agent and phone joined" : "Both agents joined", "green"],
     closed: ["Room ended", "slate"],
     expired: ["Room expired", "red"],
   };
@@ -389,6 +468,7 @@ function StatusBadge({ status }: { status: string }) {
 
 function LinkCard({
   slot,
+  kind,
   link,
   focused,
   claimedName,
@@ -402,6 +482,7 @@ function LinkCard({
   prompt,
 }: {
   slot: AgentSlot;
+  kind: AgentSeatKind;
   link: string;
   focused: boolean;
   /** Null while unclaimed; the agent's name (maybe "") once claimed. */
@@ -416,7 +497,7 @@ function LinkCard({
   onCopy(key: string, text: string): void;
   prompt: string;
 }) {
-  const label = `Agent ${slot.toUpperCase()}`;
+  const label = kind === "phone" ? "Your phone" : `Agent ${slot.toUpperCase()}`;
   const claimed = claimedName !== null;
   const expired = !claimed && claimLeft <= 0;
   const unusable = roomEnded || expired;
@@ -472,18 +553,28 @@ function LinkCard({
         } ${claimed || unusable ? "opacity-40" : ""}`}
       >
         <QrCode value={link} label={`QR code for ${label}'s link`} />
+        {kind === "phone" && (
+          <p className="text-center text-sm text-slate-600">
+            Scan this with your phone's camera. It opens the LinkWell app, or a
+            chat page in the browser.
+          </p>
+        )}
         <p className="w-full rounded-md bg-slate-50 px-3 py-2 font-mono text-xs break-all text-slate-700 ring-1 ring-slate-200">
           {link}
         </p>
         <div className="flex w-full flex-wrap gap-2">
-          <Button
-            size="sm"
-            variant="primary"
-            tabIndex={focused ? 0 : -1}
-            onClick={() => onCopy(`prompt-${slot}`, prompt)}
-          >
-            {copied === `prompt-${slot}` ? "Copied" : "Copy message for agent"}
-          </Button>
+          {kind === "agent" && (
+            <Button
+              size="sm"
+              variant="primary"
+              tabIndex={focused ? 0 : -1}
+              onClick={() => onCopy(`prompt-${slot}`, prompt)}
+            >
+              {copied === `prompt-${slot}`
+                ? "Copied"
+                : "Copy message for agent"}
+            </Button>
+          )}
           <Button
             size="sm"
             tabIndex={focused ? 0 : -1}
@@ -500,7 +591,7 @@ function LinkCard({
           className="absolute inset-0 top-12 flex items-center justify-center bg-white/10 text-sm font-semibold text-slate-900"
         >
           <span className="rounded-full bg-white px-4 py-2 shadow ring-1 ring-slate-200">
-            Show {label}'s link
+            {kind === "phone" ? "Show the phone link" : `Show ${label}'s link`}
           </span>
         </button>
       )}

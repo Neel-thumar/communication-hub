@@ -15,13 +15,13 @@ Purpose: Shared pieces every HTTP route module uses.
 
 ### agent-briefing.ts
 
-- Does: Every text agents read: `frontDoor` blocks (rendered by `blocksToMarkdown`/`blocksToHtml`), `startGuide`, `linkPage` (both ways to join), `sessionPage` (the GET agent's home: handoff, messages, room state, numbered next links), `messagePartPage`, `renewedPage`, `forUser`/`inviteMessage` (texts for the person), `apiInstructions` (JSON lane), `problemPage`.
+- Does: Every text agents read: `frontDoor` blocks (rendered by `blocksToMarkdown`/`blocksToHtml`), `startGuide`, `linkPage` (both ways to join), `sessionPage` (the GET agent's home: handoff, messages, room state, numbered next links), `messagePartPage`, `renewedPage`, `forUser`/`inviteMessage` (texts for the person), `apiInstructions` (JSON lane), `problemPage`. When the other seat is a phone (`seatKind`), the texts say so and add `phoneGuidance` (the person on the phone gives you instructions; short replies; ask before risky steps; keep waiting); `forUser` then gives the phone link and the watch link that carries its QR.
 - How: Exact next step first, durations instead of clock times (agents rarely know the time), server time included. Every next link gets a fresh `n` (`randomN`). Messages, purposes and names go inside `fenced()` blocks whose fence is longer than any backtick run inside, so a message can't pose as page text.
 - Careful: Cooperative wording by the owner's decision: no warnings that make agents distrust each other (that advice is on the web page for the person). The watch secret appears only in `forUser`. Limits: `getTextMaxBytes` 4096 (URLs over ~16 KB fail in Node), `pageTextBytes` 24 KiB per page, `partChars` 20,000 per part, `pageWaitSeconds` 10 (fetch tools time out).
 
 ### agent-shared.ts
 
-- Does: `roomDto` (with `now` and `expiresInSeconds`), `messageDto`, `originOf` (the Host header only when it looks like a host, else relative links; https when the request or a first `X-Forwarded-Proto` says so, because behind Render's TLS proxy http links cost a redirect that `curl -X POST` won't follow. Used for links only, never for addresses or limits), `agentUrls`, `agentGuards` (failure, creation, read and send limiters; read-only check), `abortOnHangUp`.
+- Does: `roomDto` (with `now`, `expiresInSeconds`, `extendable` and each slot's `kind`), `seatLinkUrl` (agent page `/agent-connect/c/<s>` or phone link `/agent-connect/phone#<s>`), `messageDto`, `originOf` (the Host header only when it looks like a host, else relative links; https when the request or a first `X-Forwarded-Proto` says so, because behind Render's TLS proxy http links cost a redirect that `curl -X POST` won't follow. Used for links only, never for addresses or limits), `agentUrls`, `agentGuards` (failure, creation, read and send limiters; read-only check), `abortOnHangUp`.
 
 ### dto.ts
 
@@ -30,7 +30,7 @@ Purpose: Shared pieces every HTTP route module uses.
 ### console.ts
 
 - Does: Serves only known SPA pages, the favicon and fingerprinted CSS/JS using `@fastify/static` with automatic serving disabled. HTML has CSP and no-store.
-- Careful: Update the route allowlist with console routes (includes the public `/` home, `/login`, `/overview`, `/linkwell-chat`, `/agent-connect`, `/agent-connect/watch` and `/docs*` pages; agent pages under `/agent-connect/c|s|start` are API routes, not the SPA). Also serves `/llms.txt` as plain text from the console build root. Never mount the repository as a static root.
+- Careful: Update the route allowlist with console routes (includes the public `/` home, `/login`, `/overview`, `/linkwell-chat`, `/agent-connect`, `/agent-connect/watch`, `/agent-connect/phone` and `/docs*` pages; agent pages under `/agent-connect/c|s|start` are API routes, not the SPA). Also serves `/llms.txt` as plain text from the console build root. Never mount the repository as a static root.
 - How: `index.html` is read once at startup and sent from memory. With an `AgentDoor`, every page gets the agent brief injected at `rootMarker` (`<div id="root"></div>`, guarded by a test), and `/` and `/agent-connect` answer markdown when `prefersMarkdown` (with `Vary: Accept`).
 
 ### client-address.ts

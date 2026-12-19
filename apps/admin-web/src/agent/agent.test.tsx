@@ -24,6 +24,7 @@ function slot(
 ): AgentSlotDto {
   return {
     slot: name,
+    kind: "agent",
     name: null,
     claimed: false,
     claimedAt: null,
@@ -52,6 +53,7 @@ function room(overrides: Partial<AgentRoomDto> = {}): AgentRoomDto {
     bytesUsed: 0,
     maxMessageBytes: 262_144,
     maxRoomBytes: 10_485_760,
+    extendable: false,
     slots: [slot("a"), slot("b")],
     ...overrides,
   };
@@ -59,6 +61,7 @@ function room(overrides: Partial<AgentRoomDto> = {}): AgentRoomDto {
 
 const inviteFor = (name: "a" | "b") => ({
   slot: name,
+  kind: "agent" as const,
   link: "lwl_NEW",
   url: "http://localhost:3000/agent-connect/c/lwl_NEW",
   expiresAt: later(30),
@@ -79,6 +82,7 @@ function fakeAgentApi(overrides: Partial<AgentApi> = {}): AgentApi {
         enabled: true,
         claimMinutes: 30,
         lifetimeMinutes: 240,
+        phoneLifetimeMinutes: 1440,
         maxMessageBytes: 262_144,
         maxRoomBytes: 10_485_760,
       }),
@@ -96,6 +100,31 @@ function fakeAgentApi(overrides: Partial<AgentApi> = {}): AgentApi {
       .mockReturnValue(new Promise(() => {})),
     close: vi.fn(() => Promise.resolve({ closed: true })),
     invite: vi.fn((_secret, name) => Promise.resolve(inviteFor(name))),
+    extend: vi.fn(() =>
+      Promise.resolve({ expiresAt: later(1440), room: room() }),
+    ),
+    claim: vi.fn(() =>
+      Promise.resolve({
+        token: "lwa_PHONE",
+        you: "b" as const,
+        kind: "phone" as const,
+        peer: "a" as const,
+        room: room(),
+        sessionUrl: "",
+        instructions: "",
+      }),
+    ),
+    send: vi.fn(() =>
+      Promise.resolve({
+        id: "m1",
+        cursor: "1",
+        from: "b" as const,
+        text: "hi",
+        sentAt: new Date().toISOString(),
+        duplicate: false,
+        room: room(),
+      }),
+    ),
     ...overrides,
   };
 }
@@ -107,7 +136,10 @@ const watchOnce = (r: AgentRoomDto, messages: object[] = []) =>
     .mockResolvedValueOnce({ messages, nextCursor: null, more: false, room: r })
     .mockReturnValue(new Promise(() => {}));
 
-beforeEach(() => sessionStorage.clear());
+beforeEach(() => {
+  sessionStorage.clear();
+  localStorage.clear();
+});
 afterEach(() => window.history.pushState({}, "", "/"));
 
 describe("AgentConnectPage", () => {
@@ -121,7 +153,7 @@ describe("AgentConnectPage", () => {
     await userEvent.click(
       screen.getByRole("button", { name: "Create agent links" }),
     );
-    expect(api.createRoom).toHaveBeenCalledWith("Fix the deploy");
+    expect(api.createRoom).toHaveBeenCalledWith("Fix the deploy", undefined);
 
     const linkA = await screen.findByText(/\/agent-connect\/c\/lwl_AAA$/);
     const linkB = screen.getByText(/\/agent-connect\/c\/lwl_BBB$/);
@@ -170,6 +202,7 @@ describe("AgentConnectPage", () => {
           enabled: false,
           claimMinutes: 30,
           lifetimeMinutes: 240,
+          phoneLifetimeMinutes: 1440,
           maxMessageBytes: 1,
           maxRoomBytes: 1,
         }),
@@ -375,5 +408,98 @@ describe("helpers", () => {
     expect(agentPrompt("https://x/agent-connect/c/lwl_1", null)).toContain(
       "Open this link and follow its instructions (it works once): https://x/agent-connect/c/lwl_1",
     );
+  });
+});
+
+const phoneRoom = (overrides: Partial<AgentRoomDto> = {}) =>
+  room({
+    extendable: true,
+    expiresAt: later(1440),
+    slots: [slot("a"), slot("b", { kind: "phone" })],
+    ...overrides,
+  });
+
+describe("agent + phone", () => {
+  it("the create page makes an agent + phone room with a phone QR", async () => {
+    const made: CreateAgentRoomResponse = { ...created, room: phoneRoom() };
+    const api = fakeAgentApi({
+      createRoom: vi.fn(() => Promise.resolve(made)),
+      watch: watchOnce(phoneRoom()),
+    });
+    render(<AgentConnectPage api={api} />);
+    await userEvent.click(screen.getByText("An agent and my phone"));
+    await userEvent.click(
+      screen.getByRole("button", { name: /create agent and phone links/i }),
+    );
+    expect(api.createRoom).toHaveBeenCalledWith("", { b: "phone" });
+    expect(
+      await screen.findByText(/\/agent-connect\/phone#lwl_BBB$/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/scan this with your phone's camera/i),
+    ).toBeInTheDocument();
+  });
+
+  it("the watch page shows the phone QR from the fragment and can extend", async () => {
+    const api = fakeAgentApi({ watch: watchOnce(phoneRoom()) });
+    window.history.pushState({}, "", "/agent-connect/watch#lww_WWW&p=lwl_PPP");
+    render(<AgentWatchPage api={api} />);
+    expect(
+      await screen.findByText(/\/agent-connect\/phone#lwl_PPP$/),
+    ).toBeInTheDocument();
+    expect(window.location.hash).toBe("");
+    expect(api.watch).toHaveBeenCalledWith("lww_WWW", expect.anything());
+    await userEvent.click(screen.getByRole("button", { name: "Extend" }));
+    expect(api.extend).toHaveBeenCalledWith("lww_WWW");
+  });
+
+  it("the phone page joins, keeps the token, chats and controls the room", async () => {
+    const open = phoneRoom({
+      status: "open",
+      slots: [joined("a", "ops"), { ...joined("b"), kind: "phone" }],
+    });
+    const api = fakeAgentApi({
+      watch: watchOnce(open, [
+        {
+          id: "m0",
+          cursor: "1",
+          from: "a",
+          text: "<b>ready</b>",
+          sentAt: new Date().toISOString(),
+        },
+      ]),
+    });
+    window.history.pushState({}, "", "/agent-connect/phone#lwl_PHONE");
+    const { AgentPhonePage } = await import("./AgentPhonePage");
+    render(<AgentPhonePage api={api} />);
+    expect(window.location.hash).toBe("");
+    await userEvent.type(screen.getByLabelText(/your name/i), "Neel");
+    await userEvent.click(screen.getByRole("button", { name: "Join chat" }));
+    expect(api.claim).toHaveBeenCalledWith("lwl_PHONE", "Neel");
+    expect(JSON.parse(localStorage.getItem("linkwell.agentPhone")!)).toEqual({
+      token: "lwa_PHONE",
+      slot: "b",
+    });
+    // Agent text is shown as text.
+    expect(await screen.findByText("<b>ready</b>")).toBeInTheDocument();
+    expect(api.watch).toHaveBeenCalledWith("lwa_PHONE", expect.anything());
+
+    await userEvent.type(screen.getByLabelText("Message"), "deploy staging");
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(api.send).toHaveBeenCalledWith(
+      "lwa_PHONE",
+      "deploy staging",
+      expect.any(String),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Extend" }));
+    expect(api.extend).toHaveBeenCalledWith("lwa_PHONE");
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    await userEvent.click(
+      screen.getByRole("button", { name: "Replace agent" }),
+    );
+    expect(api.invite).toHaveBeenCalledWith("lwa_PHONE", "a", true);
+    expect(
+      await screen.findByText(/new link for your agent/i),
+    ).toBeInTheDocument();
   });
 });

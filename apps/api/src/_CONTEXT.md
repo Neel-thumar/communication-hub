@@ -17,7 +17,7 @@ Purpose: Wire the HTTP/WebSocket server and trusted local operator commands to i
 
 ### server.ts
 
-- Does: `buildServer(options)`: Fastify setup, safe log serializers, baseline security headers, API error mapping, and route registration with an optional production console.
+- Does: `buildServer(options)`: Fastify setup, safe log serializers, baseline security headers, API error mapping, and route registration with an optional production console. With `androidAppFingerprints` it serves `/.well-known/assetlinks.json` for `com.linkwell.app` (Android App Links, so phone links open the app).
 - Careful: All auth failures are one 401; missing scope or CSRF is 403; `InputError` 400, `NotFoundError` 404, `ForbiddenError` 403, `rate_limited` 429 with `Retry-After`; anything else is a generic 500. Ajv runs without coercion or stripping, so wrong types and unknown fields are 400. Publish bodies are capped at 80,000 bytes. `trustProxy` comes from config.
 
 ### websocket.ts
@@ -30,7 +30,7 @@ Purpose: Wire the HTTP/WebSocket server and trusted local operator commands to i
 ### config.ts
 
 - Exposes: `loadDatabaseUrl`, `loadCredentialPepper`, `loadConfig`. `NODE_ENV=production` requires secure cookies and verified TLS for remote PostgreSQL. `DATABASE_CONNECT_TIMEOUT_MS` controls pool acquisition/connection, not query time.
-- Needs: `LIVE_WEBSOCKET_ENABLED` is an optional strict boolean; default false in production, true elsewhere.
+- Needs: `LIVE_WEBSOCKET_ENABLED` is an optional strict boolean; default false in production, true elsewhere. `ANDROID_APP_CERT_SHA256` (optional, comma-separated `AB:CD:...` SHA-256 fingerprints of the LinkWell app's signing cert) becomes `androidAppFingerprints`.
 - Careful: Positive `TRUST_PROXY_HOPS` requires a verified fixed proxy path and inaccessible direct origin. `TRUST_PROXY=true` is a legacy alias for one hop.
 
 ### startup-error.ts

@@ -18,8 +18,20 @@ test("defaults to a loopback address with secure cookies and rejects invalid bin
     production: false,
     liveWebSocketEnabled: true,
     auditRetentionDays: 90,
+    androidAppFingerprints: [],
   });
   assert.throws(() => loadConfig({ ...base, PORT: "65536" }), /PORT/);
+  assert.throws(
+    () => loadConfig({ ...base, ANDROID_APP_CERT_SHA256: "not-a-print" }),
+    /ANDROID_APP_CERT_SHA256/,
+  );
+  assert.deepEqual(
+    loadConfig({
+      ...base,
+      ANDROID_APP_CERT_SHA256: ` ${Array(32).fill("ab").join(":")} `,
+    }).androidAppFingerprints,
+    [Array(32).fill("AB").join(":")],
+  );
   assert.throws(() => loadConfig({ ...base, HOST: "0.0.0.999" }), /HOST/);
 });
 

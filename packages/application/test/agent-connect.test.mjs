@@ -409,3 +409,43 @@ test("a plain waiting read also ends when someone joins (for live status)", asyn
   assert.deepEqual(page.messages, []);
   assert.ok(Date.now() - started < 5000);
 });
+
+test("phone seats: longer lifetime, the phone controls the room, extend", async () => {
+  const { service, advance } = setup({
+    lifetimeMinutes: 60,
+    phoneLifetimeMinutes: 1440,
+  });
+  const made = await service.create({ seats: { b: "phone" } });
+  assert.equal(made.room.expiresAt.getTime() - start.getTime(), 1440 * 60_000);
+  assert.deepEqual(
+    made.room.slots.map((s) => s.kind),
+    ["agent", "phone"],
+  );
+  const agent = await service.claim(made.links.a);
+  const phone = await service.claim(made.links.b);
+
+  // Watch secret and phone token control the room; the agent's token doesn't.
+  assert.equal((await service.controller(made.watch)).by, "watcher");
+  const control = await service.controller(phone.token);
+  assert.equal(control.by, "phone");
+  assert.equal(control.slot, "b");
+  assert.equal(await service.controller(agent.token), null);
+  assert.equal(await service.controller("nonsense"), null);
+
+  await assert.rejects(
+    service.renewLink(control.room, "b", { replace: true, bySlot: "b" }),
+    ForbiddenError,
+  );
+
+  advance(10 * 3600_000);
+  const room = (await service.controller(phone.token)).room;
+  const end = await service.extend(room);
+  assert.equal(end.getTime(), start.getTime() + 10 * 3600_000 + 1440 * 60_000);
+
+  const plain = await service.create({});
+  await assert.rejects(service.extend(plain.room), ForbiddenError);
+  await assert.rejects(service.create({ seats: { b: "robot" } }), InputError);
+  await assert.rejects(service.start({ with: "robot" }), InputError);
+  const started = await service.start({ with: "phone" });
+  assert.equal(started.room.slots[1].kind, "phone");
+});

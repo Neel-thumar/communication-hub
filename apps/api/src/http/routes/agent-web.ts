@@ -2,6 +2,7 @@ import {
   ForbiddenError,
   InputError,
   NotFoundError,
+  seatKind,
   utf8Bytes,
   type AgentAuth,
 } from "@hub/application";
@@ -30,6 +31,7 @@ import {
   originOf,
   peerOf,
   roomDto,
+  seatLinkUrl,
 } from "../agent-shared.js";
 import type { HttpContext } from "../context.js";
 
@@ -152,6 +154,14 @@ export function createAgentDoor(ctx: HttpContext): AgentDoor | undefined {
       return blocksToMarkdown(frontDoor(origin));
     },
   };
+}
+
+/** An agent opened a link meant for a person's phone. Nothing is spent. */
+function phoneSeatPage(origin: string, secret: string): string {
+  return problemPage(
+    "This link is for a person's phone",
+    `This seat in the room is for your user's phone, not for an AI agent, so you can't join with it. Give the link back to your user to open on their phone: ${agentUrls(origin).phone(secret)}`,
+  );
 }
 
 export function registerAgentWebRoutes(ctx: HttpContext): void {
@@ -340,20 +350,27 @@ export function registerAgentWebRoutes(ctx: HttpContext): void {
         }
         const name = param(request.query, "name");
         const purpose = param(request.query, "purpose");
+        const withSide = param(request.query, "with");
         const started = await agents.start({
           ...(name !== undefined && { name }),
           ...(purpose !== undefined && { purpose }),
+          ...(withSide !== undefined && { with: withSide }),
         });
         await audit(request, {
           action: "agent_room.created",
           actorType: "anonymous",
           targetType: "agent_room",
           targetId: started.room.id,
-          details: { by: "agent", purpose: started.room.purpose !== null },
+          details: {
+            by: "agent",
+            purpose: started.room.purpose !== null,
+            phone: seatKind(started.room, "b") === "phone",
+          },
         });
         const inviteExpiresAt = started.room.slots.find(
           (s) => s.slot === "b",
         )!.claimExpiresAt;
+        const peerKind = seatKind(started.room, peerOf(started.slot));
         return inbox(
           request,
           reply,
@@ -364,10 +381,19 @@ export function registerAgentWebRoutes(ctx: HttpContext): void {
             after: null,
             wait: 0,
             handoff: forUser({
-              inviteUrl: u.link(started.invite),
+              inviteUrl: seatLinkUrl(
+                origin,
+                started.room,
+                peerOf(started.slot),
+                started.invite,
+              ),
               inviteExpiresAt,
-              watchUrl: u.watch(started.watch),
+              watchUrl: u.watch(
+                started.watch,
+                peerKind === "phone" ? started.invite : undefined,
+              ),
               peer: peerOf(started.slot),
+              peerKind,
             }),
           },
         );
@@ -402,6 +428,9 @@ export function registerAgentWebRoutes(ctx: HttpContext): void {
         }
         const config = await agents.settings();
         const origin = originOf(request);
+        if (seatKind(found.room, found.slot) === "phone" && !wantsJson) {
+          return sendMarkdown(reply, 200, phoneSeatPage(origin, secret));
+        }
         const instructions = linkPage({
           origin,
           secret,
@@ -436,7 +465,18 @@ export function registerAgentWebRoutes(ctx: HttpContext): void {
         if (headOnly(request, reply)) return reply;
         if (guard.blocked(request, reply)) return reply;
         const name = param(request.query, "name");
-        const claimed = secretShape.test(request.params.secret)
+        // A phone's seat is not for agents: don't let a GET spend it.
+        const seat = secretShape.test(request.params.secret)
+          ? await agents.inspectLink(request.params.secret)
+          : null;
+        if (seat && seatKind(seat.room, seat.slot) === "phone") {
+          return sendMarkdown(
+            reply,
+            200,
+            phoneSeatPage(originOf(request), request.params.secret),
+          );
+        }
+        const claimed = seat
           ? await agents.claim(request.params.secret, {
               ...(name !== undefined && { name }),
             })

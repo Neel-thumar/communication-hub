@@ -1,6 +1,7 @@
 import { ForbiddenError, InputError, NotFoundError } from "@hub/application";
 import Fastify, { type FastifyError } from "fastify";
 import { registerConsole } from "./http/console.js";
+
 import { createHttpContext, type ServerOptions } from "./http/context.js";
 import { errorDiagnostic } from "./http/logging.js";
 import { registerAdminRoutes } from "./http/routes/admin.js";
@@ -26,6 +27,9 @@ import { registerMessageRoutes } from "./http/routes/messages.js";
 import { registerOperationsRoutes } from "./http/routes/operations.js";
 
 export { sessionCookieName, type ServerOptions } from "./http/context.js";
+
+/** The released LinkWell Android app (see mobile-bridge). */
+const androidAppPackage = "com.linkwell.app";
 
 export function buildServer(options: ServerOptions) {
   const server = Fastify({
@@ -98,6 +102,26 @@ export function buildServer(options: ServerOptions) {
   registerViewRoutes(ctx);
   if (options.readOperations)
     registerOperationsRoutes(ctx, options.readOperations);
+  const fingerprints = options.androidAppFingerprints ?? [];
+  if (fingerprints.length > 0) {
+    // Android App Links: https://<host>/agent-connect/phone#... opens the app.
+    const statement = JSON.stringify([
+      {
+        relation: ["delegate_permission/common.handle_all_urls"],
+        target: {
+          namespace: "android_app",
+          package_name: androidAppPackage,
+          sha256_cert_fingerprints: fingerprints,
+        },
+      },
+    ]);
+    server.get("/.well-known/assetlinks.json", (_request, reply) =>
+      reply
+        .type("application/json")
+        .header("Cache-Control", "public, max-age=3600")
+        .send(statement),
+    );
+  }
   if (options.consoleRoot) {
     const root = options.consoleRoot;
     const agentDoor = createAgentDoor(ctx);

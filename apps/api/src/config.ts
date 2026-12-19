@@ -126,8 +126,23 @@ export function loadConfig(env: NodeJS.ProcessEnv) {
     );
   }
 
+  // SHA-256 fingerprints of the LinkWell app's signing certificate, for
+  // Android App Links (phone links open the app instead of the browser).
+  const androidAppFingerprints = (env.ANDROID_APP_CERT_SHA256 ?? "")
+    .split(",")
+    .map((f) => f.trim().toUpperCase())
+    .filter(Boolean);
+  for (const f of androidAppFingerprints) {
+    if (!/^(?:[0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(f)) {
+      throw new StartupError(
+        "ANDROID_APP_CERT_SHA256 must be SHA-256 fingerprints like AB:CD:... (32 pairs), separated by commas",
+      );
+    }
+  }
+
   return {
     databaseUrl,
+    androidAppFingerprints,
     credentialPepper: loadCredentialPepper(env),
     host,
     port,

@@ -55,6 +55,7 @@ async function main() {
     databaseConnectTimeoutMs,
     production,
     liveWebSocketEnabled,
+    androidAppFingerprints,
   } = loadConfig(process.env);
   const pool = createPostgresPool(databaseUrl, databaseConnectTimeoutMs);
   const secrets = new HmacCredentialSecrets(credentialPepper);
@@ -133,19 +134,28 @@ async function main() {
     new PostgresAgentRoomRepository(pool),
     secrets,
     async () => {
-      const [enabled, claim, lifetime, messageKb, roomMb, active] =
-        await Promise.all([
-          settings.get<boolean>("agent_connect.enabled"),
-          settings.get<number>("agent_connect.claim_minutes"),
-          settings.get<number>("agent_connect.lifetime_minutes"),
-          settings.get<number>("agent_connect.max_message_kb"),
-          settings.get<number>("agent_connect.max_room_mb"),
-          settings.get<number>("agent_connect.max_active_rooms"),
-        ]);
+      const [
+        enabled,
+        claim,
+        lifetime,
+        phoneLifetime,
+        messageKb,
+        roomMb,
+        active,
+      ] = await Promise.all([
+        settings.get<boolean>("agent_connect.enabled"),
+        settings.get<number>("agent_connect.claim_minutes"),
+        settings.get<number>("agent_connect.lifetime_minutes"),
+        settings.get<number>("agent_connect.phone_lifetime_minutes"),
+        settings.get<number>("agent_connect.max_message_kb"),
+        settings.get<number>("agent_connect.max_room_mb"),
+        settings.get<number>("agent_connect.max_active_rooms"),
+      ]);
       return {
         enabled,
         claimMinutes: claim,
         lifetimeMinutes: lifetime,
+        phoneLifetimeMinutes: phoneLifetime,
         maxMessageBytes: messageKb * 1024,
         maxRoomBytes: roomMb * 1024 * 1024,
         maxActiveRooms: active,
@@ -193,6 +203,7 @@ async function main() {
     audit,
     cookieSecure,
     trustedProxyHops,
+    androidAppFingerprints,
     ...(production && {
       consoleRoot: fileURLToPath(
         new URL("../../admin-web/dist/", import.meta.url),

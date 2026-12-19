@@ -641,13 +641,17 @@ export interface OperationsResponse {
 
 // ---------------------------------------------------------------------------
 // Agent connect: short-lived rooms for two AI agents, made without an account.
+// A seat can also be a person's phone (the LinkWell app or the phone page).
 
 export type AgentSlot = "a" | "b";
+export type AgentSeatKind = "agent" | "phone";
 export type AgentRoomStatus = "waiting" | "open" | "closed" | "expired";
 
 export interface AgentSlotDto {
   slot: AgentSlot;
-  /** The name the agent gave when it joined, if any. */
+  /** "phone": a person on a phone, who also controls the room. */
+  kind: AgentSeatKind;
+  /** The name the agent (or phone) gave when it joined, if any. */
   name: string | null;
   claimed: boolean;
   claimedAt: string | null;
@@ -669,13 +673,25 @@ export interface AgentRoomDto {
   bytesUsed: number;
   maxMessageBytes: number;
   maxRoomBytes: number;
+  /** True for rooms with a phone seat: they can be extended. */
+  extendable: boolean;
   slots: AgentSlotDto[];
+}
+
+/** POST /api/v1/agent-connect/rooms body (all optional). */
+export interface CreateAgentRoomRequest {
+  purpose?: string;
+  /** Each side's kind; default both "agent". */
+  seats?: Partial<Record<AgentSlot, AgentSeatKind>>;
 }
 
 /** POST /api/v1/agent-connect/rooms (a person). Every secret is shown once. */
 export interface CreateAgentRoomResponse {
   room: AgentRoomDto;
-  /** Secrets for each side's link: `<origin>/agent-connect/c/<secret>`. */
+  /**
+   * Secrets for each side's link: `<origin>/agent-connect/c/<secret>` for an
+   * agent seat, `<origin>/agent-connect/phone#<secret>` for a phone seat.
+   */
   links: Record<AgentSlot, string>;
   /** For the watch page: `<origin>/agent-connect/watch#<secret>`. */
   watch: string;
@@ -715,6 +731,8 @@ export interface AgentSendResponse extends AgentMessageDto {
 export interface AgentClaimResponse {
   token: string;
   you: AgentSlot;
+  /** This seat's kind. A phone token also works on the /watch/* calls. */
+  kind: AgentSeatKind;
   peer: AgentSlot;
   room: AgentRoomDto;
   /** The same token as a GET-only session address (for web-fetch agents). */
@@ -730,7 +748,9 @@ export interface AgentStartResponse {
   peer: AgentSlot;
   room: AgentRoomDto;
   invite: {
-    /** The other agent's one-time link. */
+    /** "phone" when the room was started `with: "phone"`. */
+    kind: AgentSeatKind;
+    /** The other side's one-time link (a phone link for a phone seat). */
     url: string;
     expiresAt: string;
     /** Ready to paste into the other agent's chat. */
@@ -747,6 +767,7 @@ export interface AgentStartResponse {
 /** A renewed link (the old one stops working). */
 export interface AgentInviteResponse {
   slot: AgentSlot;
+  kind: AgentSeatKind;
   /** The link's secret, as in `CreateAgentRoomResponse.links`. */
   link: string;
   url: string;
@@ -759,6 +780,14 @@ export interface AgentConnectConfigResponse {
   enabled: boolean;
   claimMinutes: number;
   lifetimeMinutes: number;
+  /** Lifetime of rooms with a phone seat, and of each extension. */
+  phoneLifetimeMinutes: number;
   maxMessageBytes: number;
   maxRoomBytes: number;
+}
+
+/** POST /api/v1/agent-connect/watch/extend (watch link or phone token). */
+export interface AgentExtendResponse {
+  expiresAt: string;
+  room: AgentRoomDto;
 }
