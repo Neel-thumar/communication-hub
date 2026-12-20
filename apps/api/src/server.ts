@@ -12,6 +12,7 @@ import { createHttpContext, type ServerOptions } from "./http/context.js";
 import { errorDiagnostic } from "./http/logging.js";
 import { registerAdminRoutes } from "./http/routes/admin.js";
 import { registerAppRoutes } from "./http/routes/app.js";
+import { registerCallRoutes } from "./http/routes/calls.js";
 import { registerFileRoutes } from "./http/routes/files.js";
 import { registerAuthRoutes } from "./http/routes/auth.js";
 import { registerAuditRoutes } from "./http/routes/audit.js";
@@ -101,6 +102,7 @@ export function buildServer(options: ServerOptions) {
   registerAccessRoutes(ctx);
   registerAppRoutes(ctx);
   registerFileRoutes(ctx);
+  registerCallRoutes(ctx);
   registerAuthRoutes(ctx);
   registerAdminRoutes(ctx);
   registerSettingsRoutes(ctx);

@@ -14,6 +14,7 @@ import {
   maxRetentionCount,
   pairingCodeTtlMs,
   avatarLimits,
+  callLimits,
   presenceLimits,
 } from "@hub/application";
 import type {
@@ -46,6 +47,7 @@ export function registerAppRoutes(ctx: HttpContext): void {
       wait?: string;
       readsAfter?: string;
       peersVersion?: string;
+      calls?: string;
     };
   }>(
     "/api/v1/devices/me/changes",
@@ -60,6 +62,8 @@ export function registerAppRoutes(ctx: HttpContext): void {
             // Empty = "just give me the current reads cursor".
             readsAfter: { type: "string", pattern: "^[0-9]{0,18}$" },
             peersVersion: { type: "string", pattern: "^[0-9a-z]{1,20}$" },
+            // "1": this app can take voice calls (also reports a ringing call).
+            calls: { type: "string", enum: ["1"] },
           },
         },
       },
@@ -84,6 +88,9 @@ export function registerAppRoutes(ctx: HttpContext): void {
         ? ctx.presence?.hold(auth.device.id, auth.credential.allowedChannelIds)
         : undefined;
       const { readsAfter, peersVersion } = request.query;
+      const calls =
+        request.query.calls === "1" && ctx.calls ? ctx.calls : undefined;
+      if (calls) calls.markReady(auth.device.id);
       try {
         const changes = await messages.changesAsDevice(
           auth,
@@ -99,8 +106,14 @@ export function registerAppRoutes(ctx: HttpContext): void {
             ...(readsAfter !== undefined && { readsAfter }),
             ...(peersVersion !== undefined && { peersVersion }),
             ...(ctx.peers && { peers: ctx.peers }),
+            ...(calls && {
+              pending: () => calls.incoming(auth.device.id) !== null,
+            }),
           },
         );
+        // A phone that waits stays ready for calls until it stops waiting.
+        if (calls) calls.markReady(auth.device.id);
+        const incoming = calls?.incoming(auth.device.id) ?? null;
         const body: ChannelChangesResponse = {
           cursor: changes.cursor,
           channels: changes.channels.map((c) => ({
@@ -124,6 +137,7 @@ export function registerAppRoutes(ctx: HttpContext): void {
           ...(changes.peersVersion !== undefined && {
             peersVersion: changes.peersVersion,
           }),
+          ...(incoming && { incomingCall: incoming }),
         };
         reply.header("Cache-Control", "no-store");
         return body;
@@ -159,6 +173,9 @@ export function registerAppRoutes(ctx: HttpContext): void {
 
   server.get("/api/v1/capabilities", async (_request, reply) => {
     const blobs = ctx.blobs ? await ctx.blobs.settings() : null;
+    const callsOn = ctx.settings
+      ? await ctx.settings.get<boolean>("calls.enabled")
+      : true;
     const body: CapabilitiesResponse = {
       apiVersion: 1,
       features: [
@@ -177,8 +194,17 @@ export function registerAppRoutes(ctx: HttpContext): void {
         ...(ctx.peers ? ["presence"] : []),
         ...(ctx.avatars ? ["avatars"] : []),
         ...(blobs?.enabled ? ["blobs"] : []),
+        ...(ctx.calls && callsOn ? ["calls"] : []),
       ],
       liveWebSocket: ctx.liveEnabled,
+      ...(ctx.calls &&
+        callsOn && {
+          calls: {
+            stunServers: ctx.callStunServers,
+            ringSeconds: callLimits.ringSeconds,
+            setupSeconds: callLimits.setupSeconds,
+          },
+        }),
       limits: {
         minPollIntervalSeconds,
         changesMaxWaitSeconds: ctx.changeSignal ? maxChangesWaitSeconds : 0,

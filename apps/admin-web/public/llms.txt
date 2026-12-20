@@ -164,6 +164,7 @@ Full JavaScript example: /docs/api#encryption
    reply). Set SYNC to the last cursor returned; repeat while a full page comes back.
 3. WebSocket: subscribe with after=$SYNC to replay what you missed; if truncated=true finish over REST.
 4. Dedupe by id; keep SYNC and messages per channel; retention deletes old messages on the server.
+
 5. Many channels: loop GET /devices/me/changes?after=$GLOBAL&wait=25, then run step 2 only for the
    channels it lists. Cursors are one global sequence, so one $GLOBAL covers every channel. Treat it
    as a hint: step 2 per channel stays the source of truth. Now and then (and on resume) call it
@@ -261,3 +262,8 @@ Poll no faster than every 5 seconds (the database may be asleep when idle). A ch
 curl -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"payload":{"text":"hello"}}' $BASE/api/v1/channels/$CHANNEL/messages
 curl -H "Authorization: Bearer $TOKEN" "$BASE/api/v1/channels/$CHANNEL/messages?after=0&peek=true"
+
+Calls (phone app only, peer to peer): feature `calls` in GET /capabilities (with calls.stunServers). A phone that polls GET /devices/me/changes?...&calls=1 is call-ready and gets incomingCall when it rings.
+  POST /channels/:id/calls [channel:publish] (chat of exactly two people, the other phone online; 409 offline|busy) -> {id,status,role,peer}
+  POST /calls/:id/accept | /end | /connected ; POST /calls/:id/signals {type: offer|answer|ice, data} ; GET /calls/:id/signals?after=&wait= (the other side's signals)
+  Hub only passes set-up messages (ring 30 s, set-up 90 s); audio never touches it; no TURN, so a call can fail on strict NATs.

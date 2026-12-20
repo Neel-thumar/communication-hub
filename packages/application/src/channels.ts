@@ -139,6 +139,8 @@ export interface ChangesExtras {
   /** The caller's last `peersVersion`; a different one ends a wait. */
   readonly peersVersion?: string;
   readonly peers?: { version(auth: AuthenticatedDevice): Promise<string> };
+  /** True while something non-message needs the caller now (a ringing call); ends a wait. */
+  readonly pending?: () => boolean;
 }
 
 export const readEventsPageSize = 200;
@@ -638,7 +640,7 @@ export class MessageService {
     if (after !== undefined && !cursorPattern.test(after)) {
       throw new InputError("Cursor is not valid.");
     }
-    const { readsAfter, peersVersion, peers } = extras;
+    const { readsAfter, peersVersion, peers, pending } = extras;
     if (
       readsAfter !== undefined &&
       readsAfter !== "" &&
@@ -687,6 +689,7 @@ export class MessageService {
     };
     // Something to report: a message, someone else's read, or a peer change.
     const news = (result: ChannelChanges) =>
+      pending?.() === true ||
       result.channels.length > 0 ||
       (result.reads?.events.length ?? 0) > 0 ||
       (peersVersion !== undefined &&

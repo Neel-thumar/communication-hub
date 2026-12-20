@@ -15,6 +15,7 @@ import {
   type DeviceRegistry,
   type AccessService,
   type InviteService,
+  type CallService,
   type MemberService,
   type MessageService,
   type PairingService,
@@ -28,6 +29,12 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { Buffer } from "node:buffer";
 import { timingSafeEqual } from "node:crypto";
 import { clientAddress } from "./client-address.js";
+
+/** Public STUN servers; no TURN on purpose (calls are peer to peer only). */
+export const defaultCallStunServers = [
+  "stun:stun.l.google.com:19302",
+  "stun:stun1.l.google.com:19302",
+];
 
 export interface ServerOptions {
   checkReadiness: () => Promise<void>;
@@ -145,6 +152,10 @@ export interface ServerOptions {
   /** Who is online (in memory); devices are "seen" on every device request. */
   presence?: PresenceTracker;
   peers?: Pick<PeerService, "list" | "version" | "invalidate">;
+  /** Voice-call signalling (in memory); without it no call routes exist. */
+  calls?: CallService;
+  /** STUN urls the app should use (no TURN: calls are peer to peer only). */
+  callStunServers?: string[];
   /** Shared files (R2); without it the /blobs routes are absent. */
   blobs?: Pick<
     BlobService,
@@ -253,6 +264,8 @@ export interface HttpContext {
   agentConnect: ServerOptions["agentConnect"];
   presence: ServerOptions["presence"];
   peers: ServerOptions["peers"];
+  calls: ServerOptions["calls"];
+  callStunServers: string[];
   blobs: ServerOptions["blobs"];
   avatars: ServerOptions["avatars"];
   auditLog: ServerOptions["audit"];
@@ -592,6 +605,8 @@ export function createHttpContext(
     agentConnect: options.agentConnect,
     presence: options.presence,
     peers: options.peers,
+    calls: options.calls,
+    callStunServers: options.callStunServers ?? defaultCallStunServers,
     blobs: options.blobs,
     avatars: options.avatars,
     auditLog: options.audit,

@@ -13,6 +13,7 @@ import {
   MessageService,
   ChannelSignal,
   PairingService,
+  CallService,
   PeerService,
   PlatformService,
   PresenceTracker,
@@ -177,6 +178,11 @@ async function main() {
   // Presence: in memory; only online/offline flips touch the database.
   const presence = new PresenceTracker();
   const peerRepository = new PostgresPeerRepository(pool);
+  const calls = new CallService((channelId) => changeSignal.notify(channelId));
+  // Comma-separated STUN urls; unset = public defaults. No TURN: peer to peer only.
+  const callStun = process.env.CALL_STUN_SERVERS?.split(",")
+    .map((u) => u.trim())
+    .filter((u) => /^stuns?:/.test(u));
   const peers = new PeerService(peerRepository, presence, () =>
     settings.get<boolean>("presence.enabled"),
   );
@@ -219,6 +225,8 @@ async function main() {
     agentConnect,
     presence,
     peers,
+    calls,
+    ...(callStun && { callStunServers: callStun }),
     ...(blobs && { blobs }),
     ...(avatars && { avatars }),
     checkReadiness: () => checkPostgres(pool),

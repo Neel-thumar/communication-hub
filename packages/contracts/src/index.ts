@@ -169,6 +169,13 @@ export interface ChannelChangesResponse {
    * Pass yours as `peersVersion` so a waiting request ends when it changes.
    */
   peersVersion?: string;
+  /** With `calls=1`: a call ringing this phone right now (answer within `expiresInSeconds`). */
+  incomingCall?: {
+    id: string;
+    channelId: string;
+    from: { deviceId: string; name: string };
+    expiresInSeconds: number;
+  };
 }
 
 export interface ReadEventDto {
@@ -246,6 +253,8 @@ export interface CapabilitiesResponse {
   apiVersion: 1;
   features: string[];
   liveWebSocket: boolean;
+  /** Present with the `calls` feature: peer-to-peer voice calls between phones. */
+  calls?: { stunServers: string[]; ringSeconds: number; setupSeconds: number };
   limits: {
     minPollIntervalSeconds: number;
     changesMaxWaitSeconds: number;

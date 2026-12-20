@@ -165,6 +165,15 @@ export const settingDefinitions: readonly SettingDefinition[] = [
       "Platform-wide cap on rooms that are in use (someone joined, or a link can still be claimed). Rooms are made without an account, so this bounds abuse.",
   },
   {
+    key: "calls.enabled",
+    group: "features",
+    type: "boolean",
+    default: true,
+    label: "Voice calls between phones",
+    description:
+      "Two people in a chat can call each other from the LinkWell app, peer to peer (the hub only passes the set-up messages for a few seconds). Off: the app hides the call button.",
+  },
+  {
     key: "presence.enabled",
     group: "features",
     type: "boolean",

@@ -8,6 +8,7 @@ export * from "./accounts.js";
 export * from "./audit.js";
 export * from "./avatars.js";
 export * from "./blobs.js";
+export * from "./calls.js";
 export * from "./channels.js";
 export * from "./credentials.js";
 export * from "./invites.js";
