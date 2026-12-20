@@ -21,6 +21,7 @@ export function registerMemberRoutes(ctx: HttpContext): void {
   const {
     server,
     requireAccount,
+    requireManager,
     requireDevice,
     members,
     messages,
@@ -80,18 +81,18 @@ export function registerMemberRoutes(ctx: HttpContext): void {
       },
     },
     async (request, reply) => {
-      const auth = await requireAccount(request, reply, { csrf: true });
+      const auth = await requireManager(request, reply, request.params.id);
       if (!auth) return reply;
       const { id, accountId } = request.params;
       const member = await members.setRole(
-        auth.account.id,
+        auth.ownerId,
         id,
         accountId,
         request.body.role,
       );
       await audit(request, {
         action: "channel.member_role_changed",
-        ...accountActor(auth),
+        ...auth.actor,
         targetType: "channel",
         targetId: id.toLowerCase(),
         details: { memberId: member.accountId, role: member.role },
@@ -105,13 +106,13 @@ export function registerMemberRoutes(ctx: HttpContext): void {
     "/api/v1/channels/:id/members/:accountId",
     { schema: { params: memberParams } },
     async (request, reply) => {
-      const auth = await requireAccount(request, reply, { csrf: true });
+      const auth = await requireManager(request, reply, request.params.id);
       if (!auth) return reply;
       const { id, accountId } = request.params;
-      await members.remove(auth.account.id, id, accountId);
+      await members.remove(auth.ownerId, id, accountId);
       await audit(request, {
         action: "channel.member_removed",
-        ...accountActor(auth),
+        ...auth.actor,
         targetType: "channel",
         targetId: id.toLowerCase(),
         details: { memberId: accountId.toLowerCase() },
@@ -125,12 +126,12 @@ export function registerMemberRoutes(ctx: HttpContext): void {
     "/api/v1/channels/:id/leave",
     { schema: { params: idParams } },
     async (request, reply) => {
-      const auth = await requireAccount(request, reply, { csrf: true });
+      const auth = await requireManager(request, reply, request.params.id);
       if (!auth) return reply;
-      await members.leave(auth.account.id, request.params.id);
+      await members.leave(auth.ownerId, request.params.id);
       await audit(request, {
         action: "channel.member_left",
-        ...accountActor(auth),
+        ...auth.actor,
         targetType: "channel",
         targetId: request.params.id.toLowerCase(),
       });

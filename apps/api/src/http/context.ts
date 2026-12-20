@@ -33,7 +33,7 @@ export interface ServerOptions {
   checkReadiness: () => Promise<void>;
   credentials: Pick<
     CredentialService,
-    "authenticate" | "issue" | "revoke" | "list" | "update"
+    "authenticate" | "issue" | "revoke" | "list" | "update" | "refresh"
   >;
   devices: Pick<
     DeviceRegistry,
@@ -64,7 +64,10 @@ export interface ServerOptions {
     | "unblock"
     | "listBlocks"
   >;
-  channels: Pick<ChannelService, "create" | "list" | "disable" | "update">;
+  channels: Pick<
+    ChannelService,
+    "create" | "list" | "disable" | "update" | "setKeyId"
+  >;
   messages: Pick<
     MessageService,
     | "publish"
@@ -300,6 +303,21 @@ export interface HttpContext {
     reply: FastifyReply,
     options: { csrf: boolean; allowAdmin?: boolean },
   ): Promise<AuthenticatedAccount | null>;
+  /**
+   * Chat management for an account session OR a device token with
+   * `channel:manage` (acts as the device's owner account; the token must also
+   * reach `channelId`). Returns who acts and the audit actor, or null after
+   * sending the error.
+   */
+  requireManager(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    channelId: string,
+  ): Promise<{
+    ownerId: string;
+    actor: ReturnType<typeof accountActor> | ReturnType<typeof deviceActor>;
+    byDevice: boolean;
+  } | null>;
   /** Like `requireAccount`, but 403 unless the account's role is admin. */
   requireAdmin(
     request: FastifyRequest,
@@ -490,6 +508,45 @@ export function createHttpContext(
     return auth;
   }
 
+  async function requireManager(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    channelId: string,
+  ) {
+    const header = request.headers.authorization;
+    if (header === undefined || accountBearer(request) !== undefined) {
+      const auth = await requireAccount(request, reply, { csrf: true });
+      if (!auth) return null;
+      return {
+        ownerId: auth.account.id,
+        actor: accountActor(auth),
+        byDevice: false,
+      };
+    }
+    const device = await requireDevice(request, reply, "channel:manage");
+    if (!device) return null;
+    if (
+      options.settings &&
+      (await options.settings.get<boolean>("maintenance.read_only"))
+    ) {
+      const notice = await options.settings.get<string>("maintenance.message");
+      sendError(
+        request,
+        reply,
+        503,
+        notice || "The hub is read-only right now. Try again later.",
+      );
+      return null;
+    }
+    // The token must also reach this channel (narrowing applies to managing).
+    await options.messages.authorizeChannel(device, channelId, "channel:read");
+    return {
+      ownerId: device.device.ownerId,
+      actor: deviceActor(device),
+      byDevice: true,
+    };
+  }
+
   async function requireAdmin(
     request: FastifyRequest,
     reply: FastifyReply,
@@ -549,6 +606,7 @@ export function createHttpContext(
     requireDevice,
     requireDeviceLogin,
     requireAccount,
+    requireManager,
     requireAdmin,
     sessionCookie,
   };

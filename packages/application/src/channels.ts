@@ -58,6 +58,8 @@ export interface ChannelPatch {
   readonly maxPayloadBytes?: number;
   readonly status?: Channel["status"];
   readonly encrypted?: boolean;
+  /** null clears it. */
+  readonly keyId?: string | null;
 }
 
 export interface NewMessage {
@@ -517,6 +519,26 @@ export class ChannelService {
       throw new InputError("A channel with that name already exists.");
     }
     if (!result) throw new NotFoundError("Channel not found.");
+    return result;
+  }
+
+  /** Owner publishes (or clears) the public id of the chat's current key. */
+  async setKeyId(
+    ownerId: string,
+    id: string,
+    keyId: string | null,
+  ): Promise<Channel> {
+    const owner = validateOwner(ownerId);
+    const channelId = normalizeUuid(id);
+    if (keyId !== null && !/^[0-9a-f]{8}$/.test(keyId)) {
+      throw new InputError("keyId must be 8 lowercase hex characters or null.");
+    }
+    const result = channelId
+      ? await this.channels.update(owner, channelId, { keyId })
+      : null;
+    if (result === "name_taken" || !result) {
+      throw new NotFoundError("Channel not found.");
+    }
     return result;
   }
 

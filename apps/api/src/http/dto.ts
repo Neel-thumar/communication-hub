@@ -120,6 +120,7 @@ export function toChannelDto(
     retentionCount: channel.retentionCount,
     maxPayloadBytes: channel.maxPayloadBytes,
     encrypted: channel.encrypted,
+    keyId: channel.keyId,
     createdAt: channel.createdAt.toISOString(),
     ...extra,
   };

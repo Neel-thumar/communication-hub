@@ -66,6 +66,7 @@ const tokens = {
     "channel:publish",
   ]),
   hubt_read: devicePrincipal(["channel:read"]),
+  hubt_manage: devicePrincipal(["channel:read", "channel:manage"]),
 };
 
 function build(t, overrides = {}) {
@@ -738,4 +739,193 @@ test("file routes map the service and its errors", async (t) => {
   const caps = (await api.inject("/api/v1/capabilities")).json();
   assert.ok(caps.features.includes("blobs"));
   assert.equal(caps.limits.blobMaxBytes, 5000);
+});
+
+// B1/B3/B6: chat management and key id with a device token, token refresh.
+const otherChannel = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const target = "a2000000-0000-4000-8000-000000000002";
+
+function buildManage(t) {
+  const calls = { members: [], channels: [], audit: [], refresh: [] };
+  const authorizeChannel = async (auth, id) => {
+    if (id !== channelId)
+      throw Object.assign(new Error("x"), { name: "NotFoundError" });
+    return { id };
+  };
+  const channel = {
+    id: channelId,
+    ownerId: userId,
+    type: "json",
+    name: "Ctl",
+    status: "active",
+    retentionCount: 10,
+    maxPayloadBytes: 100,
+    encrypted: true,
+    keyId: "0a1b2c3d",
+    createdAt,
+  };
+  const { api } = build(t, {
+    credentials: {
+      authenticate: async (token) => tokens[token] ?? null,
+      refresh: async (owner, id) => {
+        calls.refresh.push([owner, id]);
+        return {
+          credential: { ...tokens.hubt_full.credential, id: "cred-2" },
+          token: "hubt_new",
+        };
+      },
+    },
+    messages: { authorizeChannel },
+    members: {
+      remove: async (...a) => calls.members.push(["remove", ...a]),
+      leave: async (...a) => calls.members.push(["leave", ...a]),
+      setRole: async (...a) => {
+        calls.members.push(["role", ...a]);
+        return {
+          accountId: target,
+          username: "bob",
+          role: a[3],
+          joinedAt: createdAt,
+        };
+      },
+    },
+    channels: {
+      list: async () => [],
+      disable: async (...a) => {
+        calls.channels.push(["disable", ...a]);
+        return { ...channel, status: "disabled" };
+      },
+      setKeyId: async (...a) => {
+        calls.channels.push(["keyId", ...a]);
+        return channel;
+      },
+    },
+    audit: { record: async (e) => calls.audit.push(e), list: async () => [] },
+  });
+  return { api, calls };
+}
+
+test("a channel:manage token manages chats as its owner and is audited as the device", async (t) => {
+  const { api, calls } = buildManage(t);
+  const h = { authorization: "Bearer hubt_manage" };
+  const base = `/api/v1/channels/${channelId}`;
+  assert.equal(
+    (await api.inject({ method: "POST", url: `${base}/leave`, headers: h }))
+      .statusCode,
+    204,
+  );
+  assert.equal(
+    (
+      await api.inject({
+        method: "DELETE",
+        url: `${base}/members/${target}`,
+        headers: h,
+      })
+    ).statusCode,
+    204,
+  );
+  const role = await api.inject({
+    method: "PATCH",
+    url: `${base}/members/${target}`,
+    headers: h,
+    payload: { role: "readonly" },
+  });
+  assert.equal(role.statusCode, 200);
+  assert.equal(
+    (await api.inject({ method: "POST", url: `${base}/disable`, headers: h }))
+      .statusCode,
+    200,
+  );
+  const key = await api.inject({
+    method: "PUT",
+    url: `${base}/key-id`,
+    headers: h,
+    payload: { keyId: "0a1b2c3d" },
+  });
+  assert.equal(key.statusCode, 200);
+  assert.equal(key.json().keyId, "0a1b2c3d");
+  // The device's owner account acts, never an id from the request.
+  assert.deepEqual(
+    calls.members.map((c) => [c[0], c[1]]),
+    [
+      ["leave", userId],
+      ["remove", userId],
+      ["role", userId],
+    ],
+  );
+  assert.deepEqual(
+    calls.channels.map((c) => [c[0], c[1]]),
+    [
+      ["disable", userId],
+      ["keyId", userId],
+    ],
+  );
+  assert.equal(calls.audit.length, 5);
+  for (const e of calls.audit) {
+    assert.equal(e.actorType, "device");
+    assert.equal(e.actorId, deviceId);
+    assert.equal(e.actorLabel, "Phone");
+  }
+});
+
+test("managing needs the channel:manage scope and a channel the token reaches", async (t) => {
+  const { api, calls } = buildManage(t);
+  for (const token of ["hubt_full", "hubt_read"]) {
+    const r = await api.inject({
+      method: "POST",
+      url: `/api/v1/channels/${channelId}/leave`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    assert.equal(r.statusCode, 403);
+  }
+  const none = await api.inject({
+    method: "POST",
+    url: `/api/v1/channels/${channelId}/leave`,
+  });
+  assert.equal(none.statusCode, 401);
+  const elsewhere = await api.inject({
+    method: "POST",
+    url: `/api/v1/channels/${otherChannel}/disable`,
+    headers: { authorization: "Bearer hubt_manage" },
+  });
+  assert.ok(elsewhere.statusCode >= 400);
+  assert.equal(calls.members.length + calls.channels.length, 0);
+});
+
+test("key-id rejects anything but 8 hex characters", async (t) => {
+  const { api } = buildManage(t);
+  const bad = await api.inject({
+    method: "PUT",
+    url: `/api/v1/channels/${channelId}/key-id`,
+    headers: { authorization: "Bearer hubt_manage" },
+    payload: { keyId: 5 },
+  });
+  assert.equal(bad.statusCode, 400);
+});
+
+test("a device refreshes its token and the reply is audited without secrets", async (t) => {
+  const { api, calls } = buildManage(t);
+  const denied = await api.inject({
+    method: "POST",
+    url: "/api/v1/devices/me/token/refresh",
+    headers: { authorization: "Bearer hubt_read" },
+  });
+  assert.equal(denied.statusCode, 403);
+  const ok = await api.inject({
+    method: "POST",
+    url: "/api/v1/devices/me/token/refresh",
+    headers: { authorization: "Bearer hubt_full" },
+  });
+  assert.equal(ok.statusCode, 201);
+  assert.equal(ok.json().token, "hubt_new");
+  assert.deepEqual(calls.refresh, [[userId, "cred-1"]]);
+  assert.equal(calls.audit.at(-1).action, "credential.refreshed");
+  assert.ok(!JSON.stringify(calls.audit).includes("hubt_new"));
+});
+
+test("capabilities advertise channel-manage, key-id and token-refresh", async (t) => {
+  const { api } = build(t);
+  const caps = (await api.inject({ url: "/api/v1/capabilities" })).json();
+  for (const f of ["channel-manage", "key-id", "token-refresh"])
+    assert.ok(caps.features.includes(f), f);
 });

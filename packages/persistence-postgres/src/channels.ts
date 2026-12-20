@@ -27,6 +27,7 @@ interface ChannelRow {
   retention_count: number;
   max_payload_bytes: number;
   encrypted: boolean;
+  key_id: string | null;
   created_at: Date;
 }
 
@@ -42,7 +43,7 @@ interface MessageRow {
 }
 
 const channelColumns = `id, owner_id, type, name, status, retention_count,
-  max_payload_bytes, encrypted, created_at`;
+  max_payload_bytes, encrypted, key_id, created_at`;
 const messageColumns = `seq, id, channel_id, sender_device_id, message_type,
   payload, created_at, reply_to`;
 
@@ -67,6 +68,7 @@ function toChannel(row: ChannelRow): Channel {
     retentionCount: row.retention_count,
     maxPayloadBytes: row.max_payload_bytes,
     encrypted: row.encrypted,
+    keyId: row.key_id,
     createdAt: row.created_at,
   };
 }
@@ -198,7 +200,8 @@ export class PostgresChannelRepository implements ChannelRepository {
            retention_count = COALESCE($3, retention_count),
            max_payload_bytes = COALESCE($4, max_payload_bytes),
            status = COALESCE($5, status),
-           encrypted = COALESCE($7, encrypted)
+           encrypted = COALESCE($7, encrypted),
+           key_id = CASE WHEN $8::boolean THEN $9 ELSE key_id END
          WHERE id = $1 AND owner_id = $6
          RETURNING ${channelColumns}`,
         [
@@ -209,6 +212,8 @@ export class PostgresChannelRepository implements ChannelRepository {
           patch.status ?? null,
           ownerId,
           patch.encrypted ?? null,
+          patch.keyId !== undefined,
+          patch.keyId ?? null,
         ],
       );
       return row ? toChannel(row) : null;

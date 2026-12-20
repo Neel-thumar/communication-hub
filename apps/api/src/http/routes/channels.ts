@@ -4,7 +4,7 @@ import { toChannelAccessDto, toChannelDto } from "../dto.js";
 import type { HttpContext } from "../context.js";
 
 export function registerChannelRoutes(ctx: HttpContext): void {
-  const { server, requireAccount, channels, live, audit } = ctx;
+  const { server, requireAccount, requireManager, channels, live, audit } = ctx;
 
   server.post<{
     Body: {
@@ -138,19 +138,54 @@ export function registerChannelRoutes(ctx: HttpContext): void {
     "/api/v1/channels/:id/disable",
     { schema: { params: idParams } },
     async (request, reply) => {
-      const auth = await requireAccount(request, reply, { csrf: true });
+      const auth = await requireManager(request, reply, request.params.id);
       if (!auth) return reply;
-      const channel = await channels.disable(
-        auth.account.id,
-        request.params.id,
-      );
+      const channel = await channels.disable(auth.ownerId, request.params.id);
       live?.channelDisabled(channel.id);
       await audit(request, {
         action: "channel.disabled",
-        ...accountActor(auth),
+        ...auth.actor,
         targetType: "channel",
         targetId: channel.id,
         targetLabel: channel.name,
+      });
+      reply.header("Cache-Control", "no-store");
+      return toChannelDto(channel);
+    },
+  );
+  // Owner (account, or an app token with channel:manage) publishes the public
+  // id of the chat's current key so members see "key changed" on rotation.
+  server.put<{ Params: { id: string }; Body: { keyId: string | null } }>(
+    "/api/v1/channels/:id/key-id",
+    {
+      bodyLimit: 256,
+      schema: {
+        params: idParams,
+        body: {
+          type: "object",
+          required: ["keyId"],
+          additionalProperties: false,
+          properties: {
+            keyId: { type: ["string", "null"], maxLength: 16 },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      const auth = await requireManager(request, reply, request.params.id);
+      if (!auth) return reply;
+      const channel = await channels.setKeyId(
+        auth.ownerId,
+        request.params.id,
+        request.body.keyId,
+      );
+      await audit(request, {
+        action: "channel.updated",
+        ...auth.actor,
+        targetType: "channel",
+        targetId: channel.id,
+        targetLabel: channel.name,
+        details: { changed: ["keyId"] },
       });
       reply.header("Cache-Control", "no-store");
       return toChannelDto(channel);

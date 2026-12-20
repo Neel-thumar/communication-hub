@@ -104,3 +104,9 @@ Purpose: Hold the canonical ordered dbmate migrations.
 
 - Does: `account_sessions.kind` (`browser` default | `app`, CHECK) and `label` (1-60 chars or NULL), plus partial index `account_sessions_app_idx (account_id, created_at DESC) WHERE kind = 'app'` for listing an account's app sign-ins.
 - Careful: Additive only: the previous release keeps writing `browser` rows through the default. Down drops the index and both columns.
+
+### 20261220000100_channel_key_id.sql
+
+- Does: `channels.key_id` text NULL, CHECK 8 lowercase hex: the public id of the chat's current key (never the key).
+- Careful: Additive only (previous release ignores it). Down drops the column.
+

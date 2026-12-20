@@ -49,6 +49,7 @@ Purpose: Isolate PostgreSQL details from application operations.
 - Receipts: `markRead` upserts `channel_reads` and writes only when the position advances (each move takes `nextval('channel_read_event_seq')` as `event_seq` and returns true); `readEvents` lists rows with `event_seq` above a cursor (other devices only, cursor counts all; null = current max); `readers` lists up to 100 devices; `deviceNames` maps ids to names.
 - How: Channel names are unique per owner on `(owner_id, lower(name))` (`ON CONFLICT` returns null). `append` is one statement: a data-modifying CTE inserts the message and deletes the channel's rows beyond `OFFSET retention - 1`. `recent` pages by the `seq` identity value (returned as the string `cursor`), newest first; `after` returns messages newer than a cursor, oldest first (live replay).
 - Careful: Payloads are sent as `JSON.stringify(...)::jsonb` (a bare JS array would be read as a PostgreSQL array). Concurrent publishes can briefly exceed retention by one; the next publish trims.
+- Also: `channels.key_id` (public key label); `update` sets it only when `patch.keyId !== undefined`, so `null` clears and omission keeps it.
 
 ### audit.ts
 

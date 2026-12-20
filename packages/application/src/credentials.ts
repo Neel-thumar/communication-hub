@@ -78,7 +78,7 @@ export interface IssueCredentialInput {
   readonly scopes: readonly string[];
   readonly allowedChannelIds?: readonly string[];
   readonly ttlDays?: number;
-  readonly label?: string;
+  readonly label?: string | null;
 }
 
 export interface UpdateCredentialInput {
@@ -107,6 +107,8 @@ export const defaultCredentialListLimit = 100;
 export const maxCredentialListLimit = 200;
 const maxAllowedChannels = 50;
 const dayMs = 24 * 60 * 60 * 1000;
+/** How long a refreshed (replaced) token keeps working. */
+export const refreshGraceMs = 10 * 60 * 1000;
 
 // Selector (credential ID) plus secret; only the secret is verified.
 const tokenPattern = /^hubt_([0-9a-f]{32})\.([A-Za-z0-9_-]{43})$/;
@@ -160,6 +162,49 @@ export class CredentialService {
       credential,
       token: `hubt_${credential.id.replaceAll("-", "")}.${secret}`,
     };
+  }
+
+  /**
+   * A device swaps its own token for a fresh one with the same device, scopes,
+   * label, channel narrowing and lifetime, so a long-running script or app
+   * never has to be re-paired. The old token keeps working for a short grace
+   * period (a lost reply must not lock the device out), then expires.
+   */
+  async refresh(
+    ownerId: string,
+    credentialId: string,
+  ): Promise<{ credential: Credential; token: string }> {
+    const owner = this.validateOwner(ownerId);
+    const id = normalizeUuid(credentialId);
+    const old = id
+      ? (await this.credentials.list(owner, {}, maxCredentialListLimit)).find(
+          (c) => c.id === id,
+        )
+      : undefined;
+    if (!old || old.revokedAt) {
+      throw new NotFoundError("Credential not found or already revoked.");
+    }
+    const now = this.now().getTime();
+    const ttlDays = Math.min(
+      maxCredentialTtlDays,
+      Math.max(
+        1,
+        Math.ceil((old.expiresAt.getTime() - old.createdAt.getTime()) / dayMs),
+      ),
+    );
+    const issued = await this.issue({
+      ownerId: owner,
+      deviceId: old.deviceId,
+      scopes: old.scopes,
+      allowedChannelIds: old.allowedChannelIds,
+      label: old.label,
+      ttlDays,
+    });
+    const graceEnd = new Date(now + refreshGraceMs);
+    if (old.expiresAt > graceEnd) {
+      await this.credentials.update(owner, old.id, { expiresAt: graceEnd });
+    }
+    return issued;
   }
 
   private validateOwner(ownerId: string): string {

@@ -357,3 +357,39 @@ test("authenticate passes the history floors through", async () => {
   );
   assert.deepEqual(narrowed.historyFloors, floors);
 });
+
+test("refresh issues a same-shape token and shortens the old one to a grace period", async () => {
+  const { service, state } = setup();
+  const first = await service.issue({
+    ownerId,
+    deviceId,
+    scopes: ["channel:read", "channel:manage"],
+    allowedChannelIds: [channelId],
+    label: "Phone",
+    ttlDays: 30,
+  });
+  const patches = [];
+  const repo = Object.getOwnPropertyDescriptor(service, "credentials").value;
+  repo.list = async () => [state.stored.credential];
+  repo.update = async (owner, id, patch) => {
+    patches.push([owner, id, patch]);
+    return state.stored.credential;
+  };
+  state.now = new Date(start.getTime() + 5 * 86_400_000);
+  state.stored.credential.label = "Phone";
+  const next = await service.refresh(ownerId, first.credential.id);
+  assert.deepEqual(state.created.scopes, ["channel:read", "channel:manage"]);
+  assert.deepEqual(state.created.allowedChannelIds, [channelId]);
+  assert.equal(state.created.label, "Phone");
+  assert.equal(
+    state.created.expiresAt.getTime(),
+    state.now.getTime() + 30 * 86_400_000,
+  );
+  assert.ok(next.token.startsWith("hubt_"));
+  assert.equal(patches.length, 1);
+  assert.equal(
+    patches[0][2].expiresAt.getTime(),
+    state.now.getTime() + 10 * 60_000,
+  );
+  await assert.rejects(service.refresh(ownerId, "nope"));
+});

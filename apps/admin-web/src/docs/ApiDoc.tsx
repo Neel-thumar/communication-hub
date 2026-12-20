@@ -63,9 +63,13 @@ export function ApiDoc() {
         </p>
         <p>
           Scopes: <Code>channel:read</Code>, <Code>channel:publish</Code>,{" "}
-          <Code>device:read</Code>, <Code>device:write</Code>. A token reaches a
-          channel only if its device is assigned to it and the token's optional{" "}
-          <Code>allowedChannelIds</Code> (empty = all assigned) includes it.
+          <Code>device:read</Code>, <Code>device:write</Code>,{" "}
+          <Code>channel:manage</Code> (app pairings: leave, remove, roles,
+          disable and <Code>PUT /channels/&#123;id&#125;/key-id</Code> as the
+          owner account). <Code>POST /devices/me/token/refresh</Code> swaps a
+          token for a fresh one. A token reaches a channel only if its device is
+          assigned to it and the token's optional <Code>allowedChannelIds</Code>{" "}
+          (empty = all assigned) includes it.
         </p>
       </Section>
 

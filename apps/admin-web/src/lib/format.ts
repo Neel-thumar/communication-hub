@@ -86,6 +86,12 @@ export const scopeInfo = [
     short: "Rename self",
     help: "Lets the device change its own display name.",
   },
+  {
+    value: "channel:manage",
+    label: "Manage chats",
+    short: "Manage",
+    help: "Lets the device leave chats, remove people, change roles and delete chats as you. Only for your own phone app.",
+  },
 ] as const;
 
 export function scopeLabel(scope: string): string {

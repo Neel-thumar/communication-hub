@@ -672,6 +672,34 @@ test("the encrypted flag defaults to false and only the owner can change it", ()
     assert.equal(off.encrypted, true, "other edits leave it alone");
   }));
 
+test("key id is null by default, owner-only, set and cleared explicitly", () =>
+  inRolledBackTransaction(async (client) => {
+    const owner = await makeOwner(client);
+    const stranger = await makeOwner(client);
+    const channels = new PostgresChannelRepository(client);
+    const channel = await channels.create({
+      ownerId: owner,
+      type: "json",
+      name: unique(),
+      retentionCount: 5,
+      maxPayloadBytes: 65536,
+    });
+    assert.equal(channel.keyId, null);
+    assert.equal(
+      await channels.update(stranger, channel.id, { keyId: "0a1b2c3d" }),
+      null,
+    );
+    const set = await channels.update(owner, channel.id, { keyId: "0a1b2c3d" });
+    assert.equal(set.keyId, "0a1b2c3d");
+    const kept = await channels.update(owner, channel.id, { name: unique() });
+    assert.equal(kept.keyId, "0a1b2c3d", "other edits leave it alone");
+    const cleared = await channels.update(owner, channel.id, { keyId: null });
+    assert.equal(cleared.keyId, null);
+    await assert.rejects(
+      channels.update(owner, channel.id, { keyId: "NOT-HEX!" }),
+    );
+  }));
+
 test("latest() reports each channel's newest message above its own cursor", () =>
   inRolledBackTransaction(async (client) => {
     const owner = await makeOwner(client);

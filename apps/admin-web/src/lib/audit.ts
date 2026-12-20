@@ -49,6 +49,7 @@ const known: Record<string, Description> = {
   "device.channel_assigned": { title: "Channel assigned", tone: "indigo" },
   "device.channel_unassigned": { title: "Channel unassigned", tone: "amber" },
   "credential.issued": { title: "Credential issued", tone: "indigo" },
+  "credential.refreshed": { title: "Credential refreshed", tone: "indigo" },
   "credential.updated": { title: "Credential edited", tone: "sky" },
   "credential.revoked": { title: "Credential revoked", tone: "amber" },
   "channel.created": { title: "Channel created", tone: "indigo" },

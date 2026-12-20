@@ -29,6 +29,7 @@ Purpose: One module per route group; `server.ts` registers them.
 
 - Does: `GET /channels/:id/members` (any member), `PATCH .../members/:accountId {role}` and `DELETE .../members/:accountId` (owner only), `POST /channels/:id/leave`. Audited as `channel.member_*`.
 - Careful: No "add member" route; people join through invitation links (`invites.ts`).
+- Also: leave, remove, role PATCH use `requireManager`, so a device token with `channel:manage` can call them (no CSRF), audited with the device as actor. `channels.ts`: `POST /channels/:id/disable` likewise, plus `PUT /channels/:id/key-id {keyId|null}` (owner; `channel.updated` with `changed:["keyId"]`). `devices.ts`: `POST /devices/me/token/refresh` (`device:write`, 201 `{credential, token}`, audited `credential.refreshed`).
 
 ### invites.ts
 

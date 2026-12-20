@@ -1,5 +1,9 @@
-import type { DeviceListResponse, DeviceMeResponse } from "@hub/contracts";
-import { accountActor, idParams } from "../context.js";
+import type {
+  DeviceListResponse,
+  DeviceMeResponse,
+  IssueCredentialResponse,
+} from "@hub/contracts";
+import { accountActor, deviceActor, idParams } from "../context.js";
 import { toCredentialDto, toDeviceDto } from "../dto.js";
 import type { HttpContext } from "../context.js";
 
@@ -9,6 +13,7 @@ export function registerDeviceRoutes(ctx: HttpContext): void {
     requireDevice,
     requireAccount,
     devices,
+    credentials,
     sendError,
     live,
     audit,
@@ -23,6 +28,30 @@ export function registerDeviceRoutes(ctx: HttpContext): void {
     };
     reply.header("Cache-Control", "no-store");
     return body;
+  });
+
+  // A device swaps its token for a fresh one (same scopes, label, narrowing and
+  // lifetime). The old token works for 10 more minutes, so a lost reply is safe.
+  server.post("/api/v1/devices/me/token/refresh", async (request, reply) => {
+    const auth = await requireDevice(request, reply, "device:write");
+    if (!auth) return reply;
+    const issued = await credentials.refresh(
+      auth.device.ownerId,
+      auth.credential.id,
+    );
+    await audit(request, {
+      action: "credential.refreshed",
+      ...deviceActor(auth),
+      targetType: "credential",
+      targetId: issued.credential.id,
+      details: { previousCredentialId: auth.credential.id },
+    });
+    const body: IssueCredentialResponse = {
+      credential: toCredentialDto(issued.credential),
+      token: issued.token,
+    };
+    reply.header("Cache-Control", "no-store");
+    return reply.code(201).send(body);
   });
 
   server.get<{ Querystring: { limit?: string } }>(

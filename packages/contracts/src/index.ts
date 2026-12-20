@@ -414,6 +414,8 @@ export interface ChannelDto {
   maxPayloadBytes: number;
   /** True when payloads must be client-side encrypted envelopes. */
   encrypted: boolean;
+  /** Public id (8 hex) of the key in use, set by the owner on rotation; null if unknown. */
+  keyId?: string | null;
   createdAt: string;
   /** In an account's own list: that account's role in the channel. */
   role?: MemberRole;

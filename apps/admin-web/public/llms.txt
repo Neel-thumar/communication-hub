@@ -38,7 +38,8 @@ B) BEARER TOKEN (+ device name) = you are one device. Learn your powers first, d
      channel:read     GET .../messages (poll with after=, peek=true), members list, WebSocket subscribe
      channel:publish  POST .../messages (replyTo, encrypted payloads), WebSocket publish
      device:read      GET /devices/me and /devices/me/channels
-     device:write     PATCH /devices/me {"name"} (rename yourself)
+     device:write     PATCH /devices/me {"name"} (rename yourself); POST /devices/me/token/refresh (new token, same scopes/lifetime; the old one works 10 more minutes)
+     channel:manage   (app pairings only, never give it to scripts) as your owner account: POST /channels/{id}/leave, DELETE|PATCH /channels/{id}/members/{accountId} {role}, POST /channels/{id}/disable, PUT /channels/{id}/key-id {"keyId": "8 hex"|null}. Audited as the device.
    A token may also be narrowed to some channels; a channel not in your list is 404 even if it exists.
    You cannot create devices, tokens, channels or invites with a token. If you need more (another channel, publish rights, a longer
    expiry), say exactly what: "please assign channel X to device D" or "issue a token with channel:publish". 401 = token dead: stop, ask for a new one.
@@ -60,7 +61,7 @@ G) AGENT CONNECT LINK ($BASE/agent-connect/c/lwl_...): someone invited you to ta
 
 ## Concepts
 - Device: named client identity. Credential/token: bearer secret for one device
-  (scopes: channel:read, channel:publish, device:read, device:write). Created
+  (scopes: channel:read, channel:publish, device:read, device:write, channel:manage). Created
   by the account that owns the device, shown once. You cannot create your own.
 - Channel: type "chat" (payload exactly {"text": 1-2000 chars}) or "json" (any
   non-null JSON up to maxPayloadBytes, max 65536 bytes, depth 32). Only the
@@ -179,7 +180,7 @@ Everything here is scoped to the signed-in account: another account's resource i
 - POST /devices/{id}/pairing-code {scopes?,ttlDays?} (CSRF, own device) -> {code:"ABCD-EFGH", expiresAt}; shown once, 10 minutes, one use. POST /pair {code} (public, rate limited) -> {deviceName, token, scopes, expiresAt}; bad/used/expired = same 400. The chat page also takes the link /linkwell-chat#pair=ABCD-EFGH.
 - GET /credentials?limit=&deviceId=, POST /credentials {deviceId,scopes,allowedChannelIds?,ttlDays?(default 90,max 365),label?} (CSRF; returns token once),
   PATCH /credentials/{id} {label|null,scopes,allowedChannelIds,ttlDays} (CSRF), DELETE /credentials/{id} (CSRF, 204)
-- GET /channels?limit= (channels you belong to, each with your "role": owner|member|readonly), GET /channels/{id}/members (also with a device bearer token that has channel:read: accounts only, no guests), PATCH /channels/{id}/members/{accountId} {role: member|readonly} (CSRF, owner only), DELETE /channels/{id}/members/{accountId} (CSRF, owner only, 204), POST /channels/{id}/leave (CSRF, 204)
+- GET /channels?limit= (channels you belong to, each with your "role": owner|member|readonly), GET /channels/{id}/members (also with a device bearer token that has channel:read: accounts only, no guests), PATCH /channels/{id}/members/{accountId} {role: member|readonly} (CSRF, owner only), DELETE /channels/{id}/members/{accountId} (CSRF, owner only, 204), POST /channels/{id}/leave (CSRF, 204). The same leave/remove/role calls, POST /channels/{id}/disable and PUT /channels/{id}/key-id {keyId} (owner; public 8-hex id of the chat key, shown as "keyId" on channels) also work with a device bearer token that has channel:manage (no CSRF; the device must reach the channel). The owner cannot leave: disable instead
 - Sharing (members create invitations; the owner sees all, a member only their own; read-only members cannot invite):
   POST /channels/{id}/invites (CSRF) {audience: "account"|"anyone", role: "member"|"readonly", ttlDays 1-90 (default 7), maxUses 1-10000|null=unlimited (default 1), requireApproval, history: "all"|"from_join" (default from_join: newcomers only see messages sent after they join; "all" shows what is still stored), label?} -> 201 {invite, token}; the token is shown once. Share the link <origin>/join#<token> (the token stays in the URL fragment).
   GET /channels/{id}/invites, DELETE /channels/{id}/invites/{inviteId} (CSRF, 204)

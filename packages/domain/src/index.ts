@@ -12,6 +12,8 @@ export const credentialScopes = [
   "channel:read",
   "channel:publish",
   "device:write",
+  // Manage chats as the owner account (leave, remove, roles, disable). App pairings only.
+  "channel:manage",
 ] as const;
 
 export type CredentialScope = (typeof credentialScopes)[number];
@@ -114,6 +116,8 @@ export interface Channel {
   readonly maxPayloadBytes: number;
   /** Clients encrypt; the server only checks that payloads look like the envelope. */
   readonly encrypted: boolean;
+  /** Public label (8 lowercase hex) of the key clients currently use; never the key. */
+  readonly keyId: string | null;
   readonly createdAt: Date;
 }
 
@@ -227,6 +231,7 @@ export const auditActions = [
   "device.channel_assigned",
   "device.channel_unassigned",
   "credential.issued",
+  "credential.refreshed",
   "credential.updated",
   "credential.revoked",
   "channel.created",
