@@ -1,0 +1,755 @@
+/* BuildScene: every class starts with .build-
+   A connector drawn as an assembly drawing. White is a part, hatching is cut
+   material, lime is the message. The drawing is placed in units of --u, with
+   one layout along the page and one down it (narrow screens). */
+.build-scene {
+  --edge: max(min(clamp(1.25rem, 4vw, 4rem), 6.5vw), calc(50% - 50rem));
+  overflow: clip;
+}
+/* ---- The short way: a prompt on a white sheet, blue on white ---- */
+/* The vw cap keeps long words on narrow screens with very large text. */
+.home .build-agents .title,
+.build-scene h3 {
+  font-size: min(clamp(2.25rem, 5.4vw, 4.75rem), 13.5vw);
+  font-weight: 700;
+  line-height: 0.98;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+.build-agents {
+  padding: 6rem var(--edge) 0;
+}
+.home .build-agents .title {
+  font-size: min(clamp(2.5rem, 7.6vw, 7.75rem), 13.5vw);
+  line-height: 0.94;
+  letter-spacing: -0.035em;
+}
+.build-agents .title span {
+  display: block;
+}
+.build-sheet {
+  --bg: #f7f8f4;
+  --ink: #1f2d3d;
+  --muted: #4a5866;
+  margin-top: clamp(1.75rem, 4.5svh, 3rem);
+  background: var(--bg);
+  color: var(--ink);
+}
+.build-prompt {
+  padding: clamp(1.5rem, 3.4vw, 3.5rem) clamp(1.25rem, 3.4vw, 3.5rem);
+  font-size: min(clamp(1.625rem, 3.35vw, 3.25rem), 9vw);
+  font-weight: 600;
+  line-height: 1.16;
+  letter-spacing: -0.022em;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+/* Ruled off along the bottom, like the title block of a drawing. */
+.build-block {
+  display: grid;
+  border-top: 3px solid var(--ink);
+}
+.build-block > p {
+  padding: 1.25rem clamp(1.25rem, 2.4vw, 2.25rem);
+  color: var(--muted);
+  font-size: 1.0625rem;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+.build-copy {
+  display: grid;
+  min-height: 3rem;
+  place-items: center;
+  font-size: 1.0625rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+.build-copy span {
+  grid-area: 1 / 1;
+  visibility: hidden;
+}
+.build-copy span[data-on] {
+  visibility: visible;
+}
+.build-copy-prompt {
+  min-height: 5rem;
+  padding: 0.75rem 1.25rem;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 1.5rem;
+  letter-spacing: -0.015em;
+}
+.build-sheet .build-copy-prompt:focus-visible {
+  outline-color: var(--bg);
+  outline-offset: -0.6rem;
+}
+.build-block > .build-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+  padding-block: 0 0.75rem;
+}
+.build-links a {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  color: var(--ink);
+  font-weight: 650;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.3em;
+}
+
+.build-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem 3rem;
+  padding: clamp(5rem, 14svh, 8rem) var(--edge) 0;
+}
+.build-head .lead {
+  max-width: 24rem;
+}
+
+/* ---- The drawing (tall: down the page) ---- */
+.build-rig {
+  --u: min(100vw / 390, 1.4px);
+  --axis: calc(50% + 17 * var(--u));
+  position: relative;
+  height: calc(486 * var(--u));
+  margin-top: 2.25rem;
+  overflow: clip;
+}
+.build-part,
+.build-axis,
+.build-part > b,
+.build-lamp,
+.build-keeps,
+.build-bore,
+.build-token,
+.build-token > code {
+  position: absolute;
+}
+.build-part svg {
+  display: block;
+  overflow: visible;
+}
+.build-part .build-wide {
+  display: none;
+}
+.build-axis {
+  left: calc(var(--axis) - 1px);
+  top: 0;
+  width: 2px;
+  height: 100%;
+  background: repeating-linear-gradient(
+    var(--ink) 0 22px,
+    transparent 22px 28px,
+    var(--ink) 28px 32px,
+    transparent 32px 38px
+  );
+}
+.build-solid {
+  fill: var(--ink);
+}
+.build-cut {
+  stroke: var(--ink);
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+.build-tall .build-cut {
+  stroke-width: 2;
+}
+.build-hatch {
+  stroke: var(--ink);
+  stroke-width: 2.5;
+}
+.build-tall .build-hatch {
+  stroke-width: 1.6;
+}
+.build-key {
+  fill: var(--ink);
+  stroke: var(--bg);
+  stroke-width: 4;
+  paint-order: stroke;
+}
+.build-balloon {
+  fill: var(--bg);
+  stroke: var(--ink);
+  stroke-width: 2.5;
+}
+.build-tall .build-balloon {
+  stroke-width: 1.75;
+}
+.build-balloon .build-dot {
+  fill: var(--ink);
+  stroke: var(--bg);
+}
+.build-balloon text {
+  fill: var(--ink);
+  stroke: none;
+  font-weight: 700;
+  text-anchor: middle;
+}
+.build-dim {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+.build-device {
+  left: calc(var(--axis) - 118 * var(--u));
+  top: 0;
+}
+.build-device > b {
+  left: calc(20 * var(--u));
+  bottom: calc(52 * var(--u));
+  color: var(--bg);
+  font-size: calc(25 * var(--u));
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+}
+.build-lamp {
+  right: calc(18 * var(--u));
+  top: calc(18 * var(--u));
+  width: calc(16 * var(--u));
+  height: calc(16 * var(--u));
+  border: calc(3 * var(--u)) solid var(--bg);
+  border-radius: 50%;
+}
+.build-lamp i {
+  display: block;
+  height: 100%;
+  border-radius: 50%;
+  background: var(--bg);
+}
+.build-access {
+  left: calc(var(--axis) - 70 * var(--u));
+  top: calc(96 * var(--u));
+}
+.build-token {
+  left: calc(60 * var(--u));
+  top: calc(-1 * var(--u));
+}
+.build-token > code,
+.build-keeps {
+  display: none;
+}
+.build-channel {
+  left: calc(var(--axis) - 162 * var(--u));
+  top: calc(184 * var(--u));
+}
+.build-bore {
+  inset: calc(22 * var(--u)) calc(22 * var(--u)) 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: calc(10 * var(--u));
+  padding: calc(14 * var(--u)) calc(8 * var(--u)) 0;
+  overflow: clip;
+}
+.build-bore i {
+  flex: none;
+  width: 58%;
+  height: calc(41 * var(--u));
+  border: 2px solid var(--ink);
+  background: var(--bg);
+  border-radius: calc(18 * var(--u)) calc(18 * var(--u)) calc(18 * var(--u))
+    calc(4 * var(--u));
+}
+.build-bore i:nth-of-type(2) {
+  width: 78%;
+}
+.build-bore i:nth-of-type(3) {
+  width: 44%;
+}
+.build-bore i:nth-of-type(4) {
+  display: none;
+}
+.home .build-msg {
+  position: relative;
+  width: calc(236 * var(--u));
+  flex: none;
+  font-size: calc(18 * var(--u));
+}
+
+/* ---- The four steps ---- */
+.build-n {
+  display: grid;
+  width: 2.25rem;
+  height: 2.25rem;
+  flex: none;
+  place-items: center;
+  border: 2.5px solid currentColor;
+  border-radius: 50%;
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.build-steps {
+  display: grid;
+  gap: 1.5rem;
+  padding: 2.25rem var(--edge) 4.5rem;
+}
+.build-steps li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  gap: 0.25rem 1rem;
+}
+.build-steps .build-n {
+  grid-row: span 2;
+}
+.build-steps h4 {
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  padding-top: 0.25rem;
+}
+.build-steps p {
+  max-width: 19rem;
+  color: var(--muted);
+  font-size: 1.0625rem;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+/* ---- Then send ---- */
+.build-send {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2.5rem;
+  padding: 4.5rem var(--edge) 5rem;
+  background: var(--panel);
+}
+.build-found > p {
+  margin-top: 1rem;
+  font-size: clamp(1.0625rem, 1.5vw, 1.375rem);
+  line-height: 1.45;
+}
+.build-found ol {
+  display: grid;
+  max-width: 28rem;
+  gap: 1.125rem;
+  margin-top: 1.75rem;
+}
+.build-found li {
+  display: flex;
+  gap: 0.875rem;
+}
+.build-found li p {
+  padding-top: 0.3rem;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.build-found b {
+  color: var(--ink);
+  font-weight: 700;
+}
+.build-found code {
+  font-size: 0.875em;
+  overflow-wrap: anywhere;
+}
+.build-sample {
+  min-width: 0;
+}
+.build-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.build-tabs {
+  display: flex;
+  flex-wrap: wrap;
+}
+.build-tabs button {
+  min-height: 3rem;
+  padding: 0 min(1.125rem, 3.4vw);
+  font-size: 1.0625rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+.build-tabs button {
+  border-radius: 0.75rem 0.75rem 0 0;
+}
+.build-tabs button[aria-selected="true"] {
+  background: var(--bg);
+}
+.build-copy-code {
+  text-decoration: underline;
+  text-underline-offset: 0.3em;
+}
+.build-panels {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  background: var(--bg);
+  border-radius: 0 0.75rem 0.75rem;
+}
+.build-panel {
+  display: flex;
+  min-width: 0;
+  grid-area: 1 / 1;
+  flex-direction: column;
+  justify-content: space-between;
+  visibility: hidden;
+}
+.build-panel[data-on] {
+  visibility: visible;
+}
+.build-panel > *,
+.build-panel > .build-prints {
+  padding: 1.5rem clamp(1rem, 2.2vw, 2rem);
+}
+.build-panel pre {
+  font-family: var(--font-mono);
+  font-size: clamp(0.8125rem, 1.12vw, 1.0625rem);
+  line-height: 1.75;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* Long lines wrap with a small indent, so nothing needs sideways scrolling. */
+.build-line {
+  display: block;
+  padding-left: 2ch;
+  text-indent: -2ch;
+}
+.build-panel mark {
+  padding: 0.15em 0.3em;
+  border-radius: 0.35em;
+  background: var(--msg);
+  color: var(--msg-ink);
+  font-weight: 700;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.build-var {
+  font-weight: 700;
+}
+/* The number is generated text: selecting and copying skips it. */
+.build-var i::after {
+  content: attr(data-n);
+  display: inline-block;
+  width: 1.5em;
+  margin: 0 0.3em;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--bg);
+  font:
+    700 0.85em/1.5 "Bricolage",
+    var(--font-sans);
+  text-align: center;
+  text-indent: 0;
+}
+.build-prints {
+  border-top: 2px solid var(--panel);
+}
+.build-prints p {
+  margin-bottom: 0.25rem;
+  color: var(--muted);
+}
+
+/* ---- Wide: the drawing runs along the page ---- */
+@media (min-width: 48rem) {
+  .build-head {
+    grid-template-columns: 1fr auto;
+    align-items: end;
+  }
+  .build-head .lead {
+    max-width: 25rem;
+  }
+  .build-rig {
+    --u: clamp(0.5px, min(100vw / 1440, 100svh / 900), 1.6px);
+    height: calc(452 * var(--u));
+    margin-top: calc(22 * var(--u));
+    overflow: visible;
+  }
+  .build-part .build-tall {
+    display: none;
+  }
+  .build-part .build-wide {
+    display: block;
+  }
+  .build-axis {
+    left: 0;
+    top: calc(260 * var(--u) - 1px);
+    width: 100%;
+    height: 2px;
+    background: repeating-linear-gradient(
+      90deg,
+      var(--ink) 0 34px,
+      transparent 34px 42px,
+      var(--ink) 42px 48px,
+      transparent 48px 56px
+    );
+  }
+  .build-device {
+    left: var(--edge);
+    top: calc(135 * var(--u));
+  }
+  .build-device > b {
+    left: calc(28 * var(--u));
+    bottom: calc(44 * var(--u));
+    width: min-content;
+    font-size: calc(66 * var(--u));
+    line-height: 0.9;
+    white-space: normal;
+  }
+  .build-lamp {
+    left: calc(28 * var(--u));
+    right: auto;
+    top: calc(28 * var(--u));
+    width: calc(26 * var(--u));
+    height: calc(26 * var(--u));
+    border-width: calc(4 * var(--u));
+  }
+  .build-access {
+    left: calc(var(--edge) + 304 * var(--u));
+    top: calc(160 * var(--u));
+  }
+  .build-token {
+    top: calc(-100 * var(--u));
+    left: 0;
+  }
+  .build-token > code {
+    display: block;
+    left: calc(176 * var(--u));
+    top: calc(41 * var(--u));
+    translate: 0 -50%;
+    font-size: max(calc(20 * var(--u)), 0.8125rem);
+  }
+  .build-channel {
+    left: calc(var(--edge) + 467 * var(--u));
+    top: calc(145 * var(--u));
+  }
+  .build-keeps {
+    display: block;
+    left: calc(28 * var(--u));
+    top: calc(248 * var(--u));
+    font-size: max(calc(19 * var(--u)), 0.8125rem);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .build-bore {
+    inset: calc(58.5 * var(--u)) 0 calc(58.5 * var(--u)) 0;
+    flex-direction: row;
+    align-items: center;
+    gap: calc(22 * var(--u));
+    padding: 0 0 0 calc(26 * var(--u));
+  }
+  .build-bore i,
+  .build-bore i:nth-of-type(n) {
+    display: block;
+    width: calc(210 * var(--u));
+    height: calc(64 * var(--u));
+    border-width: calc(2.5 * var(--u));
+    border-radius: calc(28 * var(--u)) calc(28 * var(--u)) calc(28 * var(--u))
+      calc(6 * var(--u));
+  }
+  .build-bore i:nth-of-type(2) {
+    width: calc(340 * var(--u));
+  }
+  .home .build-msg {
+    width: auto;
+    font-size: calc(24 * var(--u));
+    white-space: nowrap;
+  }
+
+  .build-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.75rem 2rem;
+    padding-top: 1.25rem;
+  }
+}
+@media (min-width: 64rem) {
+  .build-steps {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .build-steps li {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto;
+    align-content: start;
+  }
+  .build-steps .build-n {
+    grid-row: auto;
+    margin-bottom: 0.375rem;
+  }
+  .build-send {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
+    gap: 4rem;
+    padding-block: 5.5rem 6rem;
+  }
+  .build-block {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .build-copy-prompt {
+    height: 100%;
+    padding-inline: 2.25rem;
+  }
+  .build-block > .build-links {
+    display: grid;
+    padding-block: 0.25rem;
+  }
+}
+
+/* ---- Scrolling puts it together: every part comes from its own side, turns
+   into line, waits apart, then all of it joins. Ranges are in svh from the
+   start, so the sticky end of the scene can't stretch them. ---- */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .build-rig {
+      view-timeline: --build block;
+      --from1: translate(calc(-330 * var(--u)), calc(-70 * var(--u)))
+        rotate(-28deg);
+      --from2: translateY(calc(420 * var(--u)));
+      --from3: translate(calc(-340 * var(--u)), calc(190 * var(--u)))
+        rotate(-110deg);
+      --from4: translate(calc(190 * var(--u)), calc(-90 * var(--u)))
+        rotate(-70deg);
+      --wait2: translateY(calc(84 * var(--u)));
+      --wait3: translateY(calc(42 * var(--u)));
+      --wait4: translateX(calc(20 * var(--u)));
+      --out: translateY(-160%);
+    }
+    .build-device,
+    .build-access,
+    .build-channel,
+    .build-token,
+    .build-lamp i,
+    .build-msg {
+      animation: linear both;
+      animation-timeline: --build;
+      animation-range: cover 38svh cover 90svh;
+    }
+    .build-device {
+      animation-name: build-device;
+    }
+    .build-access {
+      animation-name: build-access;
+    }
+    .build-channel {
+      animation-name: build-channel;
+    }
+    .build-token {
+      animation-name: build-token;
+    }
+    .build-lamp i {
+      animation-name: build-lamp;
+    }
+    .build-msg {
+      animation-name: build-msg;
+    }
+    @media (min-width: 48rem) {
+      .build-rig {
+        --from1: translate(calc(-460 * var(--u)), calc(330 * var(--u)))
+          rotate(-42deg);
+        --from2: translateX(calc(1000 * var(--u)));
+        --from3: translate(calc(330 * var(--u)), calc(560 * var(--u)))
+          rotate(130deg);
+        --from4: translate(calc(860 * var(--u)), calc(-60 * var(--u)))
+          rotate(100deg);
+        --wait2: translateX(calc(250 * var(--u)));
+        --wait3: translateX(calc(110 * var(--u)));
+        --wait4: translateY(calc(-74 * var(--u)));
+        --out: translateX(-112%);
+      }
+    }
+    /* The prompt sheet is laid down on the drawing, a little crooked at first. */
+    .build-agents {
+      view-timeline: --sheet block;
+    }
+    .build-sheet {
+      transform-origin: 0 0;
+      animation: build-sheet linear both;
+      animation-timeline: --sheet;
+      animation-range: cover 6svh cover 56svh;
+    }
+  }
+}
+@keyframes build-device {
+  0% {
+    transform: var(--from1);
+  }
+  24%,
+  100% {
+    transform: none;
+  }
+}
+@keyframes build-channel {
+  0%,
+  8% {
+    transform: var(--from2);
+  }
+  44%,
+  50% {
+    transform: var(--wait2);
+  }
+  68%,
+  100% {
+    transform: none;
+  }
+}
+@keyframes build-access {
+  0%,
+  8% {
+    transform: var(--from3);
+  }
+  32%,
+  50% {
+    transform: var(--wait3);
+  }
+  68%,
+  100% {
+    transform: none;
+  }
+}
+@keyframes build-token {
+  0%,
+  22% {
+    transform: var(--from4);
+    opacity: 0;
+  }
+  26% {
+    opacity: 1;
+  }
+  46%,
+  68% {
+    transform: var(--wait4);
+  }
+  80%,
+  100% {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes build-lamp {
+  0%,
+  78% {
+    opacity: 0;
+  }
+  81%,
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes build-msg {
+  0%,
+  80% {
+    transform: var(--out);
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes build-sheet {
+  0% {
+    transform: translate(22vw, 14svh) rotate(9deg);
+  }
+  100% {
+    transform: none;
+  }
+}

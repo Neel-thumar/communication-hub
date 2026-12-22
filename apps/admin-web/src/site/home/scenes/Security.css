@@ -1,0 +1,363 @@
+/* Security scene. Every class starts with .security-
+
+   A door in the dark. The frame, the light and the messages are placed with
+   cqw/cqh of .security-art, so the picture is the same pinned or static.
+   Resting state (no motion): the door is shut and a message waits outside. */
+.security-scene {
+  --edge: max(clamp(1.25rem, 4vw, 4rem), calc(50% - 50rem));
+  --floor: #c2c7bd;
+}
+
+/* ---- Stage: phone first, words above the door ---- */
+.security-stage {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(24rem, 1fr);
+  min-height: 100svh;
+  overflow: clip;
+}
+.security-words {
+  position: relative;
+  z-index: 1;
+  padding: clamp(4.5rem, 11svh, 6.5rem) var(--edge) 0;
+}
+.home .security-title {
+  max-width: 5.6em;
+  font-size: min(15.5vw, 12svh);
+  line-height: 0.92;
+  letter-spacing: -0.04em;
+}
+.security-beats {
+  display: grid;
+  gap: 1.5rem;
+  margin-top: clamp(1rem, 3svh, 2rem);
+  font-size: min(1.25rem, 5.2vw);
+  line-height: 1.35;
+}
+.security-beats li {
+  max-width: 24em;
+  text-wrap: pretty;
+}
+.security-beats strong {
+  display: block;
+  margin-bottom: 0.3em;
+  font-size: 1.35em;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  font-weight: 650;
+}
+.security-beats span {
+  color: var(--muted);
+}
+
+/* ---- The door ---- */
+.security-art {
+  --x: 50cqw; /* hinge */
+  --w: 42cqw;
+  --top: 12cqh;
+  --base: 68cqh; /* where door meets floor */
+  --lean: 46deg;
+  --slope: 0.73; /* sideways per down, along the middle of the light */
+  position: relative;
+  container-type: size;
+  overflow: clip;
+}
+/* Container units only resolve on descendants, so everything that uses the
+   numbers above is a child of .security-art. */
+.security-frame,
+.security-gap {
+  position: absolute;
+  left: var(--x);
+  top: var(--top);
+  width: var(--w);
+  height: calc(var(--base) - var(--top));
+}
+.security-frame {
+  border: 1.5px solid #edefea59;
+  border-bottom: 0;
+}
+.security-gap {
+  background: var(--ink);
+}
+/* The floor light leans: the box is skewed once, so its hinge side is a plain
+   vertical inside and opening is the same scaleX as the door's. */
+.security-floor {
+  position: absolute;
+  left: var(--x);
+  top: var(--base);
+  width: calc(var(--w) * 1.7);
+  height: calc(100cqh - var(--base));
+  transform: skewX(calc(var(--lean) * -1));
+  transform-origin: 0 0;
+}
+.security-floor-light {
+  height: 100%;
+  background: var(--floor);
+  clip-path: polygon(0 0, 58.8% 0, 100% 100%, 0 100%);
+}
+.security-light {
+  transform: scaleX(0);
+  transform-origin: 0 0;
+}
+/* Zero-size anchors on the threshold; the bubble is centred on them. */
+.security-msg {
+  /* From the threshold down to where even the large bubble is out of sight. */
+  --start: calc(104cqh - var(--base) + var(--w) * 0.45);
+  position: absolute;
+  left: calc(var(--x) + var(--w) / 2);
+  top: var(--base);
+  font-size: calc(var(--w) / 12.4);
+}
+.security-msg .msg {
+  position: absolute;
+  width: max-content;
+  transform: translate(-50%, -50%);
+}
+.security-msg-in {
+  opacity: 0;
+}
+.security-msg-stop {
+  font-size: calc(var(--w) / 8.8);
+}
+/* Not lime: lime is the question, and this one is a stranger. */
+.home .security-msg-stop .msg {
+  background: var(--ink);
+}
+
+/* ---- After the door ---- */
+.security-rest {
+  padding: clamp(1.5rem, 4svh, 3rem) 0 clamp(4rem, 12svh, 7rem);
+}
+.security-rest h3 {
+  font-size: clamp(1.5rem, 2.2vw, 2.125rem);
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  font-weight: 650;
+  text-wrap: balance;
+}
+.security-rest h3 + p {
+  max-width: 27rem;
+  margin-top: 0.75rem;
+  font-size: 1.0625rem;
+  line-height: 1.5;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+.security-once {
+  padding: 0 var(--edge);
+}
+.security-token {
+  position: relative;
+  margin: clamp(1.5rem, 4svh, 2.5rem) 0 clamp(3rem, 9svh, 5.5rem) var(--edge);
+  font-size: clamp(1.375rem, min(1rem + 3.4vw, 8svh), 4rem);
+  line-height: 1;
+  white-space: nowrap;
+  overflow: clip;
+}
+.security-token-strip,
+.security-token-strip p {
+  transition: transform 0.9s cubic-bezier(0.7, 0, 0.2, 1) 0.35s;
+}
+.security-token-strip {
+  position: relative;
+  overflow: clip;
+  background: var(--ink);
+  color: var(--bg);
+}
+.security-token-strip p {
+  padding: 0.62em 0.6em;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  letter-spacing: -0.04em;
+}
+/* Strip and text move against each other: the light narrows, the text holds. */
+.security-token[data-gone] .security-token-strip {
+  transform: translateX(-100%);
+}
+.security-token[data-gone] .security-token-strip p {
+  transform: translateX(100%);
+}
+.security-token-after {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  color: var(--muted);
+  font-weight: 550;
+  letter-spacing: -0.02em;
+}
+.security-facts {
+  display: grid;
+  gap: 2.25rem;
+  padding: 0 var(--edge);
+}
+.security-facts .btn {
+  margin-top: 1.5rem;
+}
+
+/* ---- Wide: the words stay left, the door stands in the whole screen ---- */
+@media (min-width: 60rem) {
+  .security-stage {
+    grid-template-rows: auto;
+  }
+  .security-words {
+    max-width: 62%;
+    padding: clamp(5.5rem, 14svh, 9rem) 0 3rem var(--edge);
+  }
+  .home .security-title {
+    font-size: min(9.6vw, 18svh);
+  }
+  .security-beats {
+    max-width: 19em;
+    margin-top: clamp(1.25rem, 5svh, 3.25rem);
+    /* svh cap: large text must stay clear of the light below it. */
+    font-size: clamp(min(1.0625rem, 3.2svh), min(1.5vw, 2.6svh), 1.625rem);
+  }
+  .security-beats strong {
+    font-size: 1.7em;
+  }
+  .security-art {
+    --x: 62cqw;
+    --w: min(21cqw, 38cqh);
+    --top: 14cqh;
+    --base: 70cqh;
+    --lean: 52deg;
+    --slope: 0.87;
+    position: absolute;
+    inset: 0;
+  }
+  .security-facts {
+    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+    gap: clamp(2.5rem, 7svh, 4rem) clamp(2rem, 5vw, 5rem);
+    padding-left: 24%;
+  }
+}
+
+/* ---- Motion: open, let one through, shut, stop the next ----
+   One short pin. Ranges are svh from the start of the track, so the sticky end
+   of the scene can't stretch them. Very short screens stay static. */
+@media (prefers-reduced-motion: no-preference) and (min-height: 32rem) {
+  @supports (animation-timeline: view()) {
+    .security-track {
+      height: 195svh;
+      view-timeline: --door block;
+    }
+    .security-stage {
+      position: sticky;
+      top: 0;
+      height: 100svh;
+      min-height: 0;
+      grid-template-rows: auto minmax(0, 1fr);
+    }
+    .security-beats li {
+      grid-area: 1 / 1;
+    }
+    .security-light,
+    .security-msg,
+    .security-beats li {
+      animation: linear both;
+      animation-timeline: --door;
+    }
+    .security-light {
+      animation-name: security-light;
+      animation-range: cover 102svh cover 164svh;
+    }
+    .security-msg-in {
+      animation-name: security-in;
+      animation-range: cover 112svh cover 151svh;
+    }
+    .security-msg-stop {
+      animation-name: security-stop;
+      animation-range: cover 160svh cover 182svh;
+    }
+    .security-beats li {
+      animation-range: cover 100svh cover 192svh;
+    }
+    .security-beats li:nth-child(1) {
+      animation-name: security-beat-1;
+    }
+    .security-beats li:nth-child(2) {
+      animation-name: security-beat-2;
+    }
+    .security-beats li:nth-child(3) {
+      animation-name: security-beat-3;
+    }
+  }
+}
+@keyframes security-light {
+  0% {
+    transform: scaleX(0);
+    animation-timing-function: cubic-bezier(0.3, 0, 0.3, 1);
+  }
+  34%,
+  74% {
+    transform: scaleX(1);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.6);
+  }
+  100% {
+    transform: scaleX(0);
+  }
+}
+/* Up the light, over the threshold, away. The start is below the picture. */
+@keyframes security-in {
+  0% {
+    opacity: 1;
+    transform: translate(calc(var(--start) * var(--slope) * -1), var(--start))
+      scale(1.8);
+  }
+  66% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+  }
+  92% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(0, -14cqh) scale(0.2);
+  }
+}
+/* Linear to the last pixel: it does not slow down, it stops. */
+@keyframes security-stop {
+  from {
+    transform: translate(calc(var(--start) * var(--slope) * -1), var(--start))
+      scale(1.8);
+  }
+  to {
+    transform: translate(0, 0) scale(1);
+  }
+}
+@keyframes security-beat-1 {
+  0%,
+  8% {
+    opacity: 1;
+  }
+  13%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes security-beat-2 {
+  0%,
+  13% {
+    opacity: 0;
+  }
+  18%,
+  60% {
+    opacity: 1;
+  }
+  65%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes security-beat-3 {
+  0%,
+  65% {
+    opacity: 0;
+  }
+  70%,
+  100% {
+    opacity: 1;
+  }
+}

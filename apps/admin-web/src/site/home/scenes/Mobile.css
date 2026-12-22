@@ -1,0 +1,876 @@
+/* MobileScene: every class starts with .mobile-
+   Clay is the room, the dark shape is your phone, lime is the question.
+   The view measures itself: --d is the world's diameter, taken from the box it
+   gets (cqw/cqh), and --u is a thousandth of it, so phone, thumbs and floor
+   always fit each other. */
+.home .mobile-scene {
+  --bg: #d3b6ae;
+  --ink: #2a141d;
+  --muted: #54343c;
+  --line: #2a141d30;
+  --panel: #fbf3ec;
+  --plum: #3a2030;
+  --deep: #241019;
+  --skin: #a55a43;
+  --nail: #cf8d76;
+  --accent: #e2694c;
+  --edge: max(clamp(1.25rem, 4vw, 4rem), calc(50% - 50rem));
+  overflow: clip;
+}
+
+/* ---- First screen: words, download, and the view ---- */
+.mobile-stage {
+  display: flex;
+  flex-direction: column;
+  min-height: 100svh;
+  overflow: clip;
+}
+.mobile-head {
+  position: relative;
+  z-index: 2;
+  padding: clamp(4.5rem, 10svh, 6rem) var(--edge) 1rem;
+}
+.home .mobile-title {
+  font-size: min(15vw, 9.5svh, 6rem);
+  line-height: 0.9;
+  letter-spacing: -0.045em;
+  text-wrap: wrap;
+}
+.mobile-places {
+  display: grid;
+}
+.mobile-places > * {
+  grid-area: 1 / 1;
+  white-space: nowrap;
+}
+.mobile-place {
+  opacity: 0;
+}
+.home .mobile-lead {
+  max-width: 27rem;
+  margin-top: 0.75rem;
+  font-size: clamp(1rem, 1.45vw, 1.3125rem);
+  line-height: 1.35;
+}
+.mobile-get {
+  margin-top: 0.9rem;
+}
+.home .mobile-btn {
+  min-height: 3.5rem;
+  gap: 0.75rem;
+  font-size: 1.125rem;
+  letter-spacing: -0.01em;
+}
+.home .mobile-btn-off {
+  background: none;
+  color: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--ink);
+  transform: none;
+}
+.mobile-android {
+  flex: none;
+  width: 1.75rem;
+  fill: currentColor;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+.mobile-android circle {
+  fill: var(--ink);
+  stroke: none;
+}
+.mobile-btn-off .mobile-android circle {
+  fill: var(--bg);
+}
+.mobile-facts {
+  max-width: 24rem;
+  margin-top: 0.6rem;
+  font-size: 0.875rem;
+  font-weight: 550;
+  line-height: 1.4;
+}
+.mobile-link {
+  padding: 0.65rem 0;
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.2em;
+}
+.mobile-scan {
+  display: none;
+}
+
+/* ---- The view: the world, and the phone in front of it ---- */
+.mobile-view {
+  flex: 1 0 24rem;
+  position: relative;
+  container-type: size;
+}
+.mobile-world,
+.mobile-phone {
+  --d: min(170cqw, 138cqh);
+  --cx: 50cqw;
+  --cy: calc(0.505 * var(--d));
+  --u: calc(var(--d) / 1000);
+  position: absolute;
+  left: var(--cx);
+  top: var(--cy);
+}
+.mobile-world {
+  width: var(--d);
+  height: var(--d);
+  margin: calc(var(--d) / -2) 0 0 calc(var(--d) / -2);
+}
+.mobile-world svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.mobile-phone {
+  width: calc(384 * var(--u));
+  height: calc(900 * var(--u));
+  margin: calc(-212 * var(--u)) 0 0 calc(-192 * var(--u));
+  border: calc(12 * var(--u)) solid var(--deep);
+  border-bottom: 0;
+  border-radius: calc(58 * var(--u)) calc(58 * var(--u)) 0 0;
+  background: var(--plum);
+  color: var(--panel);
+}
+.mobile-bar {
+  display: flex;
+  align-items: center;
+  gap: calc(12 * var(--u));
+  height: calc(76 * var(--u));
+  padding: calc(4 * var(--u)) calc(22 * var(--u)) 0;
+  border-radius: calc(46 * var(--u)) calc(46 * var(--u)) 0 0;
+  background: var(--deep);
+  line-height: 1.15;
+}
+.mobile-bar svg {
+  flex: none;
+  width: calc(58 * var(--u));
+}
+.mobile-uneasy {
+  opacity: 0;
+}
+.mobile-bar b,
+.mobile-bar small {
+  display: block;
+}
+.mobile-bar b {
+  font-size: calc(23 * var(--u));
+}
+.mobile-bar small {
+  font-size: calc(17 * var(--u));
+  color: #d9b9b4;
+}
+.mobile-question {
+  padding: calc(14 * var(--u)) calc(14 * var(--u)) 0;
+}
+.home .mobile-question .msg {
+  font-size: calc(29 * var(--u));
+  line-height: 1.18;
+  letter-spacing: -0.015em;
+  padding: 0.55em 0.8em;
+}
+.mobile-field {
+  position: absolute;
+  inset: calc(322 * var(--u)) calc(12 * var(--u)) auto;
+  display: grid;
+  align-items: center;
+  height: calc(54 * var(--u));
+  padding: 0 calc(20 * var(--u));
+  border-radius: calc(27 * var(--u));
+  background: var(--deep);
+  font-size: calc(25 * var(--u));
+}
+.mobile-field > span {
+  grid-area: 1 / 1;
+  white-space: nowrap;
+}
+.mobile-hint {
+  color: #b9938f;
+}
+.mobile-typed {
+  opacity: 0;
+  font-weight: 600;
+}
+.mobile-typed i {
+  font-style: normal;
+}
+.mobile-field svg {
+  position: absolute;
+  right: calc(6 * var(--u));
+  width: calc(42 * var(--u));
+  fill: var(--bg);
+}
+.mobile-field path {
+  fill: none;
+  stroke: var(--deep);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.mobile-keys {
+  position: absolute;
+  inset: calc(390 * var(--u)) 0 auto;
+  width: 100%;
+  fill: #5a3a4a;
+}
+.mobile-thumbs {
+  position: absolute;
+  inset: 0;
+}
+.mobile-thumb {
+  position: absolute;
+  top: calc(406 * var(--u));
+  width: calc(210 * var(--u));
+}
+.mobile-thumb-left {
+  left: calc(-92 * var(--u));
+}
+.mobile-thumb-right {
+  right: calc(-92 * var(--u));
+  scale: -1 1;
+}
+.mobile-scene .mobile-skin {
+  fill: var(--skin);
+}
+.mobile-scene .mobile-nail {
+  fill: var(--nail);
+}
+/* Your answer is bigger than the phone. */
+.mobile-answer {
+  position: absolute;
+  top: calc(196 * var(--u));
+  left: 50%;
+  width: 0;
+  display: flex;
+  justify-content: center;
+}
+.mobile-reply {
+  flex: none;
+  padding: 0.42em 0.62em 0.46em;
+  border-radius: 0.72em 0.72em 0.16em 0.72em;
+  background: var(--panel);
+  color: var(--ink);
+  font-size: min(68 * var(--u), 9.4cqw);
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* ---- The four floors ---- */
+.mobile-world [data-poke] {
+  cursor: pointer;
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+.mobile-world [data-show] {
+  opacity: 0;
+  pointer-events: none;
+}
+.mobile-world text {
+  fill: var(--ink);
+  font-size: 30px;
+  font-weight: 700;
+}
+.mobile-seam {
+  stroke: var(--bg);
+  stroke-width: 12;
+}
+.mobile-floor-1 {
+  fill: #7d9ca0;
+}
+.mobile-floor-2 {
+  fill: #4b4652;
+}
+.mobile-floor-3 {
+  fill: #eaded0;
+}
+.mobile-floor-4 {
+  fill: #e4d3cd;
+}
+.mobile-rim {
+  fill: none;
+  stroke: #f3e9e1;
+  stroke-width: 44;
+}
+.mobile-tap {
+  fill: #56646b;
+}
+.mobile-ripple,
+.mobile-sheet-line {
+  fill: none;
+  stroke: #a9c0c1;
+  stroke-width: 6;
+  stroke-linecap: round;
+}
+.mobile-foam,
+.mobile-sole,
+.mobile-milk,
+.mobile-ticket {
+  fill: var(--panel);
+}
+.mobile-accent {
+  fill: var(--accent);
+}
+.mobile-beak,
+.mobile-lemon {
+  fill: #dfb04c;
+}
+.mobile-ribs {
+  stroke: #57515f;
+  stroke-width: 12;
+}
+.mobile-kerb {
+  fill: none;
+  stroke: #cfa254;
+  stroke-width: 18;
+}
+.mobile-pole-foot {
+  fill: #35313b;
+}
+.mobile-pole {
+  fill: #cfa254;
+}
+.mobile-ticket-ink,
+.mobile-lace {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 6;
+}
+.mobile-lace {
+  stroke: var(--panel);
+  stroke-width: 8;
+  stroke-linecap: round;
+}
+.mobile-tongue {
+  fill: #b94b33;
+}
+.mobile-trouser {
+  fill: #8b98ad;
+}
+.mobile-tile {
+  fill: #c79f91;
+}
+.mobile-basket {
+  fill: #2f5752;
+}
+.mobile-basket-in {
+  fill: #203f3b;
+}
+.mobile-bread {
+  stroke: #cc8f55;
+  stroke-width: 30;
+  stroke-linecap: round;
+}
+.mobile-bread-cut {
+  stroke: #f0cf9d;
+  stroke-width: 6;
+  stroke-linecap: round;
+}
+.mobile-heel {
+  fill: var(--deep);
+}
+.mobile-pyjama {
+  fill: #6d86a0;
+}
+.mobile-slipper {
+  fill: #f7ebe6;
+  stroke: var(--ink);
+  stroke-width: 4;
+}
+.mobile-slipper-in {
+  fill: #d99a92;
+}
+.mobile-nose {
+  fill: var(--accent);
+}
+.mobile-sheet-line {
+  stroke: #c9b0a9;
+}
+.mobile-sock {
+  fill: #44706b;
+}
+.mobile-stripe {
+  stroke: #dfb04c;
+  stroke-width: 13;
+}
+.mobile-blanket {
+  fill: #6c4461;
+}
+.mobile-hem {
+  fill: none;
+  stroke: #8d6382;
+  stroke-width: 10;
+}
+.mobile-cat {
+  fill: var(--deep);
+}
+.mobile-cat-line {
+  fill: none;
+  stroke: #d9b9b4;
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+
+/* ---- Below: two true stories and how to install ---- */
+.mobile-rest {
+  position: relative;
+  z-index: 3;
+  display: grid;
+  gap: 3.5rem;
+  padding: 3.5rem var(--edge) 4.5rem;
+  background: var(--plum);
+  color: var(--panel);
+}
+.mobile-rest h3 {
+  max-width: 11em;
+  font-size: clamp(1.75rem, 2.7vw, 2.625rem);
+  line-height: 1.02;
+  letter-spacing: -0.025em;
+  font-weight: 700;
+  text-wrap: balance;
+}
+.mobile-rest h3 + * {
+  margin-top: 1rem;
+}
+.mobile-tale > p,
+.mobile-install ol {
+  max-width: 30rem;
+  font-size: 1.0625rem;
+  line-height: 1.5;
+}
+.mobile-rest .mobile-small {
+  margin-top: 0.75rem;
+  font-size: 0.9375rem;
+  color: #dcc0bb;
+}
+.mobile-rest a:focus-visible {
+  outline-color: var(--panel);
+}
+.mobile-pass,
+.mobile-file,
+.mobile-apk {
+  display: flex;
+  align-items: center;
+  height: 6.5rem;
+  margin-bottom: 1.5rem;
+}
+.mobile-pass i {
+  width: 3.75rem;
+  height: 100%;
+  border: 0.4rem solid var(--bg);
+  border-radius: 0.9rem;
+  background: var(--deep);
+}
+.mobile-code {
+  position: relative;
+  width: 4.75rem;
+  margin: 0 -0.9rem;
+  padding: 0.45rem;
+  border-radius: 0.6rem;
+  background: #fff;
+  fill: var(--deep);
+}
+.mobile-code-hole {
+  fill: #fff;
+}
+.mobile-code-key {
+  fill: var(--accent);
+  stroke: #fff;
+  stroke-width: 1.2;
+  paint-order: stroke;
+}
+.mobile-file {
+  gap: 1rem;
+}
+.mobile-file p {
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+.mobile-file b {
+  display: block;
+}
+.mobile-apk .mobile-android {
+  width: 8.5rem;
+  color: var(--bg);
+  stroke-width: 1;
+}
+.mobile-apk .mobile-android circle {
+  fill: var(--plum);
+}
+/* Once everybody has it, only the outline is left. */
+.mobile-photo {
+  flex: none;
+  height: 100%;
+  outline: 2px dashed #b9938f;
+  outline-offset: -2px;
+}
+.mobile-photo path {
+  opacity: 0;
+}
+.mobile-photo-sky {
+  fill: #e6c9b0;
+}
+.mobile-photo-sea {
+  fill: #7d9ca0;
+}
+.mobile-photo-feet {
+  fill: var(--skin);
+}
+.mobile-install ol {
+  display: grid;
+  gap: 0.5rem;
+  padding-left: 1.25rem;
+  list-style: decimal;
+}
+.mobile-sha {
+  max-width: 30rem;
+  margin-top: 1rem;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: #dcc0bb;
+  overflow-wrap: anywhere;
+}
+
+/* ---- Wide: words left, the world right. Upright tablets keep the phone
+   layout. ---- */
+@media (min-width: 48rem) and (min-aspect-ratio: 1/1) {
+  .mobile-stage {
+    --size: min(112svh, 66vw, 78rem);
+    --right: calc(max(0px, 50vw - 60rem) * 0.7 - 0.13 * var(--size));
+    position: relative;
+    justify-content: center;
+    min-height: max(100svh, 34rem);
+  }
+  .mobile-head {
+    width: calc(100vw - var(--size) - var(--right));
+    padding-block: 4.75rem 1.5rem;
+    padding-right: 1.25rem;
+  }
+  .home .mobile-title {
+    font-size: min(8.1vw, 15.5svh, 8.6rem);
+    line-height: 0.88;
+  }
+  .mobile-title > span {
+    display: block;
+    width: fit-content;
+  }
+  .mobile-title > .mobile-places {
+    display: grid;
+  }
+  .home .mobile-lead {
+    margin-top: clamp(0.75rem, 3.6svh, 2.25rem);
+  }
+  .mobile-get {
+    margin-top: clamp(0.75rem, 2.6svh, 1.5rem);
+  }
+  .home .mobile-btn {
+    min-height: clamp(3.25rem, 7svh, 4rem);
+  }
+  .mobile-view {
+    position: absolute;
+    inset: 0;
+  }
+  .mobile-world,
+  .mobile-phone {
+    --d: var(--size);
+    --cx: calc(100% - var(--right) - var(--size) / 2);
+    --cy: calc(53cqh + 0.02 * var(--d));
+  }
+  .mobile-scan {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    max-width: 21rem;
+    margin-top: clamp(0.75rem, 2.6svh, 1.5rem);
+    font-weight: 650;
+    line-height: 1.25;
+  }
+  .mobile-scan svg {
+    flex: none;
+    width: clamp(7rem, 19svh, 10rem);
+    height: auto;
+  }
+  .mobile-status {
+    margin-top: 0.35rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+  }
+}
+@media (min-width: 48rem) {
+  .mobile-rest {
+    grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+    gap: 3rem clamp(2rem, 4vw, 4.5rem);
+    padding-block: 4.5rem 5rem;
+  }
+}
+
+/* ---- Motion: one pin, one screen of scrolling. ----
+   Times are svh after the stage sticks (cover 100svh), never %: the sticky end
+   of the scene would stretch a %. The world makes one full turn; each stop
+   types one word; then you send it. Without scroll timelines the answer is
+   simply there, and all four places are visible around the phone. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .mobile-photo path {
+      opacity: 1;
+      animation: mobile-out linear both;
+      animation-timeline: view();
+      animation-range: cover 30svh cover 48svh;
+    }
+    .mobile-code {
+      animation: mobile-pass linear both;
+      animation-timeline: view();
+      animation-range: cover 10svh cover 45svh;
+    }
+  }
+}
+@media (prefers-reduced-motion: no-preference) and (min-height: 36rem) {
+  @supports (animation-timeline: view()) {
+    .mobile-track {
+      height: 206svh;
+      view-timeline: --mobile block;
+    }
+    .mobile-stage {
+      position: sticky;
+      top: 0;
+      height: 100svh;
+      min-height: 0;
+    }
+    .mobile-view {
+      flex-basis: 0;
+    }
+    .mobile-world,
+    .mobile-anywhere,
+    .mobile-place,
+    .mobile-hint,
+    .mobile-uneasy,
+    .mobile-relieved,
+    .mobile-typed,
+    .mobile-typed i,
+    .mobile-thumb,
+    .mobile-reply {
+      animation: linear both;
+      animation-timeline: --mobile;
+      animation-range: cover 100svh cover 200svh;
+    }
+    .mobile-world {
+      animation-name: mobile-turn;
+    }
+    .mobile-anywhere {
+      animation-name: mobile-anywhere;
+    }
+    .mobile-place {
+      animation-name: mobile-place;
+    }
+    .mobile-place-1 {
+      animation-range: cover 104svh cover 121svh;
+    }
+    .mobile-place-2 {
+      animation-range: cover 121svh cover 140svh;
+    }
+    .mobile-place-3 {
+      animation-range: cover 140svh cover 167svh;
+    }
+    .mobile-place-4 {
+      animation-range: cover 167svh cover 183svh;
+    }
+    .mobile-hint {
+      animation-name: mobile-hint;
+    }
+    .mobile-typed,
+    .mobile-uneasy {
+      opacity: 1;
+      animation-name: mobile-out;
+      animation-range: cover 183svh cover 184svh;
+    }
+    .mobile-relieved {
+      animation-name: mobile-in;
+      animation-range: cover 187svh cover 189svh;
+    }
+    .mobile-uneasy {
+      animation-range: cover 188svh cover 189svh;
+    }
+    .mobile-typed i {
+      animation-name: mobile-in;
+      animation-range: cover calc((100 + var(--at)) * 1svh) cover
+        calc((101 + var(--at)) * 1svh);
+    }
+    .mobile-thumb-left {
+      animation-name: mobile-tap-left;
+    }
+    .mobile-thumb-right {
+      animation-name: mobile-tap-right;
+    }
+    .mobile-reply {
+      animation-name: mobile-send;
+      animation-range: cover 183svh cover 193svh;
+      animation-timing-function: cubic-bezier(0.25, 1.25, 0.5, 1);
+    }
+  }
+}
+@keyframes mobile-turn {
+  0%,
+  16% {
+    rotate: 0deg;
+    animation-timing-function: ease-in-out;
+  }
+  27%,
+  35% {
+    rotate: -90deg;
+    animation-timing-function: ease-in-out;
+  }
+  45%,
+  62% {
+    rotate: -180deg;
+    animation-timing-function: ease-in-out;
+  }
+  72%,
+  83% {
+    rotate: -270deg;
+    animation-timing-function: ease-in-out;
+  }
+  97%,
+  100% {
+    rotate: -360deg;
+  }
+}
+@keyframes mobile-anywhere {
+  0%,
+  2% {
+    opacity: 1;
+    translate: 0;
+  }
+  4% {
+    opacity: 0;
+    translate: -0.35em;
+  }
+  83% {
+    opacity: 0;
+    translate: 0.35em;
+  }
+  86%,
+  100% {
+    opacity: 1;
+    translate: 0;
+  }
+}
+@keyframes mobile-place {
+  from {
+    opacity: 0;
+    translate: 0.35em;
+  }
+  4%,
+  96% {
+    opacity: 1;
+    translate: 0;
+  }
+  to {
+    opacity: 0;
+    translate: -0.35em;
+  }
+}
+@keyframes mobile-hint {
+  0%,
+  4.9% {
+    opacity: 1;
+  }
+  5%,
+  85% {
+    opacity: 0;
+  }
+  88%,
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes mobile-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes mobile-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes mobile-tap-left {
+  0%,
+  3%,
+  7%,
+  13%,
+  27%,
+  33%,
+  45%,
+  51%,
+  57%,
+  71%,
+  75%,
+  100% {
+    translate: 0;
+  }
+  5%,
+  30%,
+  48%,
+  54%,
+  73% {
+    translate: 6% -9%;
+  }
+  11%,
+  60% {
+    translate: 14% -4%;
+  }
+}
+/* The last tap goes up to the send button. */
+@keyframes mobile-tap-right {
+  0%,
+  6%,
+  10%,
+  16%,
+  29%,
+  35%,
+  47%,
+  54%,
+  63%,
+  75%,
+  79%,
+  90%,
+  100% {
+    translate: 0;
+  }
+  8%,
+  32%,
+  50%,
+  77% {
+    translate: -6% -9%;
+  }
+  14%,
+  58% {
+    translate: -14% -4%;
+  }
+  83% {
+    translate: 2% -30%;
+  }
+}
+@keyframes mobile-send {
+  from {
+    opacity: 0;
+    transform: translateY(150%) scale(0.36);
+  }
+  12% {
+    opacity: 1;
+  }
+}
+@keyframes mobile-pass {
+  from {
+    translate: -2.2rem;
+  }
+  to {
+    translate: 2.2rem;
+  }
+}

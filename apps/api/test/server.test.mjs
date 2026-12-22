@@ -243,6 +243,7 @@ test("production console serves only defined pages and hashed assets with browse
     writeFile(join(root, "index.html"), "<h1>Console</h1>"),
     writeFile(join(root, "llms.txt"), "# Hub docs"),
     writeFile(join(root, "assets/index-hash1234.js"), "export {};"),
+    writeFile(join(root, "assets/font-hash1234.woff2"), "font"),
     writeFile(join(root, "assets/unlisted.txt"), "not public"),
     writeFile(join(root, ".env"), "not public"),
     writeFile(join(temp, "private.txt"), "not public"),
@@ -290,6 +291,10 @@ test("production console serves only defined pages and hashed assets with browse
   const asset = await api.inject("/assets/index-hash1234.js");
   assert.equal(asset.statusCode, 200);
   assert.match(asset.headers["cache-control"], /immutable/);
+  const font = await api.inject("/assets/font-hash1234.woff2");
+  assert.equal(font.statusCode, 200);
+  assert.equal(font.headers["content-type"], "font/woff2");
+  assert.match(font.headers["cache-control"], /immutable/);
   for (const path of [
     "/api/v1/missing",
     "/assets/missing-12345678.css",

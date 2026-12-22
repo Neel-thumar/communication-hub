@@ -1,0 +1,536 @@
+/* HeroScene scene. Every class starts with .hero-
+
+   The drawing is measured in --u, from one origin: the rope's x (--rx) on the
+   line between the first screen and the lane (.hero-stage). So it lines up
+   whatever the height of the text above it. */
+.hero {
+  --fs: min(15vw, 8svh);
+  --top: 5.5rem;
+  --u: min(0.17vw, 0.079svh);
+  --rx: 34%;
+  /* First screen: ledge above the origin, bubble above the agent. */
+  --ledge: 7svh;
+  --bx: calc(-18 * var(--u));
+  --msg-w: calc(384 * var(--u));
+  --msg-h: calc(112 * var(--u));
+  --msg-up: calc(var(--ledge) + 236 * var(--u));
+  /* Lane: top of the load, its width, top of the bin. */
+  --drop: 13svh;
+  --load: calc(290 * var(--u));
+  --bin: calc(var(--drop) + var(--load) * 0.733 + var(--msg-h) + 34 * var(--u));
+  --bin-h: calc(250 * var(--u));
+  /* The question's way from its bubble to the bin's rim. */
+  --fall-x: calc(-0.5 * var(--msg-w) - var(--bx));
+  --fall-y: calc(var(--msg-up) + var(--bin) + 3 * var(--u));
+  /* How far it swings out to the right on the way. */
+  --out: calc(8 * var(--u));
+  --agent: #ff6b4a;
+  overflow: clip;
+}
+.hero-inner {
+  position: relative;
+  /* Layers inside: load and bin 1, ledge and agent 3, the question 4
+     (in front, so it can be read all the way down). */
+  isolation: isolate;
+  max-width: 94rem;
+  margin-inline: auto;
+  padding-inline: 20px;
+}
+.hero-fold {
+  display: flex;
+  min-height: 100svh;
+  flex-direction: column;
+  gap: min(1.5rem, 2.6svh);
+  /* The bottom is the drawing's room. */
+  padding-block: var(--top)
+    calc(var(--msg-up) + var(--msg-h) + max(24 * var(--u), 1.5rem) + 1rem);
+}
+.home .hero .display {
+  font-size: var(--fs);
+  line-height: 0.95;
+  letter-spacing: -0.04em;
+  text-wrap: nowrap;
+}
+.hero-br {
+  display: block;
+}
+.hero-br-wide {
+  display: none;
+}
+.hero-foot {
+  display: grid;
+  gap: 1rem;
+}
+.hero-foot .lead {
+  max-width: 27rem;
+  color: var(--ink);
+  font-weight: 500;
+}
+/* Lines break between sentences, never inside one. */
+.hero-foot .lead span {
+  display: inline-block;
+}
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+}
+.home .hero-actions .btn {
+  padding-inline: 1.0625rem;
+}
+
+/* ---- The drawing ---- */
+.hero-stage {
+  position: relative;
+  height: 0;
+}
+.hero-stage > * {
+  position: absolute;
+  left: var(--rx);
+}
+.hero-name {
+  bottom: calc(var(--msg-up) + var(--msg-h) + 7 * var(--u));
+  margin-left: calc(var(--bx) + 4 * var(--u));
+  font-size: max(17 * var(--u), 0.8125rem);
+  font-weight: 600;
+  line-height: 1.2;
+}
+.hero-fall,
+.hero-sent {
+  bottom: var(--msg-up);
+  width: var(--msg-w);
+  height: var(--msg-h);
+  margin-left: var(--bx);
+  border-radius: calc(38 * var(--u)) calc(38 * var(--u)) calc(38 * var(--u))
+    calc(8 * var(--u));
+}
+.hero-fall {
+  z-index: 4;
+}
+.hero-exit,
+.hero-msg {
+  height: 100%;
+  border-radius: inherit;
+}
+.hero-msg {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-left: calc(30 * var(--u));
+  background: var(--msg);
+  color: var(--msg-ink);
+  font-size: calc(36 * var(--u));
+  font-weight: 700;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+/* What the question leaves behind. Smaller than it, so never seen at rest. */
+.hero-sent {
+  display: grid;
+  place-items: center;
+  border: max(2px, 2.5 * var(--u)) dashed var(--muted);
+  scale: 0.985;
+  color: var(--muted);
+  font-size: calc(30 * var(--u));
+  font-weight: 600;
+}
+.hero-ledge {
+  z-index: 3;
+  bottom: calc(var(--ledge) - 20 * var(--u));
+  width: 100vw;
+  height: calc(20 * var(--u));
+  margin-left: calc(12 * var(--u));
+  background: var(--ink);
+}
+.hero-agent {
+  z-index: 3;
+  bottom: var(--ledge);
+  width: calc(350 * var(--u));
+  max-width: none;
+  overflow: visible;
+}
+.hero-rope {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 6;
+  stroke-linejoin: round;
+}
+.hero-limb {
+  fill: none;
+  stroke: var(--agent);
+  stroke-width: 15;
+  stroke-linecap: round;
+}
+.hero-shoe {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 13;
+  stroke-linecap: round;
+}
+.hero-pulley {
+  fill: var(--ink);
+}
+.hero-pulley :last-child {
+  fill: var(--bg);
+}
+
+.hero-hang {
+  z-index: 1;
+  top: calc(-1 * var(--ledge));
+  width: var(--load);
+  margin-left: calc(-0.5 * var(--load));
+  padding-top: calc(var(--ledge) + var(--drop));
+  transform-origin: 50% 0;
+}
+.hero-hang::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: calc(50% - 2.5 * var(--u));
+  width: calc(5 * var(--u));
+  height: calc(var(--ledge) + var(--drop) + 2px);
+  background: var(--ink);
+}
+.hero-load {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.hero-load text {
+  font-size: 17px;
+  font-weight: 700;
+  text-anchor: middle;
+}
+.hero-load g path {
+  stroke-width: 3;
+}
+.hero-old rect {
+  fill: var(--ink);
+}
+.hero-old text {
+  fill: var(--bg);
+}
+.hero-old path {
+  stroke: #8b856f;
+}
+.hero-new rect {
+  fill: var(--panel);
+  stroke: var(--ink);
+  stroke-width: 3;
+}
+.hero-new text {
+  fill: var(--ink);
+}
+.hero-new path {
+  stroke: var(--ink);
+}
+.hero-pallet {
+  stroke: var(--ink);
+  stroke-width: 12;
+}
+
+.hero-bin {
+  z-index: 1;
+  top: var(--bin);
+  display: grid;
+  width: calc(var(--load) + 60 * var(--u));
+  height: var(--bin-h);
+  margin-left: calc(-0.5 * var(--load) - 30 * var(--u));
+  place-items: center;
+  background: var(--ink);
+  color: var(--bg);
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% calc(26 * var(--u)),
+    97% calc(26 * var(--u)),
+    91% 100%,
+    9% 100%,
+    3% calc(26 * var(--u)),
+    0 calc(26 * var(--u))
+  );
+  font-size: calc(64 * var(--u));
+  font-weight: 750;
+  letter-spacing: -0.03em;
+}
+
+/* Whole pixels, so the real hero (animated layers) and its copy (plain) are
+   drawn with the same edges and the loop's swap can't be seen. */
+@supports (left: round(1.5px, 1px)) {
+  .hero-stage > * {
+    left: round(var(--rx), 1px);
+  }
+  .hero-fall,
+  .hero-sent {
+    bottom: round(var(--msg-up), 1px);
+    width: round(var(--msg-w), 1px);
+    height: round(var(--msg-h), 1px);
+    margin-left: round(var(--bx), 1px);
+  }
+  .hero-msg {
+    padding-left: round(30 * var(--u), 1px);
+    line-height: round(41 * var(--u), 2px);
+  }
+  .hero-agent {
+    bottom: round(var(--ledge), 1px);
+    width: round(350 * var(--u), 3px);
+  }
+  .hero-ledge {
+    bottom: round(var(--ledge) - 20 * var(--u), 1px);
+    height: round(20 * var(--u), 1px);
+    margin-left: round(12 * var(--u), 1px);
+  }
+  .hero-hang {
+    top: round(-1 * var(--ledge), 1px);
+    width: round(var(--load), 2px);
+    margin-left: calc(-0.5 * round(var(--load), 2px));
+  }
+  .hero-hang::before {
+    left: calc(50% - 0.5 * round(5 * var(--u), 2px));
+    width: round(5 * var(--u), 2px);
+  }
+}
+
+/* ---- The lane ---- */
+.hero-lane {
+  position: relative;
+  padding-block: calc(var(--bin) + var(--bin-h) + 1.75rem) 2.5rem;
+}
+.hero-stakes {
+  display: grid;
+  gap: 0.875rem;
+}
+.hero-stakes .lead {
+  max-width: 34rem;
+}
+
+@media (min-width: 35rem) {
+  .hero-inner {
+    padding-inline: 32px;
+  }
+}
+
+@media (orientation: landscape) and (min-width: 35rem), (min-width: 80rem) {
+  .hero {
+    --fs: min(9.4vw, 14.6svh, 10.5rem);
+    --u: min(0.0765vw, 0.122svh, 1.25px);
+    --rx: 61%;
+    --ledge: 24svh;
+    --bx: calc(76 * var(--u));
+    --drop: 9svh;
+    --load: calc(360 * var(--u));
+    --bin-h: calc(100svh - var(--bin));
+    --out: calc(24 * var(--u));
+  }
+  .hero-fold {
+    justify-content: space-between;
+    padding-bottom: 2rem;
+  }
+  .hero-br {
+    display: none;
+  }
+  .hero-br-wide {
+    display: block;
+  }
+  .hero-foot {
+    gap: 1.25rem;
+  }
+  .home .hero-actions .btn {
+    padding-inline: 1.375rem;
+  }
+  .hero-foot,
+  .hero-stakes {
+    max-width: 52%;
+  }
+  .hero-lane {
+    min-height: 100svh;
+    padding-block: 14svh 2rem;
+  }
+  .hero-stakes {
+    max-width: 40%;
+    gap: 1.5rem;
+  }
+}
+/* Room for one sentence per line. */
+@media (min-width: 64rem) and (min-height: 35rem) and (orientation: landscape) {
+  .home .hero-foot .lead {
+    max-width: none;
+    font-size: clamp(1.25rem, 3.6svh, 2.25rem);
+    line-height: 1.25;
+    letter-spacing: -0.015em;
+  }
+  .hero-foot .lead span {
+    display: block;
+  }
+}
+@media (orientation: landscape) and (min-width: 35rem) and (max-height: 42rem) {
+  .hero {
+    --top: 4.75rem;
+  }
+  .hero-fold {
+    gap: 0.75rem;
+    padding-bottom: 1.25rem;
+  }
+  .hero-foot {
+    gap: 0.75rem;
+  }
+  .home .hero-stakes .title {
+    font-size: min(5vw, 11svh);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Entrance: the weight tugs, then the question pops up. Text never waits. */
+  .hero-agent {
+    animation: hero-tug 0.8s var(--ease) backwards;
+  }
+  /* The "Sent" note stays unseen until the question covers it. */
+  .hero-sent {
+    animation: hero-unseen 0.95s step-end backwards;
+  }
+  .hero-msg {
+    transform-origin: 30% 100%;
+    animation: hero-pop 0.5s 0.45s cubic-bezier(0.3, 1.6, 0.5, 1) backwards;
+  }
+
+  @supports (animation-timeline: view()) {
+    /* Until the scene's end reaches the screen's bottom, the question falls
+       about as fast as the page scrolls, so it stays with the reader. */
+    .hero-fall {
+      transform-origin: 50% 100%;
+    }
+    .hero-fall,
+    .hero-hang,
+    .hero-lean,
+    .hero-pupils {
+      animation: hero-fall linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 calc(var(--h, 200svh) - 100svh);
+    }
+    .hero-hang {
+      animation-name: hero-swing;
+    }
+    .hero-lean {
+      transform-origin: 140px 193px;
+      animation-name: hero-lean;
+      animation-range: 0 45svh;
+    }
+    .hero-pupils {
+      animation-name: hero-look;
+      animation-range: 0 25svh;
+    }
+    /* Then the next scene slides over, and the question tips off the bin. */
+    .hero-exit {
+      transform-origin: 90% 100%;
+      animation: hero-exit linear both;
+      animation-timeline: scroll(root);
+      animation-range: calc(var(--h, 200svh) - 100svh) var(--h, 200svh);
+    }
+  }
+}
+@keyframes hero-tug {
+  0% {
+    transform: translateX(6%);
+  }
+  45% {
+    transform: translateX(-3%);
+  }
+}
+@keyframes hero-unseen {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes hero-pop {
+  from {
+    opacity: 0;
+    transform: translateY(30%) scale(0.6) rotate(-6deg);
+  }
+}
+@keyframes hero-fall {
+  0% {
+    transform: none;
+  }
+  6% {
+    transform: translate(calc(var(--out) * 0.5), calc(var(--fall-y) * -0.015))
+      rotate(-4deg);
+  }
+  /* Quickly past the agent: its face is worth seeing. */
+  25% {
+    transform: translate(var(--out), calc(var(--fall-y) * 0.42)) rotate(7deg);
+  }
+  65% {
+    transform: translate(calc(var(--out) * 0.8), calc(var(--fall-y) * 0.74))
+      rotate(-5deg);
+  }
+  92%,
+  100% {
+    transform: translate(var(--fall-x), var(--fall-y)) scale(0.94);
+  }
+}
+@keyframes hero-swing {
+  0%,
+  100% {
+    transform: none;
+  }
+  30% {
+    transform: rotate(1.4deg);
+  }
+  60% {
+    transform: rotate(-1.8deg);
+  }
+  80% {
+    transform: rotate(0.9deg);
+  }
+}
+@keyframes hero-lean {
+  to {
+    transform: rotate(-7deg);
+  }
+}
+@keyframes hero-look {
+  to {
+    transform: translate(-5px, 7px);
+  }
+}
+@keyframes hero-exit {
+  0%,
+  15% {
+    transform: none;
+  }
+  100% {
+    transform: translate(70%, 55svh) rotate(38deg);
+  }
+}
+
+/* ---- The copy that closes the loop: the hero exactly as it rests at the
+   top. Its extra height leaves room to scroll past the swap point, even when
+   a phone's toolbar makes the screen taller. ---- */
+.hero-copy {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hero-copy {
+    display: block;
+    padding-bottom: calc(100lvh - 100svh + 60svh);
+  }
+  .hero-copy
+    :is(
+      .hero-agent,
+      .hero-msg,
+      .hero-sent,
+      .hero-fall,
+      .hero-hang,
+      .hero-lean,
+      .hero-pupils,
+      .hero-exit
+    ) {
+    animation: none;
+  }
+}
+@media print {
+  .hero-copy {
+    display: none;
+  }
+}

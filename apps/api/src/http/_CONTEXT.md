@@ -30,7 +30,7 @@ Purpose: Shared pieces every HTTP route module uses.
 
 ### console.ts
 
-- Does: Serves only known SPA pages, the favicon and fingerprinted CSS/JS using `@fastify/static` with automatic serving disabled. HTML has CSP and no-store.
+- Does: Serves only known SPA pages, the favicon and fingerprinted CSS/JS/woff2 fonts using `@fastify/static` with automatic serving disabled. HTML has CSP and no-store.
 - Careful: Update the route allowlist with console routes (includes the public `/` home, `/login`, `/overview`, `/linkwell-chat`, `/agent-connect`, `/agent-connect/watch`, `/agent-connect/phone` and `/docs*` pages; agent pages under `/agent-connect/c|s|start` are API routes, not the SPA). Also serves `/llms.txt` as plain text from the console build root. Never mount the repository as a static root.
 - How: `index.html` is read once at startup and sent from memory. With an `AgentDoor`, every page gets the agent brief injected at `rootMarker` (`<div id="root"></div>`, guarded by a test), and `/` and `/agent-connect` answer markdown when `prefersMarkdown` (with `Vary: Accept`).
 

@@ -1,0 +1,1100 @@
+/* UsesScene: every class starts with .uses-
+   One line runs through one day and is something else at each hour: a drip
+   hose, a noodle, a washing line, a winning stroke, a cable. The lime message rides
+   it. Three layouts share the markup:
+   - small or short screens: panels in normal flow, text under the drawing
+   - large screens: each panel is one composed picture, messages on the line
+   - large screens with scroll timelines: the same pictures side by side on a
+     pinned track that scrolls sideways.
+   Everything on a drawing is placed with --x/--y in % of .uses-canvas. */
+.scene.uses-scene {
+  --start: 0; /* where a panel starts on the track, in vw */
+  --wide: 76; /* how wide it is there, in vw */
+  /* Before sunrise */
+  --bg: #2b2645;
+  --ink: #f3effa;
+  --muted: #c5bddb;
+}
+.uses-run {
+  position: relative;
+}
+.uses-drawn,
+.uses-rider {
+  display: none;
+}
+
+/* ---- Colours ---- */
+.uses-world {
+  position: relative;
+  background: var(--bg);
+  color: var(--ink);
+}
+.uses-dawn {
+  --start: 60;
+  --bg: #f3b3bf;
+  --ink: #3a0f22;
+  --muted: #5e2138;
+  --bubble: #fff3ee;
+  --bubble-ink: #3a0f22;
+  --ground: #3a2213;
+  --stroke: 9;
+}
+.uses-lunch {
+  --start: 136;
+  --bg: #f2a531;
+  --ink: #2f1500;
+  --muted: #4f2804;
+  --bubble: #fff3da;
+  --bubble-ink: #2f1500;
+  --ground: #c9741b;
+  --stroke: 8;
+}
+.uses-home {
+  --start: 212;
+  --bg: #14655f;
+  --ink: #eefaf0;
+  --muted: #cfeadd;
+  --bubble: #f8d25c;
+  --bubble-ink: #2b2204;
+  --ground: #0d4a45;
+  --stroke: 4;
+}
+.uses-game {
+  --start: 288;
+  --bg: #7a1f4d;
+  --ink: #ffeef4;
+  --muted: #f6cbdc;
+  --bubble: #f7a8c4;
+  --bubble-ink: #3d0a24;
+  --ground: #7a1f4d;
+  --stroke: 10;
+}
+.uses-night {
+  --start: 364;
+  --wide: 100;
+  --bg: #131b48;
+  --ink: #e8ecff;
+  --muted: #b9c3f0;
+  --bubble: #7f92ec;
+  --bubble-ink: #0a0f2e;
+  --ground: #0b1030;
+  --stroke: 5;
+}
+
+/* ---- Flow layout: headings are sized by the screen first, so very large
+   text settings never push a long word off a phone. ---- */
+.uses-intro {
+  position: relative;
+  padding: 7rem max(1.25rem, 5vw) 3.5rem;
+}
+.home .uses-title {
+  font-size: min(21vw, 9rem);
+  line-height: 0.88;
+  max-width: 4.5em;
+}
+.uses-lead {
+  max-width: 34rem;
+  margin-top: 1.5rem;
+}
+.uses-intro .uses-line {
+  display: none;
+}
+.uses-world {
+  display: grid;
+  padding: 3.5rem 0 0;
+}
+.uses-head {
+  padding: 0 max(1.25rem, 5vw);
+}
+.uses-head time {
+  display: block;
+  font-size: min(27vw, 9rem);
+  line-height: 0.86;
+  letter-spacing: -0.055em;
+  font-variant-numeric: tabular-nums;
+}
+.uses-head h3 {
+  font-size: min(7.4vw, 2.5rem);
+  line-height: 1.04;
+  letter-spacing: -0.025em;
+  font-weight: 700;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+}
+.uses-head h3 span {
+  display: block;
+  margin-top: 1.1rem;
+}
+.uses-head p {
+  max-width: 26rem;
+  margin-top: 0.7rem;
+  font-size: 1.0625rem;
+  line-height: 1.45;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+.uses-art {
+  position: relative;
+  height: 17rem;
+  margin-top: 0.5rem;
+  overflow: clip;
+}
+/* The composed picture keeps its top third for messages: cut that off here. */
+.uses-canvas {
+  position: absolute;
+  inset: auto 0 0;
+  height: calc(100% / 0.66);
+  container-type: size;
+}
+.uses-canvas > * {
+  position: absolute;
+}
+.uses-says {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  padding: 1.75rem max(1.25rem, 5vw) 3.5rem;
+}
+/* The messages stand on the same ground as the drawing above them. */
+.uses-says,
+.uses-end {
+  background: var(--ground);
+}
+.uses-dawn .uses-says {
+  color: #fff3ee;
+}
+.uses-dawn .uses-bubble {
+  background: var(--bg);
+  color: var(--ink);
+}
+.uses-say {
+  display: grid;
+  overflow-wrap: anywhere;
+  max-width: min(88%, 26rem);
+  justify-items: start;
+  gap: 0.3rem;
+}
+.uses-you {
+  justify-self: end;
+  justify-items: end;
+}
+.uses-from {
+  font-size: 0.875rem;
+  line-height: 1.2;
+  font-weight: 600;
+}
+.uses-bubble {
+  padding: 0.7em 1.05em;
+  border-radius: 1.15em 1.15em 1.15em 0.25em;
+  background: var(--ink);
+  color: var(--bg);
+  font-weight: 600;
+  line-height: 1.3;
+  text-wrap: pretty;
+}
+.uses-you .uses-bubble {
+  border-radius: 1.15em 1.15em 0.25em;
+  background: var(--bubble);
+  color: var(--bubble-ink);
+}
+.uses-end {
+  display: grid;
+  justify-items: start;
+  gap: 1rem;
+  padding: 0.5rem max(1.25rem, 5vw) 4rem;
+  font-size: 1.125rem;
+  line-height: 1.4;
+}
+
+/* ---- The line ---- */
+.uses-line {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.uses-line polyline {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: var(--stroke, 5);
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.uses-dawn .uses-line polyline {
+  stroke: #1d4a2b;
+}
+.uses-lunch .uses-line polyline {
+  stroke: #fff3c4;
+}
+
+/* ---- Drawings: flat colours ---- */
+.uses-ink {
+  fill: var(--ink);
+}
+.uses-cream {
+  fill: #fff3e2;
+}
+.uses-skin {
+  fill: #a55a43;
+}
+.uses-hair {
+  fill: #050817;
+}
+.uses-green {
+  fill: #3c7a35;
+}
+.uses-yolk {
+  fill: #ef7b1a;
+}
+.uses-noodles {
+  fill: none;
+  stroke: #fff3c4;
+  stroke-width: 8;
+  stroke-linecap: round;
+}
+.uses-china {
+  fill: #b3301f;
+}
+.uses-mustard {
+  fill: #f0b63c;
+}
+.uses-pink {
+  fill: #f08fa6;
+}
+.uses-metal {
+  fill: #33418f;
+}
+.uses-slot {
+  fill: #1b2560;
+}
+.uses-quilt {
+  fill: #5b6fd8;
+}
+
+/* 06:40 */
+.uses-sun {
+  left: calc(62% - 25cqh);
+  top: 38%;
+  width: 50cqh;
+  height: 50cqh;
+  border-radius: 50%;
+  background: #ffdf9e;
+}
+.uses-soil {
+  inset: 76% 0 0;
+  overflow: clip;
+  background: #74492a;
+}
+.uses-soil i {
+  position: absolute;
+  inset: 0;
+  background: var(--ground);
+}
+.uses-plant {
+  left: calc(var(--x) * 1%);
+  bottom: 24%;
+  height: calc(var(--size) * min(1cqh, 0.9cqw));
+  overflow: visible;
+  fill: #2f6b3a;
+  transform-origin: 50% 100%;
+}
+.uses-tomato {
+  fill: #d8351f;
+}
+.uses-drop {
+  left: calc(var(--x) * 1%);
+  top: 77%;
+  width: 1.8cqh;
+  height: 1.8cqh;
+  border-radius: 0 50% 50%;
+  rotate: 45deg;
+  background: #cfe8f5;
+}
+
+/* 13:05 */
+.uses-table,
+.uses-grass,
+.uses-boards {
+  inset: 86% 0 0;
+  background: var(--ground);
+}
+.uses-laptop {
+  left: 4%;
+  bottom: 14%;
+  width: min(29cqh, 27cqw);
+}
+.uses-block {
+  fill: #f2a531;
+}
+.uses-bowl {
+  left: calc(57.5% - min(22cqh, 19cqw));
+  bottom: 14%;
+  width: min(44cqh, 38cqw);
+  overflow: visible;
+}
+.uses-stick {
+  left: 40%;
+  top: 43.2%;
+  width: 27cqh;
+  height: 1.1cqh;
+  border-radius: 1cqh;
+  background: #7d2415;
+  transform: translateX(-2cqh) rotate(-24deg);
+  transform-origin: 2cqh 50%;
+}
+.uses-stick-2 {
+  transform: translateX(-2cqh) rotate(-15deg);
+}
+
+/* 17:30 */
+.uses-post {
+  left: calc(var(--x) * 1% - 0.7cqh);
+  top: 52%;
+  bottom: 8%;
+  width: 1.4cqh;
+  border-radius: 1cqh 1cqh 0 0;
+  background: #08322f;
+}
+.uses-hang {
+  left: calc(var(--x) * 1%);
+  top: calc(var(--y) * 1% - 0.6cqh);
+  width: calc(var(--size) * min(1cqh, 0.76cqw));
+  overflow: visible;
+  transform-origin: 50% 0;
+}
+.uses-hang text,
+.uses-server text {
+  fill: #2b2204;
+  font-size: 29px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.uses-server text {
+  font-size: 17px;
+}
+.uses-fold {
+  fill: #d9c79f;
+}
+.uses-boat {
+  fill: #14655f;
+}
+
+/* 20:15 */
+.uses-board {
+  --cell: min(17cqh, 17cqw);
+  left: calc(50% - var(--cell) * 1.5);
+  top: calc(54% - var(--cell) * 1.5);
+  width: calc(var(--cell) * 3);
+  height: calc(var(--cell) * 3);
+}
+.uses-board > * {
+  position: absolute;
+}
+.uses-board i {
+  border-radius: 1cqh;
+  background: #a93a70;
+}
+.uses-board i:nth-of-type(-n + 2) {
+  inset: 0 auto 0 calc(var(--cell) - 0.4cqh);
+  width: 0.8cqh;
+}
+.uses-board i:nth-of-type(2) {
+  left: calc(var(--cell) * 2 - 0.4cqh);
+}
+.uses-board i:nth-of-type(n + 3) {
+  inset: calc(var(--cell) - 0.4cqh) 0 auto;
+  height: 0.8cqh;
+}
+.uses-board i:nth-of-type(4) {
+  top: calc(var(--cell) * 2 - 0.4cqh);
+}
+.uses-move {
+  left: calc(var(--col) * var(--cell));
+  top: calc(var(--row) * var(--cell));
+  width: var(--cell);
+  height: var(--cell);
+  fill: none;
+  stroke: #f7a8c4;
+  stroke-width: 13;
+  stroke-linecap: round;
+}
+.uses-move-o {
+  stroke: #f8c04a;
+}
+
+/* 03:12 */
+.uses-window {
+  display: none;
+  left: 79%;
+  top: 14%;
+  width: 26cqh;
+  height: 30cqh;
+  overflow: clip;
+  border: 1.2cqh solid #33418f;
+  background: #0b1030;
+}
+.uses-window i {
+  position: absolute;
+  left: 26%;
+  top: 22%;
+  width: 9cqh;
+  height: 9cqh;
+  border-radius: 50%;
+  background: #fff3e2;
+}
+.uses-server {
+  left: 5%;
+  bottom: 13%;
+  height: min(30cqh, 40cqw);
+}
+.uses-lamp {
+  fill: #ff7a5c;
+}
+.uses-stand {
+  left: calc(70% - min(3cqh, 3cqw));
+  bottom: 13%;
+  height: 25cqh;
+}
+/* A phone has no room for it. */
+.uses-bed {
+  display: none;
+  left: calc(72% + 23cqh);
+  bottom: 13%;
+  height: 34cqh;
+}
+.uses-climb {
+  left: calc(70% - 2.5px);
+  top: 62%;
+  width: 5px;
+  height: 20.3cqh;
+  border-radius: 5px;
+  background: var(--ink);
+  transform-origin: 50% 100%;
+}
+
+/* ---- The riding message: its corner sits on the line ---- */
+.uses-rider {
+  font-size: clamp(1.0625rem, 1.5vw, 1.625rem);
+}
+.home .uses-reads {
+  display: grid;
+  width: 6.2em;
+  height: 2.35em;
+  padding: 0;
+  place-items: center;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.uses-reads > span {
+  grid-area: 1 / 1;
+  opacity: 0;
+}
+
+/* ---- Medium and short wide screens: drawing below, text side by side ---- */
+@media (min-width: 48rem) {
+  .uses-world {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    align-items: start;
+  }
+  .uses-head time {
+    font-size: clamp(5rem, 13vw, 9rem);
+  }
+  .uses-says {
+    grid-area: 1 / 2;
+    padding: 0.5rem max(1.25rem, 5vw) 1rem 0;
+  }
+  .uses-world .uses-says {
+    background: none;
+  }
+  .uses-world .uses-says {
+    color: inherit;
+  }
+  .uses-dawn .uses-say:not(.uses-you) .uses-bubble {
+    background: var(--ink);
+    color: var(--bg);
+  }
+  .uses-dawn .uses-you .uses-bubble {
+    background: var(--bubble);
+  }
+  .uses-art {
+    grid-column: 1 / -1;
+  }
+  .uses-bed {
+    display: block;
+  }
+  /* The drawing is stretched here: they would miss the bowl. */
+  .uses-noodle {
+    display: none;
+  }
+  .uses-end {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ---- Large screens: one composed picture per place ---- */
+@media (min-width: 64rem) and (min-height: 35rem) {
+  .uses-world {
+    display: block;
+    height: max(100svh, 35rem);
+    padding: 0;
+    container-type: size;
+  }
+  .uses-head {
+    position: absolute;
+    z-index: 1;
+    top: max(1.75rem, 7cqh);
+    left: 4cqw;
+    display: grid;
+    grid-template: auto auto / auto auto;
+    align-content: center;
+    column-gap: 1.75rem;
+    padding: 0;
+  }
+  /* The hour on the left; what happens and how, stacked to its right. */
+  .uses-head h3 {
+    display: contents;
+  }
+  .uses-head time {
+    grid-row: 1 / 3;
+    font-size: min(13cqw, 20cqh, 13rem);
+  }
+  .uses-head h3 span {
+    align-self: end;
+    max-width: 13em;
+    margin: 0;
+    font-size: min(3.5cqw, 5.4cqh, 3.5rem);
+    line-height: 1;
+  }
+  .uses-head p {
+    max-width: 24em;
+    margin-top: 0.5em;
+    font-size: clamp(0.9375rem, min(1.6cqw, 2.4cqh), 1.375rem);
+    line-height: 1.35;
+  }
+  .uses-art,
+  .uses-canvas {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    height: auto;
+  }
+  .uses-says {
+    display: block;
+    padding: 0;
+    font-size: clamp(0.9375rem, min(2.1cqw, 2.7cqh), 1.875rem);
+  }
+  /* A message stands on its spot on the line, at the end of a stem. */
+  .uses-say {
+    --stem: max(3.6rem, 9cqh);
+    position: absolute;
+    left: calc(var(--x) * 1cqw);
+    bottom: calc(100cqh - var(--y) * 1cqh);
+    width: max-content;
+    max-width: calc(var(--width) * 1cqw);
+    justify-items: start;
+    padding-bottom: var(--stem);
+  }
+  .uses-say::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 2px;
+    height: calc(var(--stem) + 0.25em);
+    background: var(--ink);
+    transform-origin: 50% 100%;
+  }
+  .uses-below {
+    --stem: 5cqh;
+    top: calc(var(--y) * 1cqh);
+    bottom: auto;
+    padding: var(--stem) 0 0;
+  }
+  .uses-night .uses-say {
+    --stem: max(3.6rem, 15cqh);
+  }
+  .uses-night .uses-says {
+    font-size: clamp(0.9375rem, min(1.6cqw, 2.7cqh), 1.875rem);
+  }
+  .uses-window,
+  .uses-noodle {
+    display: block;
+  }
+  .uses-end {
+    position: absolute;
+    inset: auto auto 0 4cqw;
+    display: flex;
+    height: 14cqh;
+    align-items: center;
+    gap: 1.5rem;
+    padding: 0;
+    background: none;
+  }
+  .uses-below::after {
+    top: 0;
+    bottom: auto;
+    height: calc(var(--stem) + 3.5em);
+    transform-origin: 50% 0;
+  }
+  .uses-below .uses-from {
+    padding-left: 0.6rem;
+  }
+  .uses-from {
+    padding-left: 0.6rem;
+    font-size: max(0.875rem, 0.75em);
+  }
+  .uses-say .uses-bubble {
+    border-radius: 1.15em 1.15em 1.15em 0;
+  }
+  .uses-say.uses-below .uses-bubble {
+    border-radius: 0 1.15em 1.15em;
+  }
+}
+
+/* ---- Motion ---- */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) and (width: round(1px, 1px)) {
+    /* Small and short screens: a message crosses each drawing. Lengths, not
+       %: the scene sticks at its end, which would stretch a % range. */
+    .uses-art {
+      view-timeline: --uses-art block;
+    }
+    .uses-canvas .uses-ride {
+      inset: 0;
+      animation: uses-cross linear both;
+      animation-timeline: --uses-art;
+      animation-range: cover 26svh cover 82svh;
+    }
+    .uses-canvas .uses-rider {
+      display: block;
+      position: absolute;
+      top: -2.35em;
+      animation: linear both;
+      animation-timeline: --uses-art;
+      animation-range: cover 26svh cover 82svh;
+    }
+    /* Slides back over its own corner, so it never leaves the screen. */
+    .uses-ride .uses-reads {
+      animation: uses-back linear both;
+      animation-timeline: --uses-art;
+      animation-range: cover 26svh cover 82svh;
+    }
+    .uses-dawn .uses-rider {
+      animation-name: uses-ride-dawn;
+    }
+    .uses-lunch .uses-rider {
+      animation-name: uses-ride-lunch;
+    }
+    .uses-home .uses-rider {
+      animation-name: uses-ride-home;
+    }
+    .uses-game .uses-rider {
+      animation-name: uses-ride-game;
+    }
+    .uses-night .uses-rider {
+      animation-name: uses-ride-night;
+    }
+    /* The text changes when the message reaches --x. */
+    .uses-canvas {
+      --k: 0.56;
+      --base: 26;
+    }
+    .uses-night .uses-ride {
+      animation-name: uses-cross-night;
+    }
+    .uses-night .uses-canvas {
+      --k: 0.68;
+    }
+    .uses-reads > span {
+      animation: uses-show linear;
+      animation-timeline: --uses-art;
+      animation-range: cover calc((var(--base) + var(--x) * var(--k)) * 1svh)
+        cover calc((var(--base) + var(--to) * var(--k)) * 1svh);
+    }
+    .uses-reads > :first-child {
+      animation-fill-mode: backwards;
+    }
+    .uses-reads > :last-child {
+      animation-fill-mode: forwards;
+    }
+
+    @media (min-width: 64rem) and (min-height: 35rem) {
+      /* Track: 60 + 4 x 76 + 100 = 464vw, so it travels 364vw in the first
+         96% of the run. The message waits at 70vw of the screen, so it
+         reaches track x at (x - 70) / 3.7917 %. In the last 4% the track
+         rests and the message climbs to the phone by the bed. */
+      .uses-run {
+        height: calc(100svh + 250vw);
+        overflow: clip;
+        view-timeline: --uses-run block;
+      }
+      .uses-stage {
+        position: sticky;
+        top: 0;
+        height: 100svh;
+        overflow: clip;
+      }
+      .uses-track {
+        display: flex;
+        width: 464vw;
+        height: 100%;
+        /* Whole screen pixels only (set by UsesScene): between two pixels the
+           text turns soft, and it would often stop there. */
+        animation: uses-travel var(--uses-steps, linear) both;
+        animation-timeline: --uses-run;
+        animation-range: contain;
+      }
+      .uses-intro {
+        flex: none;
+        width: 60vw;
+        height: 100%;
+        padding: max(3rem, 11svh) 0 0 4vw;
+      }
+      .home .uses-title {
+        font-size: min(14vw, 26svh);
+        line-height: 0.84;
+      }
+      .uses-lead {
+        max-width: 36rem;
+        margin-top: min(2.5rem, 4svh);
+      }
+      .uses-intro .uses-line {
+        display: block;
+      }
+      .uses-world {
+        flex: none;
+        width: calc(var(--wide) * 1vw);
+        height: 100%;
+      }
+      .uses-drawn {
+        display: block;
+        position: absolute;
+        inset: 0 auto 0 0;
+        width: 70vw;
+        overflow: clip;
+        pointer-events: none;
+      }
+      .uses-drawn .uses-world {
+        background: none;
+      }
+      .uses-ahead polyline {
+        stroke-width: 2.5px;
+        stroke-dasharray: 2 9;
+      }
+      .uses-canvas .uses-ride {
+        display: none;
+      }
+      .uses-rider-main {
+        display: block;
+        position: absolute;
+        left: 70vw;
+        top: -2.35em;
+        animation: uses-ride linear both;
+        animation-timeline: --uses-run;
+        animation-range: contain;
+      }
+      .uses-rider-main .uses-reads > span {
+        --at: calc((var(--start) + var(--x) * var(--wide) / 100 - 70) / 3.7917);
+        --end: calc(
+          (var(--start) + var(--to) * var(--wide) / 100 - 70) / 3.7917
+        );
+        animation-timeline: --uses-run;
+        animation-range: contain calc(var(--at) * 1%) contain
+          calc(var(--end) * 1%);
+      }
+
+      /* Things that happen when the message gets to them. --at is that
+         moment; --early moves the start earlier, both in % of the run. */
+      .uses-say,
+      .uses-plant,
+      .uses-drop,
+      .uses-block,
+      .uses-hang,
+      .uses-move {
+        --at: calc((var(--start) + var(--x) * var(--wide) / 100 - 70) / 3.7917);
+        animation: linear both;
+        animation-timeline: --uses-run;
+        animation-range: contain calc(min(var(--at) - var(--early, 7), 96) * 1%)
+          contain calc(min(var(--at) + var(--late, 0), 100) * 1%);
+      }
+      .uses-say {
+        --from: 0 -3svh;
+        animation-name: uses-from;
+        animation-timing-function: cubic-bezier(0.3, 0.6, 0.3, 1);
+      }
+      .uses-below {
+        --from: 0 3svh;
+      }
+      .uses-plant {
+        --early: 1;
+        --late: 4;
+        animation-name: uses-grow;
+      }
+      .uses-drop {
+        --from: 0 -2.5svh;
+        --early: 0;
+        --late: 3;
+        animation-name: uses-from;
+      }
+      .uses-block {
+        --early: 0;
+        --late: 0.8;
+        animation-name: uses-fill;
+      }
+      /* The laundry swings as the message pushes past. */
+      .uses-hang {
+        --early: 1;
+        --late: 7;
+        animation-name: uses-swing;
+      }
+      .uses-move {
+        --early: 1;
+        --late: 0.4;
+        animation-name: uses-play;
+      }
+      .uses-sun,
+      .uses-soil i,
+      .uses-climb {
+        animation: uses-from linear both;
+        animation-timeline: --uses-run;
+        animation-range: contain 0% contain 14%;
+      }
+      .uses-sun {
+        --from: 0 34svh;
+      }
+      .uses-soil i {
+        --from: -100% 0;
+      }
+      .uses-climb {
+        animation-name: uses-climb;
+        animation-range: contain 96% contain 100%;
+      }
+    }
+  }
+}
+@keyframes uses-travel {
+  96%,
+  to {
+    transform: translateX(var(--uses-travel, -364vw));
+  }
+}
+@keyframes uses-from {
+  from {
+    translate: var(--from);
+  }
+}
+@keyframes uses-grow {
+  from {
+    transform: scale(0.55) rotate(-14deg);
+  }
+}
+@keyframes uses-climb {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes uses-fill {
+  from {
+    opacity: 0.2;
+  }
+}
+@keyframes uses-play {
+  from {
+    transform: scale(0);
+  }
+}
+@keyframes uses-swing {
+  30% {
+    transform: rotate(9deg);
+  }
+  60% {
+    transform: rotate(-6deg);
+  }
+  82% {
+    transform: rotate(3deg);
+  }
+}
+@keyframes uses-show {
+  from,
+  to {
+    opacity: 1;
+  }
+}
+@keyframes uses-back {
+  to {
+    transform: translateX(-100%);
+  }
+}
+@keyframes uses-cross {
+  to {
+    transform: translateX(100%);
+  }
+}
+/* The y values of World.line. Percent = (track x - 70) / 3.7917. */
+@keyframes uses-ride {
+  0% {
+    transform: translateY(round(74svh, 1px));
+  }
+  14.2% {
+    transform: translateY(round(74svh, 1px));
+  }
+  17.41% {
+    transform: translateY(round(62svh, 1px));
+  }
+  22.62% {
+    transform: translateY(round(62svh, 1px));
+  }
+  25.02% {
+    transform: translateY(round(44svh, 1px));
+  }
+  26.03% {
+    transform: translateY(round(44svh, 1px));
+  }
+  27.43% {
+    transform: translateY(round(63svh, 1px));
+  }
+  30.43% {
+    transform: translateY(round(63svh, 1px));
+  }
+  32.04% {
+    transform: translateY(round(56svh, 1px));
+  }
+  37.45% {
+    transform: translateY(round(56svh, 1px));
+  }
+  39.05% {
+    transform: translateY(round(54svh, 1px));
+  }
+  42.26% {
+    transform: translateY(round(59svh, 1px));
+  }
+  46.47% {
+    transform: translateY(round(62svh, 1px));
+  }
+  50.68% {
+    transform: translateY(round(60svh, 1px));
+  }
+  55.49% {
+    transform: translateY(round(54svh, 1px));
+  }
+  57.49% {
+    transform: translateY(round(44svh, 1px));
+  }
+  59.5% {
+    transform: translateY(round(54svh, 1px));
+  }
+  75.53% {
+    transform: translateY(round(54svh, 1px));
+  }
+  77.54% {
+    transform: translateY(round(74svh, 1px));
+  }
+  78.86% {
+    transform: translateY(round(82svh, 1px));
+  }
+  96% {
+    transform: translateY(round(82svh, 1px));
+  }
+  100% {
+    transform: translateY(round(62svh, 1px));
+  }
+}
+@keyframes uses-ride-dawn {
+  0% {
+    transform: translateY(round(86cqh, 1px));
+  }
+  6% {
+    transform: translateY(round(74cqh, 1px));
+  }
+  84% {
+    transform: translateY(round(74cqh, 1px));
+  }
+  100% {
+    transform: translateY(round(62cqh, 1px));
+  }
+}
+@keyframes uses-ride-lunch {
+  0% {
+    transform: translateY(round(62cqh, 1px));
+  }
+  26% {
+    transform: translateY(round(62cqh, 1px));
+  }
+  38% {
+    transform: translateY(round(44cqh, 1px));
+  }
+  43% {
+    transform: translateY(round(44cqh, 1px));
+  }
+  50% {
+    transform: translateY(round(63cqh, 1px));
+  }
+  65% {
+    transform: translateY(round(63cqh, 1px));
+  }
+  73% {
+    transform: translateY(round(56cqh, 1px));
+  }
+  100% {
+    transform: translateY(round(56cqh, 1px));
+  }
+}
+@keyframes uses-ride-home {
+  0% {
+    transform: translateY(round(56cqh, 1px));
+  }
+  8% {
+    transform: translateY(round(54cqh, 1px));
+  }
+  24% {
+    transform: translateY(round(59cqh, 1px));
+  }
+  45% {
+    transform: translateY(round(62cqh, 1px));
+  }
+  66% {
+    transform: translateY(round(60cqh, 1px));
+  }
+  90% {
+    transform: translateY(round(54cqh, 1px));
+  }
+  100% {
+    transform: translateY(round(44cqh, 1px));
+  }
+}
+@keyframes uses-ride-game {
+  0% {
+    transform: translateY(round(44cqh, 1px));
+  }
+  10% {
+    transform: translateY(round(54cqh, 1px));
+  }
+  90% {
+    transform: translateY(round(54cqh, 1px));
+  }
+  100% {
+    transform: translateY(round(74cqh, 1px));
+  }
+}
+/* It stops at the bedside (x = 70) after 85%, then climbs. */
+@keyframes uses-cross-night {
+  85%,
+  to {
+    transform: translateX(70%);
+  }
+}
+@keyframes uses-ride-night {
+  0% {
+    transform: translateY(round(74cqh, 1px));
+  }
+  6.1% {
+    transform: translateY(round(82cqh, 1px));
+  }
+  85% {
+    transform: translateY(round(82cqh, 1px));
+  }
+  100% {
+    transform: translateY(round(62cqh, 1px));
+  }
+}

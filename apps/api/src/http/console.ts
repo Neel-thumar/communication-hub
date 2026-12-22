@@ -126,7 +126,7 @@ export async function registerConsole(
     "/assets/:file",
     (request, reply) => {
       const file = request.params.file;
-      if (!/^[\w-]+-[\w-]{8}\.(?:css|js)$/.test(file)) {
+      if (!/^[\w-]+-[\w-]{8}\.(?:css|js|woff2)$/.test(file)) {
         return reply.callNotFound();
       }
       return reply.sendFile(`assets/${file}`, {

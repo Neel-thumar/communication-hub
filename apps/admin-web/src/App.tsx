@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import {
   BrowserRouter,
   Navigate,
@@ -9,10 +10,7 @@ import type { HubApi } from "./api/client";
 import { AgentConnectPage } from "./agent/AgentConnectPage";
 import { AgentWatchPage } from "./agent/AgentWatchPage";
 import { AgentPhonePage } from "./agent/AgentPhonePage";
-import { ChatApp } from "./chat/ChatApp";
 import { Layout } from "./components/Layout";
-import { DocsApp } from "./docs/DocsApp";
-import { LandingPage } from "./site/LandingPage";
 import { Button } from "./components/ui";
 import { AuthProvider, useAuth } from "./lib/auth";
 import { ToastProvider } from "./lib/toast";
@@ -32,6 +30,18 @@ import { ResetPage } from "./pages/ResetPage";
 import { SignupPage } from "./pages/SignupPage";
 import { OperationsPage } from "./pages/OperationsPage";
 import { SecurityPage } from "./pages/SecurityPage";
+
+// Public pages load on their own, so a visitor to the home page doesn't
+// download the console and chat (and the other way round).
+const HomePage = lazy(() =>
+  import("./site/home/HomePage").then((m) => ({ default: m.HomePage })),
+);
+const ChatApp = lazy(() =>
+  import("./chat/ChatApp").then((m) => ({ default: m.ChatApp })),
+);
+const DocsApp = lazy(() =>
+  import("./docs/DocsApp").then((m) => ({ default: m.DocsApp })),
+);
 
 function Gate() {
   const { state, retry } = useAuth();
@@ -113,7 +123,7 @@ function Root({ api }: { api: HubApi }) {
   if (chatPath === "/linkwell-chat") return <ChatApp mode="device" />;
   if (chatPath === "/linkwell-chat/new") return <ChatApp mode="token" />;
   // Public documentation, also outside the admin session.
-  if (chatPath === "") return <LandingPage />;
+  if (chatPath === "") return <HomePage />;
   if (chatPath === "/docs" || chatPath.startsWith("/docs/")) return <DocsApp />;
   // Agent connect: account-free rooms for two AI agents.
   if (chatPath === "/agent-connect") return <AgentConnectPage />;
@@ -142,7 +152,9 @@ function Root({ api }: { api: HubApi }) {
 export function App({ api }: { api: HubApi }) {
   return (
     <BrowserRouter>
-      <Root api={api} />
+      <Suspense fallback={null}>
+        <Root api={api} />
+      </Suspense>
     </BrowserRouter>
   );
 }
