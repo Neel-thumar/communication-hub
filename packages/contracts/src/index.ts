@@ -173,6 +173,7 @@ export interface ChannelChangesResponse {
   incomingCall?: {
     id: string;
     channelId: string;
+    media: "audio" | "video";
     from: { deviceId: string; name: string };
     expiresInSeconds: number;
   };
@@ -254,7 +255,12 @@ export interface CapabilitiesResponse {
   features: string[];
   liveWebSocket: boolean;
   /** Present with the `calls` feature: peer-to-peer voice calls between phones. */
-  calls?: { stunServers: string[]; ringSeconds: number; setupSeconds: number };
+  calls?: {
+    stunServers: string[];
+    ringSeconds: number;
+    setupSeconds: number;
+    signalMaxBytes: number;
+  };
   limits: {
     minPollIntervalSeconds: number;
     changesMaxWaitSeconds: number;

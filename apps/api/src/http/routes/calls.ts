@@ -1,8 +1,11 @@
 import {
   callLimits,
+  callMedia,
   callSignalTypes,
   ConflictError,
   ForbiddenError,
+  InputError,
+  type CallMedia,
   type CallSignalType,
 } from "@hub/application";
 import type { HttpContext } from "../context.js";
@@ -14,7 +17,7 @@ const idParam = {
 } as const;
 
 /**
- * Peer-to-peer voice calls between two phones: the hub only passes the
+ * Peer-to-peer voice and video calls between two phones: the hub only passes the
  * set-up messages (offer, answer, network candidates). Plain HTTP with a
  * short long-poll, so nothing stays open once the call connects. A call needs
  * exactly two people in the chat, and both phones must be the app and online.
@@ -29,7 +32,7 @@ export function registerCallRoutes(ctx: HttpContext): void {
   const enabled = async () =>
     ctx.settings ? await ctx.settings.get<boolean>("calls.enabled") : true;
 
-  server.post<{ Params: { id: string } }>(
+  server.post<{ Params: { id: string }; Body: unknown }>(
     "/api/v1/channels/:id/calls",
     async (request, reply) => {
       const auth = await requireDevice(request, reply, "channel:publish");
@@ -37,6 +40,21 @@ export function registerCallRoutes(ctx: HttpContext): void {
       const decision = limits?.publish.take(`call:${auth.device.id}`);
       if (decision && !decision.allowed) {
         return ctx.rateLimited(request, reply, decision.retryAfterMs);
+      }
+      // Optional body {media: "audio"|"video"}; no body = audio.
+      const body = request.body;
+      if (
+        body !== undefined &&
+        body !== null &&
+        (typeof body !== "object" ||
+          Array.isArray(body) ||
+          Object.keys(body).some((k) => k !== "media"))
+      ) {
+        throw new InputError("Body may only hold media.");
+      }
+      const media = (body as { media?: unknown } | null | undefined)?.media;
+      if (media !== undefined && !callMedia.includes(media as CallMedia)) {
+        throw new InputError('media must be "audio" or "video".');
       }
       if (!(await enabled())) throw new ForbiddenError("Calls are turned off.");
       const channel = await messages.authorizeChannel(
@@ -60,6 +78,7 @@ export function registerCallRoutes(ctx: HttpContext): void {
       if (!callee) throw new ConflictError("offline");
       const view = calls.start({
         channelId: channel.id,
+        ...(media !== undefined && { media: media as CallMedia }),
         caller: { deviceId: auth.device.id, name: auth.device.name },
         callee: { deviceId: callee.deviceId, name: callee.name },
       });

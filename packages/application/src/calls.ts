@@ -7,9 +7,9 @@ import {
 } from "./errors.js";
 
 /**
- * Voice-call signalling between two phones (WebRTC, peer to peer). The hub
- * only carries the offer, the answer and the network candidates for a few
- * seconds; audio never passes through it. Everything is in memory, per
+ * Voice and video call signalling between two phones (WebRTC, peer to peer).
+ * The hub only carries the offer, the answer and the network candidates for
+ * a few seconds; audio and video never pass through it. Everything is in memory, per
  * process: a restart just fails the call. No connection is kept open after
  * the call connects (both sides report `connected`, then the call is dropped).
  */
@@ -19,7 +19,8 @@ export const callLimits = {
   setupSeconds: 90,
   /** A phone counts as call-capable this long after its last `calls=1` poll. */
   readySeconds: 60,
-  maxSignalBytes: 16_384,
+  /** Video offers (many codecs) are far larger than audio ones. */
+  maxSignalBytes: 32_768,
   maxSignalsPerCall: 200,
   maxCalls: 2000,
   maxWaitSeconds: 25,
@@ -27,6 +28,9 @@ export const callLimits = {
 
 export const callSignalTypes = ["offer", "answer", "ice"] as const;
 export type CallSignalType = (typeof callSignalTypes)[number];
+
+export const callMedia = ["audio", "video"] as const;
+export type CallMedia = (typeof callMedia)[number];
 
 export type CallStatus = "ringing" | "accepted" | "ended";
 export type CallEndReason =
@@ -42,6 +46,7 @@ export interface CallSignal {
 interface Call {
   id: string;
   channelId: string;
+  media: CallMedia;
   caller: { deviceId: string; name: string };
   callee: { deviceId: string; name: string };
   status: CallStatus;
@@ -59,6 +64,7 @@ interface Call {
 export interface CallView {
   readonly id: string;
   readonly channelId: string;
+  readonly media: CallMedia;
   readonly status: CallStatus;
   readonly reason?: CallEndReason;
   readonly role: "caller" | "callee";
@@ -68,6 +74,7 @@ export interface CallView {
 export interface IncomingCall {
   readonly id: string;
   readonly channelId: string;
+  readonly media: CallMedia;
   readonly from: { deviceId: string; name: string };
   readonly expiresInSeconds: number;
 }
@@ -101,6 +108,8 @@ export class CallService {
 
   start(input: {
     channelId: string;
+    /** What the caller asked for; the hub only tells the callee. Default audio. */
+    media?: CallMedia;
     caller: { deviceId: string; name: string };
     callee: { deviceId: string; name: string };
   }): CallView {
@@ -121,6 +130,7 @@ export class CallService {
     const call: Call = {
       id: randomUUID(),
       channelId: input.channelId,
+      media: input.media ?? "audio",
       caller: input.caller,
       callee: input.callee,
       status: "ringing",
@@ -152,6 +162,7 @@ export class CallService {
     return {
       id: call.id,
       channelId: call.channelId,
+      media: call.media,
       from: call.caller,
       expiresInSeconds: Math.max(
         0,
@@ -187,7 +198,7 @@ export class CallService {
     return this.view(call, deviceId);
   }
 
-  /** Each side says "audio is flowing"; when both did, nothing more is needed. */
+  /** Each side says "media is flowing"; when both did, nothing more is needed. */
   connected(id: string, deviceId: string): CallView {
     const call = this.mine(id, deviceId);
     if (call.status !== "accepted")
@@ -314,6 +325,7 @@ export class CallService {
     return {
       id: call.id,
       channelId: call.channelId,
+      media: call.media,
       status: call.status,
       ...(call.reason && { reason: call.reason }),
       role: caller ? "caller" : "callee",

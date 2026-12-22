@@ -18,8 +18,8 @@ Purpose: One module per route group; `server.ts` registers them.
 
 ### calls.ts
 
-- Does: Peer-to-peer voice-call signalling for the app, device token only: `POST /channels/:id/calls` (needs exactly two members, the other phone online and call-ready, neither busy; 409 `offline`/`busy`), `GET /calls/:id`, `POST /calls/:id/accept|end|connected`, `POST|GET /calls/:id/signals` (offer/answer/ice, long-poll). Registered only with `ServerOptions.calls` and `peers`.
-- Careful: Plain HTTP on purpose (production has no WebSocket; nothing stays open after connect, so Render can sleep). No TURN anywhere. `app.ts` ties in: `changes?calls=1` marks the phone call-ready, a ringing call ends the wait and adds `incomingCall`; `/capabilities` adds feature `calls` + `calls{stunServers,...}` when the `calls.enabled` setting is on. `CALL_STUN_SERVERS` (comma-separated `stun:` urls) overrides the default Google STUN servers.
+- Does: Peer-to-peer voice and video call signalling for the app, device token only: `POST /channels/:id/calls` (optional body `{media:"audio"|"video"}`, checked by hand because the body may be absent; needs exactly two members, the other phone online and call-ready, neither busy; 409 `offline`/`busy`), `GET /calls/:id`, `POST /calls/:id/accept|end|connected`, `POST|GET /calls/:id/signals` (offer/answer/ice, long-poll). Registered only with `ServerOptions.calls` and `peers`.
+- Careful: Plain HTTP on purpose (production has no WebSocket; nothing stays open after connect, so Render can sleep). No TURN anywhere. `app.ts` ties in: `changes?calls=1` marks the phone call-ready, a ringing call ends the wait and adds `incomingCall`; `/capabilities` adds features `calls` and `video-calls` + `calls{stunServers,signalMaxBytes,...}` when the `calls.enabled` setting is on. `CALL_STUN_SERVERS` (comma-separated `stun:` urls) overrides the default Google STUN servers.
 
 ### files.ts
 

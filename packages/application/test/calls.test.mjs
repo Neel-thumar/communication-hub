@@ -91,3 +91,21 @@ test("only the two phones see a call", () => {
   assert.throws(() => svc.get(call.id, "x"), NotFoundError);
   assert.throws(() => svc.end(call.id, "x"), NotFoundError);
 });
+
+test("a video call tells the callee it is video; default is audio", () => {
+  const { svc } = setup();
+  const audio = svc.start({ channelId: "c1", caller: A, callee: B });
+  assert.equal(audio.media, "audio");
+  svc.end(audio.id, "a");
+  const video = svc.start({
+    channelId: "c1",
+    media: "video",
+    caller: A,
+    callee: B,
+  });
+  assert.equal(video.media, "video");
+  assert.equal(svc.incoming("b")?.media, "video");
+  assert.equal(svc.get(video.id, "b").media, "video");
+  // A video offer up to 32 KiB fits.
+  svc.signal(video.id, "a", "offer", "x".repeat(32_768));
+});

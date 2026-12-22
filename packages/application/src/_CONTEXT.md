@@ -86,8 +86,8 @@ Purpose: Define device, credential, and admin operations independently of Postgr
 
 ### calls.ts
 
-- Exposes: `CallService` (`markReady`/`isReady` (a phone polled `changes?calls=1` in the last 60 s), `start`, `incoming`, `get`, `accept`, `end`, `connected`, `signal`, `poll` (long-poll for the other side's offer/answer/ice), `wakeAll`), `callLimits`, `callSignalTypes`.
-- How: Voice-call signalling for two phones (WebRTC, audio is peer to peer; the hub never relays it). In memory, per process, no database: a restart fails calls in set-up. A device can be in one call; ring 30 s, set-up 90 s; ended calls are kept 1 minute so the other side can read the reason. `start` wakes the callee's `changes` wait through the injected `notifyChannel`.
+- Exposes: `CallService` (`markReady`/`isReady` (a phone polled `changes?calls=1` in the last 60 s), `start`, `incoming`, `get`, `accept`, `end`, `connected`, `signal`, `poll` (long-poll for the other side's offer/answer/ice), `wakeAll`), `callLimits`, `callSignalTypes`, `callMedia`.
+- How: Voice and video call signalling for two phones (WebRTC, media is peer to peer; the hub never relays it). `media` (`audio` default, `video`) is only passed on to the callee; signals up to 32 KiB (video offers). In memory, per process, no database: a restart fails calls in set-up. A device can be in one call; ring 30 s, set-up 90 s; ended calls are kept 1 minute so the other side can read the reason. `start` wakes the callee's `changes` wait through the injected `notifyChannel`.
 - Careful: Throws `ConflictError("busy")` when either phone is in a call. Only the two phones may see a call (others get `NotFoundError`).
 
 ### blobs.ts

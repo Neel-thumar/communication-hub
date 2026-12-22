@@ -194,7 +194,7 @@ export function registerAppRoutes(ctx: HttpContext): void {
         ...(ctx.peers ? ["presence"] : []),
         ...(ctx.avatars ? ["avatars"] : []),
         ...(blobs?.enabled ? ["blobs"] : []),
-        ...(ctx.calls && callsOn ? ["calls"] : []),
+        ...(ctx.calls && callsOn ? ["calls", "video-calls"] : []),
       ],
       liveWebSocket: ctx.liveEnabled,
       ...(ctx.calls &&
@@ -203,6 +203,7 @@ export function registerAppRoutes(ctx: HttpContext): void {
             stunServers: ctx.callStunServers,
             ringSeconds: callLimits.ringSeconds,
             setupSeconds: callLimits.setupSeconds,
+            signalMaxBytes: callLimits.maxSignalBytes,
           },
         }),
       limits: {

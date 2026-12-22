@@ -263,7 +263,7 @@ curl -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"payload":{"text":"hello"}}' $BASE/api/v1/channels/$CHANNEL/messages
 curl -H "Authorization: Bearer $TOKEN" "$BASE/api/v1/channels/$CHANNEL/messages?after=0&peek=true"
 
-Calls (phone app only, peer to peer): feature `calls` in GET /capabilities (with calls.stunServers). A phone that polls GET /devices/me/changes?...&calls=1 is call-ready and gets incomingCall when it rings.
-  POST /channels/:id/calls [channel:publish] (chat of exactly two people, the other phone online; 409 offline|busy) -> {id,status,role,peer}
+Calls (phone app only, peer to peer; voice and video): features `calls` and `video-calls` in GET /capabilities (with calls.stunServers). A phone that polls GET /devices/me/changes?...&calls=1 is call-ready and gets incomingCall when it rings.
+  POST /channels/:id/calls [channel:publish] body optional {"media":"audio"|"video"} (chat of exactly two people, the other phone online; 409 offline|busy) -> {id,status,role,peer}
   POST /calls/:id/accept | /end | /connected ; POST /calls/:id/signals {type: offer|answer|ice, data} ; GET /calls/:id/signals?after=&wait= (the other side's signals)
-  Hub only passes set-up messages (ring 30 s, set-up 90 s); audio never touches it; no TURN, so a call can fail on strict NATs.
+  Hub only passes set-up messages (ring 30 s, set-up 90 s, signal data up to 32 KiB); audio and video never touch it; no TURN, so a call can fail on strict NATs.

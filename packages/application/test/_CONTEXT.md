@@ -7,7 +7,7 @@ Purpose: Verify application rules without PostgreSQL.
 
 ### calls.test.mjs
 
-- Does: `CallService` with a fake clock: ready flag expiry, ring/accept/signals/connected, long-poll wake-up, busy/decline/missed, only the two phones see a call.
+- Does: `CallService` with a fake clock: ready flag expiry, ring/accept/signals/connected, long-poll wake-up, busy/decline/missed, only the two phones see a call, video media and the 32 KiB signal size.
 
 ### device-registry.test.mjs
 
