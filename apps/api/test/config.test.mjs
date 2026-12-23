@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { Buffer } from "node:buffer";
 import { test } from "node:test";
 import { loadConfig } from "../dist/config.js";
 
@@ -20,6 +21,7 @@ test("defaults to a loopback address with secure cookies and rejects invalid bin
     auditRetentionDays: 90,
     androidAppFingerprints: [],
     objectStore: null,
+    fcm: null,
   });
   assert.throws(
     () => loadConfig({ ...base, OBJECT_STORE_BUCKET: "files" }),
@@ -193,4 +195,33 @@ test("production is REST-only unless WebSockets are explicitly enabled", () => {
     () => loadConfig({ ...prod, LIVE_WEBSOCKET_ENABLED: "yes" }),
     /LIVE_WEBSOCKET_ENABLED/,
   );
+});
+
+test("the FCM key loads from JSON or base64, and errors never repeat it", () => {
+  const key = JSON.stringify({
+    project_id: "p",
+    client_email: "e@p",
+    private_key: "-----BEGIN PRIVATE KEY-----x",
+  });
+  const expected = {
+    projectId: "p",
+    clientEmail: "e@p",
+    privateKey: "-----BEGIN PRIVATE KEY-----x",
+  };
+  assert.deepEqual(
+    loadConfig({ ...base, FCM_SERVICE_ACCOUNT: key }).fcm,
+    expected,
+  );
+  const encoded = Buffer.from(key).toString("base64");
+  assert.deepEqual(
+    loadConfig({ ...base, FCM_SERVICE_ACCOUNT: encoded }).fcm,
+    expected,
+  );
+  for (const bad of ["sekret", '{"project_id":"sekret"}']) {
+    assert.throws(
+      () => loadConfig({ ...base, FCM_SERVICE_ACCOUNT: bad }),
+      (err) =>
+        /FCM service account/.test(err.message) && !/sekret/.test(err.message),
+    );
+  }
 });

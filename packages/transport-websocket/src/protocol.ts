@@ -1,5 +1,9 @@
-import type { LiveClientFrame, LiveErrorCode } from "@hub/contracts";
-import { liveProtocolVersion } from "@hub/contracts";
+import type {
+  LiveClientFrame,
+  LiveErrorCode,
+  LiveWatchEvent,
+} from "@hub/contracts";
+import { liveProtocolVersion, liveWatchEvents } from "@hub/contracts";
 
 export type ParsedFrame =
   | { ok: true; frame: LiveClientFrame }
@@ -22,6 +26,9 @@ const allowedKeys = new Map<string, readonly string[]>([
     ["version", "type", "requestId", "channelId", "payload", "replyTo"],
   ],
   ["ping", ["version", "type", "requestId"]],
+  ["watch", ["version", "type", "requestId", "events"]],
+  ["read", ["version", "type", "requestId", "channelId", "cursor"]],
+  ["typing", ["version", "type", "requestId", "channelId", "active"]],
 ]);
 
 function fail(
@@ -92,6 +99,30 @@ export function parseClientFrame(text: string): ParsedFrame {
     return { ok: true, frame: { version: 1, type: "ping", requestId } };
   }
 
+  if (type === "watch") {
+    const events = frame.events;
+    if (
+      !Array.isArray(events) ||
+      events.length > liveWatchEvents.length ||
+      !events.every((e) => liveWatchEvents.includes(e as LiveWatchEvent))
+    ) {
+      return fail(
+        "bad_frame",
+        `events must be a list of: ${liveWatchEvents.join(", ")}.`,
+        requestId,
+      );
+    }
+    return {
+      ok: true,
+      frame: {
+        version: 1,
+        type,
+        requestId,
+        events: [...new Set(events as LiveWatchEvent[])],
+      },
+    };
+  }
+
   const channelId = frame.channelId;
   if (
     typeof channelId !== "string" ||
@@ -103,6 +134,28 @@ export function parseClientFrame(text: string): ParsedFrame {
 
   if (type === "unsubscribe") {
     return { ok: true, frame: { version: 1, type, requestId, channelId } };
+  }
+
+  if (type === "read") {
+    const cursor = frame.cursor;
+    if (typeof cursor !== "string" || !/^[0-9]{1,18}$/.test(cursor)) {
+      return fail("bad_frame", "cursor must be a message cursor.", requestId);
+    }
+    return {
+      ok: true,
+      frame: { version: 1, type, requestId, channelId, cursor },
+    };
+  }
+
+  if (type === "typing") {
+    const active = frame.active;
+    if (typeof active !== "boolean") {
+      return fail("bad_frame", "active must be true or false.", requestId);
+    }
+    return {
+      ok: true,
+      frame: { version: 1, type, requestId, channelId, active },
+    };
   }
 
   if (type === "subscribe") {

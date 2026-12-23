@@ -50,3 +50,14 @@ within one API process: running several replicas needs a shared fan-out (for
 example PostgreSQL `LISTEN/NOTIFY`) first. The admin console still polls; an
 admin live feed needs a cookie-based, origin-checked variant. Plain `ws://` is
 for local use; production needs TLS in front.
+
+## Update 2026-12-23
+
+The 30-second re-check of every connection is gone: it kept serverless
+PostgreSQL awake for as long as anyone was connected. Connections are now
+re-checked after each request that may change access, expiry is checked in
+memory, and an hourly re-check covers changes made outside the process (the
+command line). So a command-line revocation can take up to an hour to cut a
+connection that is already open; REST requests are refused at once as before.
+Clients can opt in to more events with `watch`, and phones that are not
+connected get a push (FCM) with ids only.

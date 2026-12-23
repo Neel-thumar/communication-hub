@@ -53,8 +53,14 @@ function fakeSocket() {
   return socket;
 }
 
-function setup({ options, publishLimiter, authenticate } = {}) {
-  const calls = { publish: [], replay: [], authorize: [] };
+function setup({
+  options,
+  publishLimiter,
+  authenticate,
+  presence,
+  undelivered,
+} = {}) {
+  const calls = { publish: [], replay: [], authorize: [], read: [] };
   const state = {
     authorize: async (_auth, channelId) => {
       if (![chA, chB].includes(channelId))
@@ -78,12 +84,18 @@ function setup({ options, publishLimiter, authenticate } = {}) {
       calls.replay.push([channelId, after]);
       return state.replay(auth, channelId, after);
     },
+    markReadAsDevice: async (_auth, channelId, cursor) => {
+      calls.read.push([channelId, cursor]);
+      return { channelId, cursor };
+    },
   };
   const hub = new LiveHub({
     authenticate: authenticate ?? (async () => principal()),
     messages,
     ...(publishLimiter && { publishLimiter }),
     ...(options && { options }),
+    ...(presence && { presence }),
+    ...(undelivered && { undelivered }),
   });
   const connect = (auth = principal(), token = "hubt_x") => {
     const socket = fakeSocket();
@@ -727,4 +739,181 @@ test("closeAll shuts every connection with the given code", () => {
     reason: "Server is shutting down.",
   });
   assert.equal(hub.connectionCount, 0);
+});
+
+const watch = (...events) => ({
+  version: 1,
+  type: "watch",
+  requestId: "w",
+  events,
+});
+const frame = (type, extra) => ({ version: 1, type, requestId: "f", ...extra });
+
+test("extra events are opt-in and never echo to the device they are about", async () => {
+  const { connect, hub } = setup();
+  const quiet = connect(principal("c1", "dev-1"));
+  const one = connect(principal("c2", "dev-2"));
+  const two = connect(principal("c3", "dev-3"));
+  await one.send(watch("reads", "presence"));
+  await two.send(watch("reads", "presence"));
+  assert.deepEqual(one.socket.frames("watching")[0].events, [
+    "reads",
+    "presence",
+  ]);
+  hub.readMoved(chA, "dev-2", "7");
+  hub.readMoved("not-mine", "dev-9", "8");
+  hub.presenceChanged({
+    deviceId: "dev-2",
+    online: true,
+    channelIds: [chB],
+    at: createdAt,
+  });
+  assert.equal(quiet.socket.sent.length, 1);
+  assert.equal(one.socket.frames("read").length, 0);
+  assert.equal(one.socket.frames("presence").length, 0);
+  assert.equal(two.socket.frames("read").length, 1);
+  assert.equal(two.socket.frames("read")[0].latestReadCursor, "7");
+  assert.equal(two.socket.frames("presence")[0].online, true);
+
+  await two.send(watch());
+  hub.readMoved(chA, "dev-2", "9");
+  assert.equal(two.socket.frames("read").length, 1);
+});
+
+test("typing reaches subscribed watchers only, and needs a subscription and write access", async () => {
+  const { connect } = setup();
+  const writer = connect(principal("c1", "dev-1"));
+  const reader = connect({
+    ...principal("c2", "dev-2"),
+    readOnlyChannelIds: [chA],
+  });
+  const elsewhere = connect(principal("c3", "dev-3"));
+  const typing = frame("typing", { channelId: chA, active: true });
+  await writer.send(typing);
+  assert.equal(writer.socket.frames("error")[0].code, "not_found");
+  for (const c of [reader, elsewhere]) await c.send(watch("typing"));
+  await writer.send(subscribe(chA));
+  await reader.send(subscribe(chA));
+  await writer.send(typing);
+  assert.deepEqual(reader.socket.frames("typing"), [
+    {
+      version: 1,
+      type: "typing",
+      channelId: chA,
+      deviceId: "dev-1",
+      active: true,
+    },
+  ]);
+  assert.equal(elsewhere.socket.frames("typing").length, 0);
+  await reader.send(typing);
+  assert.equal(reader.socket.frames("error")[0].code, "forbidden");
+});
+
+test("read saves the position and call events reach only their device", async () => {
+  const { connect, hub, calls } = setup();
+  const one = connect(principal("c1", "dev-1"));
+  const two = connect(principal("c2", "dev-2"));
+  await one.send(frame("read", { channelId: chA, cursor: "12" }));
+  assert.deepEqual(calls.read, [[chA, "12"]]);
+  assert.equal(one.socket.frames("read.saved")[0].cursor, "12");
+  await one.send(watch("calls"));
+  await two.send(watch("calls"));
+  assert.equal(hub.isWatching("dev-1", "calls"), true);
+  assert.equal(hub.isWatching("dev-1", "reads"), false);
+  hub.callChanged("dev-1", "ringing", { id: "x" });
+  assert.equal(one.socket.frames("call")[0].event, "ringing");
+  assert.equal(two.socket.frames("call").length, 0);
+});
+
+test("a connection holds presence until it closes", () => {
+  const log = [];
+  const { connect } = setup({
+    presence: {
+      hold: (id) => {
+        log.push(`hold ${id}`);
+        return () => log.push(`release ${id}`);
+      },
+      seen: () => {},
+    },
+  });
+  connect().connection.closed();
+  assert.deepEqual(log, ["hold dev-1", "release dev-1"]);
+});
+
+test("messages a dead connection never confirmed are reported; confirmed ones are not", async () => {
+  const lost = [];
+  const { connect, hub } = setup({
+    undelivered: (id, m) => lost.push([id, m.cursor]),
+  });
+  const open = async (id) => {
+    const c = connect(principal(id, id));
+    await c.send(subscribe(chA));
+    return c;
+  };
+  const a = await open("dev-2");
+  hub.messagePublished(message(chA, 1));
+  a.connection.pinging();
+  hub.messagePublished(message(chA, 2));
+  a.connection.ponged();
+  a.connection.closed(false);
+  assert.deepEqual(lost, [["dev-2", "2"]]);
+
+  // All confirmed: nothing to report.
+  const b = await open("dev-3");
+  hub.messagePublished(message(chA, 3));
+  b.connection.pinging();
+  b.connection.ponged();
+  b.connection.closed(false);
+  assert.equal(lost.length, 1);
+
+  // Another connection of the device still gets the chat.
+  const c = await open("dev-4");
+  await open("dev-4");
+  hub.messagePublished(message(chA, 4));
+  c.connection.closed(false);
+  assert.equal(lost.length, 1);
+
+  // A sender's own message is never "missed".
+  const d = await open("dev-1");
+  hub.messagePublished(message(chA, 5));
+  d.connection.closed(false);
+  assert.equal(lost.length, 1);
+});
+
+test("expired credentials are dropped without a lookup", () => {
+  let lookups = 0;
+  const { connect, hub } = setup({
+    authenticate: async () => {
+      lookups += 1;
+      return principal();
+    },
+  });
+  const auth = principal();
+  auth.credential.expiresAt = new Date(1000);
+  const { socket } = connect(auth);
+  hub.dropExpired(999);
+  assert.equal(socket.closedWith, null);
+  hub.dropExpired(1000);
+  assert.equal(socket.closedWith.code, 4401);
+  assert.equal(lookups, 0);
+});
+
+test("a changed chat list is announced, and overlapping re-checks share one more run", async () => {
+  let runs = 0;
+  let ids = [chA, chB];
+  const { connect, hub } = setup({
+    authenticate: async () => {
+      runs += 1;
+      const auth = principal();
+      auth.credential.allowedChannelIds = ids;
+      return auth;
+    },
+  });
+  const { socket, send } = connect();
+  await send(watch("channels"));
+  const first = hub.revalidate();
+  ids = [chA];
+  await Promise.all([first, hub.revalidate(), hub.revalidate()]);
+  assert.equal(runs, 2);
+  assert.deepEqual(socket.frames("channels.changed").at(-1).channelIds, [chA]);
 });

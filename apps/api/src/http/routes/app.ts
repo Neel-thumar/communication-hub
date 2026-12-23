@@ -179,6 +179,7 @@ export function registerAppRoutes(ctx: HttpContext): void {
     const callsOn = ctx.settings
       ? await ctx.settings.get<boolean>("calls.enabled")
       : true;
+    const pushOn = (await ctx.push?.isEnabled()) ?? false;
     const inviteLimit = await memberInviteLimit(ctx);
     const body: CapabilitiesResponse = {
       apiVersion: 1,
@@ -201,6 +202,9 @@ export function registerAppRoutes(ctx: HttpContext): void {
         ...(ctx.avatars ? ["avatars"] : []),
         ...(blobs?.enabled ? ["blobs"] : []),
         ...(ctx.calls && callsOn ? ["calls", "video-calls"] : []),
+        ...(ctx.liveEnabled ? ["live-events"] : []),
+        ...(pushOn ? ["push"] : []),
+        ...(pushOn && ctx.calls && callsOn ? ["push-calls"] : []),
       ],
       liveWebSocket: ctx.liveEnabled,
       ...(ctx.calls &&
@@ -210,6 +214,7 @@ export function registerAppRoutes(ctx: HttpContext): void {
             ringSeconds: callLimits.ringSeconds,
             setupSeconds: callLimits.setupSeconds,
             signalMaxBytes: callLimits.maxSignalBytes,
+            ...(pushOn && { pushedRingSeconds: callLimits.pushedRingSeconds }),
           },
         }),
       limits: {

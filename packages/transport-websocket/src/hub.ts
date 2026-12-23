@@ -11,12 +11,14 @@ import {
   liveCloseCodes,
   liveProtocolVersion,
   toMessageDto,
+  type LiveCallDto,
   type LiveClientFrame,
   type LiveErrorCode,
   type LiveServerFrame,
+  type LiveWatchEvent,
   type OperationsResponse,
 } from "@hub/contracts";
-import type { Message } from "@hub/domain";
+import { hasScope, type Message } from "@hub/domain";
 import { parseClientFrame } from "./protocol.js";
 
 /** The little a connection needs from a WebSocket; easy to fake in tests. */
@@ -64,8 +66,18 @@ export interface LiveHubDeps {
   authenticate(token: string): Promise<AuthenticatedDevice | null>;
   messages: Pick<
     MessageService,
-    "publish" | "authorizeChannel" | "replayAsDevice"
+    "publish" | "authorizeChannel" | "replayAsDevice" | "markReadAsDevice"
   >;
+  /** A connected device is online for as long as the connection lasts. */
+  presence?: {
+    hold(deviceId: string, channelIds: readonly string[]): () => void;
+    seen(deviceId: string, channelIds: readonly string[]): void;
+  };
+  /**
+   * The connection broke before the device proved it got this message (a phone
+   * that lost its network), so tell it another way.
+   */
+  undelivered?(deviceId: string, message: Message): void;
   /** Shared with REST so both transports count against one publish budget. */
   publishLimiter?: TokenBucketLimiter;
   options?: Partial<LiveOptions>;
@@ -80,14 +92,37 @@ interface Subscription {
 export interface LiveConnection {
   /** Handles one text frame. Frames of a connection run strictly in order. */
   receive(text: string): Promise<void>;
-  /** Call when the socket has closed, however that happened. */
-  closed(): void;
+  /**
+   * Call when the socket has closed, however that happened. `clean` = the
+   * client said goodbye, so it got everything but the very last messages.
+   */
+  closed(clean?: boolean): void;
+  /** Call when a transport ping goes out and when its answer comes back. */
+  pinging(): void;
+  ponged(): void;
 }
+
+/** After a clean close, messages this fresh may have crossed the goodbye. */
+const crossedCloseMs = 2_000;
+
+interface Unconfirmed {
+  message: Message;
+  sentAt: number;
+}
+
+const sameIds = (a: readonly string[] = [], b: readonly string[] = []) =>
+  a.length === b.length && a.every((id) => b.includes(id));
 
 class Connection implements LiveConnection {
   readonly subscriptions = new Map<string, Subscription>();
   private readonly frameLimiter: TokenBucketLimiter;
   private violations = 0;
+  watching: ReadonlySet<LiveWatchEvent> = new Set();
+  // Newest message per channel the client has not proved it received: a pong
+  // confirms everything sent before its ping.
+  private unconfirmed = new Map<string, Unconfirmed>();
+  private beforePing = new Map<string, Unconfirmed>();
+  releasePresence: (() => void) | undefined;
   private chain: Promise<void> = Promise.resolve();
   isClosed = false;
 
@@ -111,22 +146,37 @@ class Connection implements LiveConnection {
     return this.chain;
   }
 
-  closed(): void {
+  closed(clean = true): void {
     if (this.isClosed) return;
     this.isClosed = true;
     this.hub.forget(this);
+    this.releasePresence?.();
+    const since = clean ? Date.now() - crossedCloseMs : 0;
+    const lost = new Map([...this.beforePing, ...this.unconfirmed]);
+    for (const { message, sentAt } of lost.values()) {
+      if (sentAt >= since) this.hub.lost(this.auth.device.id, message);
+    }
+  }
+
+  pinging(): void {
+    for (const [id, sent] of this.unconfirmed) this.beforePing.set(id, sent);
+    this.unconfirmed = new Map();
+  }
+
+  ponged(): void {
+    this.beforePing = new Map();
   }
 
   send(frame: LiveServerFrame): void {
     if (this.isClosed) return;
     if (this.socket.bufferedAmount > this.options.maxBufferedBytes) {
-      this.close(liveCloseCodes.policyViolation, "Client is too slow.");
+      this.close(liveCloseCodes.policyViolation, "Client is too slow.", false);
       return;
     }
     try {
       this.socket.send(JSON.stringify(frame));
     } catch {
-      this.closed();
+      this.closed(false);
     }
   }
 
@@ -146,9 +196,9 @@ class Connection implements LiveConnection {
     });
   }
 
-  close(code: number, reason: string): void {
+  close(code: number, reason: string, clean = true): void {
     if (this.isClosed) return;
-    this.closed();
+    this.closed(clean);
     try {
       this.socket.close(code, reason);
     } catch {
@@ -228,7 +278,55 @@ class Connection implements LiveConnection {
         return this.subscribe(frame);
       case "publish":
         return this.publish(frame);
+      case "watch":
+        return this.watch(frame);
+      case "read":
+        return this.markRead(frame);
+      case "typing":
+        return this.typing(frame);
     }
+  }
+
+  private watch(frame: Extract<LiveClientFrame, { type: "watch" }>): void {
+    if (!hasScope(this.auth.credential, "channel:read")) {
+      throw new ForbiddenError("The credential lacks the required scope.");
+    }
+    this.watching = new Set(frame.events);
+    this.send({
+      version: liveProtocolVersion,
+      type: "watching",
+      requestId: frame.requestId,
+      events: frame.events,
+    });
+  }
+
+  private async markRead(frame: Extract<LiveClientFrame, { type: "read" }>) {
+    const saved = await this.hub.messages.markReadAsDevice(
+      this.auth,
+      frame.channelId,
+      frame.cursor,
+    );
+    this.send({
+      version: liveProtocolVersion,
+      type: "read.saved",
+      requestId: frame.requestId,
+      ...saved,
+    });
+  }
+
+  // In memory only: typing never touches the database.
+  private typing(frame: Extract<LiveClientFrame, { type: "typing" }>): void {
+    const channelId = frame.channelId.toLowerCase();
+    if (!this.subscriptions.has(channelId)) {
+      throw new NotFoundError("Not subscribed to that channel.");
+    }
+    if (
+      !hasScope(this.auth.credential, "channel:publish") ||
+      this.auth.readOnlyChannelIds?.includes(channelId)
+    ) {
+      throw new ForbiddenError("You have read-only access to this channel.");
+    }
+    this.hub.typing(this.auth.device.id, channelId, frame.active);
   }
 
   private unsubscribe(
@@ -362,6 +460,12 @@ class Connection implements LiveConnection {
   }
 
   private sendMessage(message: Message): void {
+    if (message.senderDeviceId !== this.auth.device.id) {
+      this.unconfirmed.set(message.channelId, {
+        message,
+        sentAt: Date.now(),
+      });
+    }
     this.send({
       version: liveProtocolVersion,
       type: "message",
@@ -396,10 +500,14 @@ export class LiveHub implements MessageEvents {
   readonly logger: LiveLogger | undefined;
   readonly options: LiveOptions;
   private readonly authenticate: LiveHubDeps["authenticate"];
+  private readonly deps: LiveHubDeps;
+  private revalidating: Promise<void> | undefined;
+  private revalidateAgain = false;
   private readonly connections = new Set<Connection>();
   private readonly byChannel = new Map<string, Set<Connection>>();
 
   constructor(deps: LiveHubDeps) {
+    this.deps = deps;
     this.messages = deps.messages;
     this.publishLimiter = deps.publishLimiter;
     this.logger = deps.logger;
@@ -452,6 +560,10 @@ export class LiveHub implements MessageEvents {
   ): LiveConnection {
     const connection = new Connection(this, socket, auth, token, this.options);
     this.connections.add(connection);
+    connection.releasePresence = this.deps.presence?.hold(
+      auth.device.id,
+      auth.credential.allowedChannelIds,
+    );
     connection.send({
       version: liveProtocolVersion,
       type: "hello",
@@ -470,11 +582,131 @@ export class LiveHub implements MessageEvents {
     for (const connection of [...subscribers]) connection.deliver(message);
   }
 
+  /** True when a message in this chat reaches the device over a connection. */
+  isSubscribed(deviceId: string, channelId: string): boolean {
+    for (const connection of this.byChannel.get(channelId) ?? []) {
+      if (connection.auth.device.id === deviceId) return true;
+    }
+    return false;
+  }
+
+  /** True when the device has a connection that asked for these events. */
+  isWatching(deviceId: string, event: LiveWatchEvent): boolean {
+    for (const connection of this.connections) {
+      if (
+        connection.auth.device.id === deviceId &&
+        connection.watching.has(event)
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** Another device's read position moved. */
+  readMoved(channelId: string, deviceId: string, cursor: string): void {
+    this.tell("reads", [channelId], deviceId, {
+      version: liveProtocolVersion,
+      type: "read",
+      channelId,
+      deviceId,
+      latestReadCursor: cursor,
+      readAt: new Date().toISOString(),
+    });
+  }
+
+  presenceChanged(change: {
+    deviceId: string;
+    online: boolean;
+    channelIds: readonly string[];
+    at: Date;
+  }): void {
+    this.tell("presence", change.channelIds, change.deviceId, {
+      version: liveProtocolVersion,
+      type: "presence",
+      deviceId: change.deviceId,
+      online: change.online,
+      at: change.at.toISOString(),
+    });
+  }
+
+  /** Tells one device about its call. */
+  callChanged(
+    deviceId: string,
+    event: "ringing" | "accepted" | "ended",
+    call: LiveCallDto,
+  ): void {
+    for (const connection of [...this.connections]) {
+      if (
+        connection.auth.device.id === deviceId &&
+        connection.watching.has("calls")
+      ) {
+        connection.send({
+          version: liveProtocolVersion,
+          type: "call",
+          event,
+          call,
+        });
+      }
+    }
+  }
+
+  // To every connection that watches `event`, can read one of the channels
+  // and does not belong to the device the event is about.
+  private tell(
+    event: LiveWatchEvent,
+    channelIds: readonly string[],
+    aboutDeviceId: string,
+    frame: LiveServerFrame,
+  ): void {
+    for (const connection of [...this.connections]) {
+      if (
+        connection.watching.has(event) &&
+        connection.auth.device.id !== aboutDeviceId &&
+        channelIds.some((id) =>
+          connection.auth.credential.allowedChannelIds.includes(id),
+        )
+      ) {
+        connection.send(frame);
+      }
+    }
+  }
+
+  /** Closes connections whose token has run out. Memory only, no database. */
+  dropExpired(now = Date.now()): void {
+    for (const connection of [...this.connections]) {
+      const expiresAt = connection.auth.credential.expiresAt;
+      if (expiresAt && expiresAt.getTime() <= now) {
+        connection.close(
+          liveCloseCodes.credentialInvalid,
+          "Credential is no longer valid.",
+        );
+      }
+    }
+  }
+
   /**
-   * Re-checks every connection against the database, so expiry and changes
-   * made elsewhere (for example from the command line) take effect promptly.
+   * Re-checks every connection against the database: after any request that
+   * may have changed access, and now and then for changes made elsewhere (for
+   * example from the command line). Calls that arrive during a run share one
+   * further run, so each caller sees its own change applied.
    */
-  async revalidate(): Promise<void> {
+  revalidate(): Promise<void> {
+    if (this.revalidating) {
+      this.revalidateAgain = true;
+      return this.revalidating;
+    }
+    const run = async () => {
+      do {
+        this.revalidateAgain = false;
+        await this.checkAll();
+      } while (this.revalidateAgain);
+    };
+    this.revalidating = run().finally(() => (this.revalidating = undefined));
+    return this.revalidating;
+  }
+
+  private async checkAll(): Promise<void> {
     for (const connection of [...this.connections]) {
       if (connection.isClosed) continue;
       let auth: AuthenticatedDevice | null;
@@ -491,7 +723,24 @@ export class LiveHub implements MessageEvents {
         );
         continue;
       }
+      const before = connection.auth;
       connection.auth = auth;
+      const { allowedChannelIds } = auth.credential;
+      const readOnly = auth.readOnlyChannelIds ?? [];
+      if (
+        !sameIds(before.credential.allowedChannelIds, allowedChannelIds) ||
+        !sameIds(before.readOnlyChannelIds, readOnly)
+      ) {
+        this.deps.presence?.seen(auth.device.id, allowedChannelIds);
+        if (connection.watching.has("channels")) {
+          connection.send({
+            version: liveProtocolVersion,
+            type: "channels.changed",
+            channelIds: [...allowedChannelIds],
+            readOnlyChannelIds: [...readOnly],
+          });
+        }
+      }
       for (const channelId of [...connection.subscriptions.keys()]) {
         try {
           await this.messages.authorizeChannel(auth, channelId, "channel:read");
@@ -542,6 +791,28 @@ export class LiveHub implements MessageEvents {
   }
 
   // --- used by Connection ---
+
+  typing(deviceId: string, channelId: string, active: boolean): void {
+    for (const connection of [...(this.byChannel.get(channelId) ?? [])]) {
+      if (
+        connection.watching.has("typing") &&
+        connection.auth.device.id !== deviceId
+      ) {
+        connection.send({
+          version: liveProtocolVersion,
+          type: "typing",
+          channelId,
+          deviceId,
+          active,
+        });
+      }
+    }
+  }
+
+  lost(deviceId: string, message: Message): void {
+    if (this.isSubscribed(deviceId, message.channelId)) return;
+    this.deps.undelivered?.(deviceId, message);
+  }
 
   register(connection: Connection, channelId: string): void {
     let set = this.byChannel.get(channelId);

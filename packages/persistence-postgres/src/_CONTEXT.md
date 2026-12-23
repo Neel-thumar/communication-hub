@@ -67,6 +67,10 @@ Purpose: Isolate PostgreSQL details from application operations.
 - How: `deleteAccount` is ONE statement of chained data-modifying CTEs (foreign keys are checked at its end, so parents and children go together): the person's devices, tokens, channels, messages (including ones their devices sent into other people's channels), memberships, guests and sessions; signup links they made are revoked and kept with `created_by` NULL (accounts that joined through them reference them); invites they made in other people's channels are handed to that channel's owner and revoked. `setStatus` revokes sessions in the same statement; credential lookups join the owner and require `accounts.status = 'active'`, so a suspended owner's tokens stop at once. Limits: a flag/value pair per column so `null` can reset to the default. Device counts (admin overview and quota `usage`) count only active, non-guest devices, so signed-out phones free their slot.
 - Careful: Only `role = 'user'` can be deleted. Device counts exclude guest devices. Report listings select no channel name and no message content.
 
+### push.ts
+
+- Exposes: `PostgresPushRepository`. `reachable` repeats the sign-in rule of `findForAuthentication` (active device and owner, attached, member, a working `channel:read` credential for the chat): keep the two in step. A token is unique and moves to the device that sent it last.
+
 ### pairing.ts
 
 - Exposes: `PostgresPairingRepository`. `create` is one `INSERT ... SELECT` that only succeeds for the owner's own active, non-guest device with fewer than 3 open codes; `consume` is one `UPDATE ... RETURNING` (unused, unexpired, device and owner active).

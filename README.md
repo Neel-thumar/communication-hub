@@ -282,7 +282,7 @@ lists who is in one. The owner changes roles (`PATCH .../members/{accountId}`
 `{role}`) and removes people (`DELETE`, which also detaches their devices);
 anyone but the owner can leave (`POST .../leave`). A device may use a channel
 only while its _owner_ is a member, so removing a person cuts all their devices
-off (REST at once, open WebSockets within 30 seconds). Devices of a `readonly`
+off (REST and open WebSockets at once). Devices of a `readonly`
 member can read but get `403` on publish. There is no "add by username" route:
 people join through invitation links (below).
 
@@ -366,12 +366,18 @@ means fetch the rest from REST history). Replay is sent before `subscribed`, and
 nothing is lost or duplicated between replay and live. A publisher also receives
 its own message. When a credential is revoked or its device disabled through the
 API the connection closes immediately (code 4401); a channel being disabled sends
-`subscription.ended`. A revoke done with the `credentials` command is noticed
-within 30 seconds. Limits: 5 connections per credential, 50 subscriptions per
+`subscription.ended`. A revoke done with the `credentials` command can take
+up to an hour to cut a connection that is already open. Limits: 5 connections per credential, 50 subscriptions per
 connection, 80,000-byte frames, bursts of 30 frames then 10 per second; a client
 that falls too far behind is disconnected (1008) and should reconnect and replay.
-The periodic credential check can prevent a serverless database from sleeping;
-disconnect live clients when not needed.
+An open connection that is quiet does no database work, so a serverless database
+can sleep.
+
+With `watch` a client also gets read positions, presence, typing, calls and chat
+list changes; `read` marks a chat read. The LinkWell app gets a push (Firebase
+Cloud Messaging, ids only) when it is not connected: set
+`FCM_SERVICE_ACCOUNT_FILE` (a path) or `FCM_SERVICE_ACCOUNT` (the key's JSON or
+its base64). Without either, push is off.
 
 ## Agent connect
 

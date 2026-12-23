@@ -83,6 +83,7 @@ async function start(
         .slice(0, limit),
   };
 
+  const accessChecks = { count: 0 };
   const hubRef = {};
   const messages = new MessageService(channels, store, {
     messagePublished: (m) => hubRef.current?.messagePublished(m),
@@ -149,6 +150,10 @@ async function start(
       credentialRevoked: (id) => hub.closeCredential(id),
       deviceDisabled: (id) => hub.closeDevice(id),
       channelDisabled: (id) => hub.channelUnavailable(id),
+      accessChanged: () => {
+        accessChecks.count += 1;
+        void hub.revalidate();
+      },
     },
   });
   attachLiveServer(api, {
@@ -165,6 +170,7 @@ async function start(
   return {
     api,
     hub,
+    accessChecks,
     authenticate,
     tokens,
     rows,
@@ -539,4 +545,27 @@ test("REST publishing reaches live subscribers too", async (t) => {
   assert.equal(live.message.payload.text, "from REST");
   assert.equal(live.message.id, response.json().id);
   c.ws.close();
+});
+
+test("a request that can change access re-checks open connections; messages and failures do not", async (t) => {
+  const { url, api, tokens, accessChecks } = await start(t);
+  const c = await connect(url, "hubt_a");
+  await api.inject({
+    method: "POST",
+    url: `/api/v1/channels/${chat}/messages`,
+    headers: { authorization: "Bearer hubt_b" },
+    payload: { payload: { text: "hi" } },
+  });
+  await api.inject({ method: "DELETE", url: `/api/v1/credentials/${credB}` });
+  assert.equal(accessChecks.count, 0);
+
+  tokens.delete("hubt_a");
+  const response = await api.inject({
+    method: "DELETE",
+    url: `/api/v1/credentials/${credB}`,
+    headers: { cookie: "hub_session=hubs_token", "x-csrf-token": "csrf" },
+  });
+  assert.equal(response.statusCode, 204);
+  assert.equal((await c.closed).code, 4401);
+  assert.equal(accessChecks.count, 1);
 });

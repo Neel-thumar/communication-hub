@@ -13,6 +13,7 @@ import { errorDiagnostic } from "./http/logging.js";
 import { registerAdminRoutes } from "./http/routes/admin.js";
 import { registerAppRoutes } from "./http/routes/app.js";
 import { registerCallRoutes } from "./http/routes/calls.js";
+import { registerPushRoutes } from "./http/routes/push.js";
 import { registerFileRoutes } from "./http/routes/files.js";
 import { registerAuthRoutes } from "./http/routes/auth.js";
 import { registerMemberInviteRoutes } from "./http/routes/member-invites.js";
@@ -40,6 +41,14 @@ export { sessionCookieName, type ServerOptions } from "./http/context.js";
 /** The released LinkWell Android app (see mobile-bridge). */
 const androidAppPackage = "com.linkwell.app";
 
+/**
+ * Changing requests that never change who may read what. Everything else that
+ * succeeds re-checks the open live connections, so a new route is safe by
+ * default. Those requests just used the database, so this never wakes it.
+ */
+const keepsAccess =
+  /^\/api\/v1\/(agent-connect\/|calls\/|blobs\/|devices\/me\/(avatar|push|channels\/)|auth\/(login|app-login|logout)$)|\/(messages|blobs|calls|report)$/;
+
 export function buildServer(options: ServerOptions) {
   const server = Fastify({
     logger: options.logger
@@ -65,6 +74,14 @@ export function buildServer(options: ServerOptions) {
       "X-Frame-Options": "DENY",
       "Referrer-Policy": "no-referrer",
     });
+  });
+  server.addHook("onResponse", async (request, reply) => {
+    if (request.method === "GET" || request.method === "HEAD") return;
+    if (reply.statusCode >= 400) return;
+    const route = request.routeOptions.url;
+    if (route?.startsWith("/api/") && !keepsAccess.test(route)) {
+      options.live?.accessChanged?.();
+    }
   });
   server.setNotFoundHandler((request, reply) =>
     ctx.sendError(request, reply, 404, "Route not found."),
@@ -104,6 +121,7 @@ export function buildServer(options: ServerOptions) {
   registerAppRoutes(ctx);
   registerFileRoutes(ctx);
   registerCallRoutes(ctx);
+  registerPushRoutes(ctx);
   registerAuthRoutes(ctx);
   registerMemberInviteRoutes(ctx);
   registerAdminRoutes(ctx);

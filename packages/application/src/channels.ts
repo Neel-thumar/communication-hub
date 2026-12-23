@@ -237,7 +237,7 @@ export interface MessageEvents {
   /** Must not throw or block; delivery problems are the listener's to handle. */
   messagePublished(message: Message): void;
   /** A device's read position moved in this channel (wakes changes waits). */
-  readMoved?(channelId: string, deviceId: string): void;
+  readMoved?(channelId: string, deviceId: string, cursor: string): void;
 }
 
 export interface MessageReplay {
@@ -719,6 +719,39 @@ export class MessageService {
     }
   }
 
+  /**
+   * Marks a chat read up to `cursor` without fetching messages (they came
+   * over a live connection). Never past the newest stored message.
+   */
+  async markReadAsDevice(
+    auth: AuthenticatedDevice,
+    channelId: string,
+    cursor: string,
+  ): Promise<{ channelId: string; cursor: string }> {
+    const channel = await this.authorizeChannel(
+      auth,
+      channelId,
+      "channel:read",
+    );
+    if (!cursorPattern.test(cursor)) {
+      throw new InputError("Cursor is not valid.");
+    }
+    const [newest] = await this.messages.latest([
+      { channelId: channel.id, after: null },
+    ]);
+    if (!newest || !this.receipts) return { channelId: channel.id, cursor };
+    const upTo =
+      BigInt(cursor) < BigInt(newest.cursor) ? cursor : newest.cursor;
+    if (await this.receipts.markRead(channel.id, auth.device.id, upTo)) {
+      try {
+        this.events?.readMoved?.(channel.id, auth.device.id, upTo);
+      } catch {
+        // Telling others is best effort.
+      }
+    }
+    return { channelId: channel.id, cursor: upTo };
+  }
+
   /** Messages a reconnecting device missed since `after`, oldest first. */
   async replayAsDevice(
     auth: AuthenticatedDevice,
@@ -810,7 +843,7 @@ export class MessageService {
         );
         if (moved) {
           try {
-            this.events?.readMoved?.(channelId, auth.device.id);
+            this.events?.readMoved?.(channelId, auth.device.id, newest.cursor);
           } catch {
             // Waking waiters is best effort.
           }

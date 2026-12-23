@@ -74,13 +74,24 @@ export function registerCallRoutes(ctx: HttpContext): void {
       const others = rows.filter(
         (p) => p.channelIds.includes(channel.id) && p.online,
       );
-      const callee = others.find((p) => calls.isReady(p.deviceId));
+      // An open app first; else wake the other person's phone with a push.
+      const open = others.find(
+        (p) => calls.isReady(p.deviceId) || ctx.live?.takesCalls?.(p.deviceId),
+      );
+      const pushed = await ctx.push?.callTarget(
+        channel.id,
+        auth.device.ownerId,
+      );
+      const callee = open ?? pushed;
       if (!callee) throw new ConflictError("offline");
+      const connected = ctx.live?.takesCalls?.(callee.deviceId) ?? false;
       const view = calls.start({
         channelId: channel.id,
         ...(media !== undefined && { media: media as CallMedia }),
         caller: { deviceId: auth.device.id, name: auth.device.name },
         callee: { deviceId: callee.deviceId, name: callee.name },
+        ...(!connected &&
+          pushed && { ringSeconds: callLimits.pushedRingSeconds }),
       });
       reply.header("Cache-Control", "no-store");
       return reply.code(201).send(view);

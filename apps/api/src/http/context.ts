@@ -5,6 +5,7 @@ import {
   type BlobService,
   type PeerService,
   type PresenceTracker,
+  type PushService,
   type AuditService,
   type NewAuditEvent,
   type AuthenticatedAccount,
@@ -158,6 +159,8 @@ export interface ServerOptions {
   peers?: Pick<PeerService, "list" | "version" | "invalidate">;
   /** Voice-call signalling (in memory); without it no call routes exist. */
   calls?: CallService;
+  /** Push notifications (FCM); without it the push routes are absent. */
+  push?: PushService;
   /** STUN urls the app should use (no TURN: calls are peer to peer only). */
   callStunServers?: string[];
   /** Shared files (R2); without it the /blobs routes are absent. */
@@ -181,6 +184,10 @@ export interface LiveNotifier {
   credentialRevoked(credentialId: string): void;
   deviceDisabled(deviceId: string): void;
   channelDisabled(channelId: string): void;
+  /** Something about who may read what changed: re-check open connections. */
+  accessChanged?(): void;
+  /** The device is connected and wants to hear about calls. */
+  takesCalls?(deviceId: string): boolean;
 }
 
 export interface RateLimits {
@@ -269,6 +276,7 @@ export interface HttpContext {
   presence: ServerOptions["presence"];
   peers: ServerOptions["peers"];
   calls: ServerOptions["calls"];
+  push: ServerOptions["push"];
   callStunServers: string[];
   blobs: ServerOptions["blobs"];
   avatars: ServerOptions["avatars"];
@@ -610,6 +618,7 @@ export function createHttpContext(
     presence: options.presence,
     peers: options.peers,
     calls: options.calls,
+    push: options.push,
     callStunServers: options.callStunServers ?? defaultCallStunServers,
     blobs: options.blobs,
     avatars: options.avatars,

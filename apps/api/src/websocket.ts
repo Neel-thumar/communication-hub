@@ -1,6 +1,10 @@
 import type { AuthenticatedDevice, TokenBucketLimiter } from "@hub/application";
 import { hasScope } from "@hub/domain";
-import type { LiveHub, LiveSocket } from "@hub/transport-websocket";
+import type {
+  LiveConnection,
+  LiveHub,
+  LiveSocket,
+} from "@hub/transport-websocket";
 import type { FastifyInstance } from "fastify";
 import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
@@ -17,7 +21,12 @@ export interface LiveServerOptions {
   /** Failed authentications per client address; shared with the REST API. */
   authFailures?: TokenBucketLimiter;
   trustedProxyHops?: number;
-  /** How often connections are re-checked against the database. */
+  /**
+   * How often connections are re-checked against the database, for changes
+   * made outside this process (the CLI). Default hourly, together with the
+   * other housekeeping: each check wakes a sleeping serverless database, and
+   * changes made over HTTP are applied at once (see `accessChanged`).
+   */
   revalidateMs?: number;
 }
 
@@ -86,6 +95,7 @@ export function attachLiveServer(
     perMessageDeflate: false,
   });
   const alive = new WeakMap<WebSocket, boolean>();
+  const connections = new WeakMap<WebSocket, LiveConnection>();
 
   async function upgrade(
     request: IncomingMessage,
@@ -140,8 +150,12 @@ export function attachLiveServer(
     };
     const connection = hub.attach(live, auth, token);
     alive.set(ws, true);
+    connections.set(ws, connection);
 
-    ws.on("pong", () => alive.set(ws, true));
+    ws.on("pong", () => {
+      alive.set(ws, true);
+      connection.ponged();
+    });
     ws.on("message", (data, isBinary) => {
       if (isBinary) {
         ws.close(1003, "Only text frames are supported.");
@@ -152,10 +166,11 @@ export function attachLiveServer(
         ws.close(1011, "Internal error.");
       });
     });
-    ws.on("close", () => connection.closed());
+    // 1000 and 1001 are a client's goodbye; anything else is a broken line.
+    ws.on("close", (code) => connection.closed(code === 1000 || code === 1001));
     ws.on("error", (err) => {
       log.warn({ err }, "Live socket error");
-      connection.closed();
+      connection.closed(false);
     });
   }
 
@@ -173,12 +188,14 @@ export function attachLiveServer(
 
   // Drop connections that stop answering pings (a pulled cable, a sleeping laptop).
   const heartbeat = setInterval(() => {
+    hub.dropExpired();
     for (const ws of wss.clients) {
       if (alive.get(ws) === false) {
         ws.terminate();
         continue;
       }
       alive.set(ws, false);
+      connections.get(ws)?.pinging();
       ws.ping();
     }
   }, hub.options.heartbeatSeconds * 1000);
@@ -187,7 +204,7 @@ export function attachLiveServer(
     hub.revalidate().catch((err: unknown) => {
       log.warn({ err }, "Live revalidation failed");
     });
-  }, options.revalidateMs ?? 30_000);
+  }, options.revalidateMs ?? 3_600_000);
 
   heartbeat.unref();
   revalidate.unref();

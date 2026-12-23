@@ -17,6 +17,7 @@ import {
   PeerService,
   PlatformService,
   PresenceTracker,
+  PushService,
   SettingsService,
   TokenBucketLimiter,
 } from "@hub/application";
@@ -39,6 +40,7 @@ import {
   PostgresPairingRepository,
   PostgresPeerRepository,
   PostgresPlatformRepository,
+  PostgresPushRepository,
   PostgresSettingsRepository,
   PostgresReceiptRepository,
   readPostgresStorage,
@@ -46,6 +48,7 @@ import {
 import { LiveHub } from "@hub/transport-websocket";
 import { fileURLToPath } from "node:url";
 import { loadConfig } from "./config.js";
+import { createFcmSender } from "./fcm.js";
 import { createObjectStore } from "./object-store.js";
 import { errorDiagnostic } from "./http/logging.js";
 import { buildServer } from "./server.js";
@@ -66,6 +69,7 @@ async function main() {
     liveWebSocketEnabled,
     androidAppFingerprints,
     objectStore: objectStoreConfig,
+    fcm,
   } = loadConfig(process.env);
   const pool = createPostgresPool(databaseUrl, databaseConnectTimeoutMs);
   const secrets = new HmacCredentialSecrets(credentialPepper);
@@ -108,6 +112,7 @@ async function main() {
   // The message service announces stored messages; the hub delivers them. Each
   // needs the other, so the announcement is bound once the hub exists.
   const hubRef: { current?: LiveHub } = {};
+  const pushRef: { current?: PushService } = {};
   // Wakes apps waiting on GET /devices/me/changes (per process).
   const changeSignal = new ChannelSignal();
   const messages = new MessageService(
@@ -117,17 +122,26 @@ async function main() {
       messagePublished: (message) => {
         changeSignal.notify(message.channelId);
         hubRef.current?.messagePublished(message);
+        pushRef.current?.messagePublished(message);
       },
       // Someone read further: waiting apps report it (read ticks).
-      readMoved: (channelId) => changeSignal.notify(channelId),
+      readMoved: (channelId, deviceId, cursor) => {
+        changeSignal.notify(channelId);
+        hubRef.current?.readMoved(channelId, deviceId, cursor);
+      },
     },
     new PostgresReceiptRepository(pool),
   );
+  // Presence: in memory; only online/offline flips touch the database.
+  const presence = new PresenceTracker();
   const liveHub = new LiveHub({
     authenticate: (token) => credentials.authenticate(token),
     messages,
     publishLimiter: limits.publish,
     logger,
+    presence,
+    undelivered: (deviceId, message) =>
+      pushRef.current?.undelivered(deviceId, message),
   });
   hubRef.current = liveHub;
 
@@ -175,10 +189,45 @@ async function main() {
     },
   );
 
-  // Presence: in memory; only online/offline flips touch the database.
-  const presence = new PresenceTracker();
+  const push = fcm
+    ? new PushService(
+        new PostgresPushRepository(pool),
+        createFcmSender(fcm, { logger }),
+        (deviceId, channelId) => liveHub.isSubscribed(deviceId, channelId),
+        () => settings.get<boolean>("push.enabled"),
+        logger,
+      )
+    : undefined;
+  if (push) pushRef.current = push;
+
   const peerRepository = new PostgresPeerRepository(pool);
   const calls = new CallService((channelId) => changeSignal.notify(channelId));
+  calls.onChange(({ event, caller, callee, unanswered, view }) => {
+    const called = view(callee);
+    if (event === "ringing") {
+      liveHub.callChanged(callee, event, called);
+      if (!liveHub.isWatching(callee, "calls")) {
+        push?.ring(
+          callee,
+          called,
+          caller,
+          calls.incoming(callee)?.expiresInSeconds ?? 0,
+        );
+      }
+      return;
+    }
+    liveHub.callChanged(caller, event, view(caller));
+    liveHub.callChanged(callee, event, called);
+    // Stop the ringing on a phone that has not connected.
+    if (
+      event === "ended" &&
+      unanswered &&
+      called.reason !== "declined" &&
+      !liveHub.isWatching(callee, "calls")
+    ) {
+      push?.callEnded(callee, called.id, called.reason!);
+    }
+  });
   // Comma-separated STUN urls; unset = public defaults. No TURN: peer to peer only.
   const callStun = process.env.CALL_STUN_SERVERS?.split(",")
     .map((u) => u.trim())
@@ -186,7 +235,12 @@ async function main() {
   const peers = new PeerService(peerRepository, presence, () =>
     settings.get<boolean>("presence.enabled"),
   );
-  presence.onChange(({ deviceId, channelIds, at }) => {
+  presence.onChange((change) => {
+    const { deviceId, channelIds, at } = change;
+    settings
+      .get<boolean>("presence.enabled")
+      .then((on) => on && liveHub.presenceChanged(change))
+      .catch(() => {});
     for (const id of channelIds) changeSignal.notify(id);
     peerRepository.saveLastSeen(deviceId, at).catch(() => {});
   });
@@ -226,6 +280,7 @@ async function main() {
     presence,
     peers,
     calls,
+    ...(push && { push }),
     ...(callStun && { callStunServers: callStun }),
     ...(blobs && { blobs }),
     ...(avatars && { avatars }),
@@ -283,6 +338,12 @@ async function main() {
       credentialRevoked: (id) => liveHub.closeCredential(id),
       deviceDisabled: (id) => liveHub.closeDevice(id),
       channelDisabled: (id) => liveHub.channelUnavailable(id),
+      accessChanged: () => {
+        liveHub.revalidate().catch((err: unknown) => {
+          logger.warn({ err }, "Live revalidation failed");
+        });
+      },
+      takesCalls: (id) => liveHub.isWatching(id, "calls"),
     },
     logger: true,
   });
@@ -318,6 +379,7 @@ async function main() {
   const purgeTimer = setInterval(() => void purgeAudit(), 3_600_000);
   purgeTimer.unref();
   server.addHook("onClose", () => clearInterval(purgeTimer));
+  server.addHook("onClose", async () => push?.stop());
   // Presence: quiet devices go offline (memory only, every 10 s).
   const presenceTimer = setInterval(() => presence.sweep(), 10_000);
   presenceTimer.unref();

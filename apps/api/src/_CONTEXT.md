@@ -11,6 +11,7 @@ Purpose: Wire the HTTP/WebSocket server and trusted local operator commands to i
 - Does: Composition root; wires services, pool, conditional live upgrades, Operations WebSocket availability/storage snapshot, production bundle path and hourly audit purge. Closes pool on shutdown.
 - How: `SettingsService` (DB-backed flags) is built here and passed to both `PlatformService` (default limits) and the server.
 - How: `messagePublished` also notifies `changeSignal` (a `ChannelSignal`, passed to the server) so waiting `GET /devices/me/changes` requests wake; so does `readMoved`. `liveEnabled` is passed for `/capabilities`.
+- How: `PushService` exists only with `fcm` config (`pushRef`, like `hubRef`); it gets `messagePublished`, the hub's `undelivered`, and call changes from `calls.onChange` when the called device does not watch `calls`.
 - How: `CallService` (in memory) is built with `changeSignal.notify` and passed to the server; `CALL_STUN_SERVERS` is read here.
 - How: `PresenceTracker` + `PeerService` (setting `presence.enabled`); each online/offline flip notifies the device's channels and saves `last_seen_at`; a 10 s timer sweeps quiet devices offline. With `objectStore` config it builds `createObjectStore`, `BlobService` (settings `files.*`) and `AvatarService`; the hourly housekeeping also runs `blobs.sweep()`.
 - How: `MessageService` and `LiveHub` need each other, so `hubRef` is filled after the hub exists. `logRef` does the same for the audit logger (the server logger exists only after `buildServer`). The `live` notifier passed to the server is how REST revoke/disable cuts open sockets at once.
@@ -22,10 +23,12 @@ Purpose: Wire the HTTP/WebSocket server and trusted local operator commands to i
 - Does: `buildServer(options)`: Fastify setup, safe log serializers, baseline security headers, API error mapping, and route registration with an optional production console. With `androidAppFingerprints` it serves `/.well-known/assetlinks.json` for `com.linkwell.app` (Android App Links, so phone links open the app).
 - Careful: All auth failures are one 401; missing scope or CSRF is 403; `InputError` 400, `NotFoundError` 404, `ForbiddenError` 403, `rate_limited` 429 with `Retry-After`; anything else is a generic 500. Ajv runs without coercion or stripping, so wrong types and unknown fields are 400. Publish bodies are capped at 80,000 bytes. `trustProxy` comes from config.
 
+- How: An `onResponse` hook calls `live.accessChanged` (re-check open connections) after every successful changing `/api/` request except those in `keepsAccess`. Add a route there only if it can never change who may read what.
+
 ### websocket.ts
 
 - Does: `attachLiveServer(server, {hub, authenticate, authFailures, trustedProxyHops})` serves `/api/v1/live` with `ws` (noServer).
-- How: Authenticates during the HTTP upgrade (401/403/404/429, no WebSocket is created on failure), rejects any request with an `Origin` header (browsers), enforces a per-credential connection cap, pings for liveness, and calls `hub.revalidate()` every 30 s so CLI-side revocations are noticed.
+- How: Authenticates during the HTTP upgrade (401/403/404/429, no WebSocket is created on failure), rejects any request with an `Origin` header (browsers), enforces a per-credential connection cap, pings for liveness, drops expired tokens on the heartbeat (memory only), and calls `hub.revalidate()` hourly, with the other housekeeping, for changes made outside this process.
 - Careful: `enabled: false` rejects upgrades with 404 before authentication and starts no live timers. REST is unaffected.
 - Careful: Shutdown closes sockets in a `preClose` hook; an `onClose` hook hangs because Fastify waits for open sockets first.
 
@@ -34,10 +37,15 @@ Purpose: Wire the HTTP/WebSocket server and trusted local operator commands to i
 - Does: `createObjectStore(config)`: the `ObjectStore` port over the S3 API with `aws4fetch` (path-style `<endpoint>/<bucket>/<key>`): signed PUT links whose `content-length` is part of the signature (exact size), signed GET links, HEAD, PUT, GET, DELETE (404 counts as deleted).
 - Careful: Works with Backblaze B2 (production; region taken from `s3.<region>.backblazeb2.com`), Cloudflare R2 (region `auto`) and the local RustFS from `pnpm files:up`. `fetch-types.d.ts` declares `HeadersInit`/`BodyInit` for aws4fetch's types (Node has the globals, `@types/node` lacks the aliases).
 
+### fcm.ts
+
+- Does: `createFcmSender(config)`: the `PushSender` port over FCM HTTP v1 with a self-signed service-account JWT (no Firebase SDK); access token cached, one retry on 401/500/503. Data-only `android` messages at HIGH priority.
+- Careful: `gone` = `UNREGISTERED`, `SENDER_ID_MISMATCH` or a field violation on `message.token`. Never log Google's error message (it can hold the token). `android_v2` was a preview on 2026-12-23. `validate_only: true` checks a body without delivering.
+
 ### config.ts
 
 - Exposes: `loadDatabaseUrl`, `loadCredentialPepper`, `loadConfig`. `NODE_ENV=production` requires secure cookies and verified TLS for remote PostgreSQL. `DATABASE_CONNECT_TIMEOUT_MS` controls pool acquisition/connection, not query time.
-- Needs: `LIVE_WEBSOCKET_ENABLED` is an optional strict boolean; default false in production, true elsewhere. `OBJECT_STORE_ENDPOINT`, `_BUCKET`, `_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY` (all or none; `_REGION` from a B2 endpoint, else `auto`; https required in production) become `objectStore`. `ANDROID_APP_CERT_SHA256` (optional, comma-separated `AB:CD:...` SHA-256 fingerprints of the LinkWell app's signing cert) becomes `androidAppFingerprints`.
+- Needs: `LIVE_WEBSOCKET_ENABLED` is an optional strict boolean; default false in production, true elsewhere. `OBJECT_STORE_ENDPOINT`, `_BUCKET`, `_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY` (all or none; `_REGION` from a B2 endpoint, else `auto`; https required in production) become `objectStore`. `ANDROID_APP_CERT_SHA256` (optional, comma-separated `AB:CD:...` SHA-256 fingerprints of the LinkWell app's signing cert) becomes `androidAppFingerprints`. `FCM_SERVICE_ACCOUNT` (JSON or base64 of it) or `FCM_SERVICE_ACCOUNT_FILE` (path) becomes `fcm`; neither = push off.
 - Careful: Positive `TRUST_PROXY_HOPS` requires a verified fixed proxy path and inaccessible direct origin. `TRUST_PROXY=true` is a legacy alias for one hop.
 
 ### startup-error.ts
@@ -52,7 +60,7 @@ Purpose: Wire the HTTP/WebSocket server and trusted local operator commands to i
 ### credentials-cli.ts
 
 - Does: `issue` (needs `--owner`; scopes, optional channels and TTL) and `revoke` (needs `--owner`) through `CredentialService`; both are audited as actor `operator`.
-- Careful: `issue` prints the token to stdout exactly once; run with `pnpm --silent`. Exit 2 means invalid input or config, 1 means not found or failure. A CLI revoke reaches open sockets only through the 30 s revalidation.
+- Careful: `issue` prints the token to stdout exactly once; run with `pnpm --silent`. Exit 2 means invalid input or config, 1 means not found or failure. A CLI revoke or `set-role` reaches open sockets only through the hourly revalidation; to cut a live connection at once use the console or API.
 
 ### accounts-cli.ts
 

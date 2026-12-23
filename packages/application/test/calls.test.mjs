@@ -109,3 +109,26 @@ test("a video call tells the callee it is video; default is audio", () => {
   // A video offer up to 32 KiB fits.
   svc.signal(video.id, "a", "offer", "x".repeat(32_768));
 });
+
+test("listeners hear ringing, accepted and ended, and whether it was answered", () => {
+  const { svc, tick } = setup();
+  const seen = [];
+  svc.onChange((c) =>
+    seen.push([c.event, c.unanswered, c.view(c.callee).reason]),
+  );
+  const first = svc.start({ channelId: "c1", caller: A, callee: B });
+  svc.accept(first.id, "b");
+  svc.end(first.id, "a");
+  svc.start({ channelId: "c1", caller: A, callee: B, ringSeconds: 45 });
+  tick(40_000);
+  assert.equal(svc.incoming("b")?.expiresInSeconds, 5);
+  tick(6_000);
+  assert.equal(svc.incoming("b"), null);
+  assert.deepEqual(seen, [
+    ["ringing", false, undefined],
+    ["accepted", false, undefined],
+    ["ended", false, "ended"],
+    ["ringing", false, undefined],
+    ["ended", true, "missed"],
+  ]);
+});

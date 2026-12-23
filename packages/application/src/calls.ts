@@ -15,6 +15,8 @@ import {
  */
 export const callLimits = {
   ringSeconds: 30,
+  /** Longer when a push has to wake the called phone first. */
+  pushedRingSeconds: 45,
   /** Longest from "start" until both sides are connected. */
   setupSeconds: 90,
   /** A phone counts as call-capable this long after its last `calls=1` poll. */
@@ -79,7 +81,20 @@ export interface IncomingCall {
   readonly expiresInSeconds: number;
 }
 
+/** Told when a call starts ringing, is accepted or ends (live and push). */
+export type CallListener = (change: {
+  event: "ringing" | "accepted" | "ended";
+  caller: string;
+  callee: string;
+  /** With "ended": nobody had answered yet. */
+  unanswered: boolean;
+  /** The call as that device sees it. */
+  view(deviceId: string): CallView;
+}) => void;
+
 export class CallService {
+  private listener: CallListener = () => {};
+
   private readonly calls = new Map<string, Call>();
   private readonly byDevice = new Map<string, string>();
   private readonly ready = new Map<string, number>();
@@ -89,6 +104,10 @@ export class CallService {
     private readonly notifyChannel: (channelId: string) => void,
     private readonly now: () => number = () => Date.now(),
   ) {}
+
+  onChange(listener: CallListener): void {
+    this.listener = listener;
+  }
 
   /** The phone's app polled with `calls=1`: it can take calls right now. */
   markReady(deviceId: string): void {
@@ -112,6 +131,8 @@ export class CallService {
     media?: CallMedia;
     caller: { deviceId: string; name: string };
     callee: { deviceId: string; name: string };
+    /** Default `callLimits.ringSeconds`. */
+    ringSeconds?: number;
   }): CallView {
     this.purge();
     if (input.caller.deviceId === input.callee.deviceId) {
@@ -127,6 +148,7 @@ export class CallService {
       throw new ConflictError("busy");
     }
     const at = this.now();
+    const ringMs = (input.ringSeconds ?? callLimits.ringSeconds) * 1000;
     const call: Call = {
       id: randomUUID(),
       channelId: input.channelId,
@@ -135,7 +157,7 @@ export class CallService {
       callee: input.callee,
       status: "ringing",
       createdAt: at,
-      ringUntil: at + callLimits.ringSeconds * 1000,
+      ringUntil: at + ringMs,
       setupUntil: at + callLimits.setupSeconds * 1000,
       connected: new Set(),
       signals: [],
@@ -146,6 +168,9 @@ export class CallService {
     this.byDevice.set(call.caller.deviceId, call.id);
     this.byDevice.set(call.callee.deviceId, call.id);
     this.notifyChannel(call.channelId);
+    this.emit(call, "ringing");
+    // Nobody may ask again, so an unanswered call has to end by itself.
+    setTimeout(() => this.expire(call), ringMs + 50).unref();
     return this.view(call, input.caller.deviceId);
   }
 
@@ -184,6 +209,7 @@ export class CallService {
       throw new ConflictError("Call is not ringing.");
     call.status = "accepted";
     this.wake(call);
+    this.emit(call, "accepted");
     return this.view(call, deviceId);
   }
 
@@ -305,6 +331,7 @@ export class CallService {
   }
 
   private finish(call: Call, reason: CallEndReason): void {
+    const unanswered = call.status === "ringing";
     call.status = "ended";
     call.reason = reason;
     call.endedAt = this.now();
@@ -314,6 +341,25 @@ export class CallService {
     this.wake(call);
     // The ringing phone's waiting request learns the ring stopped.
     this.notifyChannel(call.channelId);
+    this.emit(call, "ended", unanswered);
+  }
+
+  private emit(
+    call: Call,
+    event: "ringing" | "accepted" | "ended",
+    unanswered = false,
+  ): void {
+    try {
+      this.listener({
+        event,
+        caller: call.caller.deviceId,
+        callee: call.callee.deviceId,
+        unanswered,
+        view: (deviceId) => this.view(call, deviceId),
+      });
+    } catch {
+      // Telling others is best effort; the call itself goes on.
+    }
   }
 
   private wake(call: Call): void {

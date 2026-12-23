@@ -85,8 +85,15 @@ Purpose: Define device, credential, and admin operations independently of Postgr
 - Exposes: `PresenceTracker` (`seen`, `hold` (online while a wait is open), `isOnline`, `lastSeen`, `sweep`, `onChange` listener for flips), `PeerService` (`list`, `version` (fingerprint of peers' id/online/photo/name; peer rows cached 30 s per device), `invalidate`), the `PeerRepository` port, `presenceLimits` (online 45 s, 500 peers), `avatarVersion`.
 - Careful: In memory, per process (like `ChannelSignal`); only flips are saved (`last_seen_at`). The `presence.enabled` setting makes everyone look offline with no last-seen.
 
+### push.ts
+
+- Exposes: `PushService` (`messagePublished`, `undelivered`, `ring`, `callEnded`, `callTarget`, `register`, `mute`, `test`, `stop`), ports `PushRepository` and `PushSender`, `pushLimits`.
+- How: A push is a doorbell with ids only; the message stays in the database. Chat messages only. Devices subscribed over the WebSocket are skipped (checked after the target lookup, so one that just left is not missed). Per device and chat: one push at once, then one for the newest message after 5 s.
+- Careful: Fire and forget: errors are logged and never reach a publish. Held long-polls are NOT skipped (a frozen app can hold one).
+
 ### calls.ts
 
+- How: `onChange` tells about ringing/accepted/ended (`unanswered` = still ringing when it ended) for live and push; a timer ends unanswered calls.
 - Exposes: `CallService` (`markReady`/`isReady` (a phone polled `changes?calls=1` in the last 60 s), `start`, `incoming`, `get`, `accept`, `end`, `connected`, `signal`, `poll` (long-poll for the other side's offer/answer/ice), `wakeAll`), `callLimits`, `callSignalTypes`, `callMedia`.
 - How: Voice and video call signalling for two phones (WebRTC, media is peer to peer; the hub never relays it). `media` (`audio` default, `video`) is only passed on to the callee; signals up to 32 KiB (video offers). In memory, per process, no database: a restart fails calls in set-up. A device can be in one call; ring 30 s, set-up 90 s; ended calls are kept 1 minute so the other side can read the reason. `start` wakes the callee's `changes` wait through the injected `notifyChannel`.
 - Careful: Throws `ConflictError("busy")` when either phone is in a call. Only the two phones may see a call (others get `NotFoundError`).

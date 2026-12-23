@@ -194,6 +194,15 @@ export const settingDefinitions: readonly SettingDefinition[] = [
       "Apps see which devices in their chats are online (an app counts as online while it is open and checking for messages) and when they were last seen. Off: everyone looks offline, with no last-seen time.",
   },
   {
+    key: "push.enabled",
+    group: "features",
+    type: "boolean",
+    default: true,
+    label: "Push notifications",
+    description:
+      "Phones get a notification for new messages and calls while the app is closed. Goes through Google (ids only, never message text or names). Needs a Firebase key configured on the server.",
+  },
+  {
     key: "files.enabled",
     group: "features",
     type: "boolean",

@@ -1,6 +1,8 @@
 import type { ObjectStoreConfig } from "./object-store.js";
 import { minPepperLength } from "@hub/auth";
+import { readFileSync } from "node:fs";
 import { isIP } from "node:net";
+import type { FcmConfig } from "./fcm.js";
 import { StartupError } from "./startup-error.js";
 
 function readBoolean(
@@ -69,6 +71,51 @@ function storeRegion(endpoint: string, explicit: string | undefined): string {
   if (explicit?.trim()) return explicit.trim();
   const b2 = /^https?:\/\/s3\.([a-z0-9-]+)\.backblazeb2\.com/i.exec(endpoint);
   return b2?.[1]?.toLowerCase() ?? "auto";
+}
+
+/**
+ * The Firebase service-account key for push notifications: the JSON itself or
+ * its base64 in FCM_SERVICE_ACCOUNT, or a path in FCM_SERVICE_ACCOUNT_FILE.
+ * Neither = push is off. Errors never repeat the value.
+ */
+function loadFcm(env: NodeJS.ProcessEnv): FcmConfig | null {
+  const inline = env.FCM_SERVICE_ACCOUNT?.trim();
+  const file = env.FCM_SERVICE_ACCOUNT_FILE?.trim();
+  if (!inline && !file) return null;
+  if (inline && file) {
+    throw new StartupError(
+      "Set only one of FCM_SERVICE_ACCOUNT and FCM_SERVICE_ACCOUNT_FILE",
+    );
+  }
+  let key: Record<string, unknown> | null;
+  try {
+    const text = file
+      ? readFileSync(file, "utf8")
+      : inline!.startsWith("{")
+        ? inline!
+        : Buffer.from(inline!, "base64").toString("utf8");
+    key = JSON.parse(text) as Record<string, unknown> | null;
+  } catch {
+    throw new StartupError(
+      "The FCM service account could not be read as JSON (or base64 of it)",
+    );
+  }
+  const { project_id, client_email, private_key } = key ?? {};
+  if (
+    typeof project_id !== "string" ||
+    typeof client_email !== "string" ||
+    typeof private_key !== "string" ||
+    !private_key.includes("PRIVATE KEY")
+  ) {
+    throw new StartupError(
+      "The FCM service account needs project_id, client_email and private_key",
+    );
+  }
+  return {
+    projectId: project_id,
+    clientEmail: client_email,
+    privateKey: private_key,
+  };
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv) {
@@ -190,6 +237,7 @@ export function loadConfig(env: NodeJS.ProcessEnv) {
     databaseUrl,
     androidAppFingerprints,
     objectStore,
+    fcm: loadFcm(env),
     credentialPepper: loadCredentialPepper(env),
     host,
     port,

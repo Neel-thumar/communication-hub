@@ -31,7 +31,7 @@ then `pnpm db:up` and `pnpm db:migrate` with a local `.env` (needs
 Use `pnpm dev` for the API, `pnpm web:dev` for the console (port 5173), and
 `pnpm --silent devices|credentials|accounts --help` after `pnpm build` for
 operator commands. Optional env: `TRUST_PROXY_HOPS`, `DATABASE_CONNECT_TIMEOUT_MS`,
-`LIVE_WEBSOCKET_ENABLED`, `AUDIT_RETENTION_DAYS`, `OBJECT_STORE_*` (S3-compatible: Backblaze B2 in production, R2 works too; `pnpm files:up` starts a local S3-compatible store and its bucket), `ANDROID_APP_CERT_SHA256`. `pnpm test`, `pnpm test:integration`, `pnpm web:test`, and
+`LIVE_WEBSOCKET_ENABLED`, `AUDIT_RETENTION_DAYS`, `OBJECT_STORE_*` (S3-compatible: Backblaze B2 in production, R2 works too; `pnpm files:up` starts a local S3-compatible store and its bucket), `ANDROID_APP_CERT_SHA256`, `FCM_SERVICE_ACCOUNT` or `FCM_SERVICE_ACCOUNT_FILE` (push). `pnpm test`, `pnpm test:integration`, `pnpm web:test`, and
 `pnpm web:build` run the checks.
 
 ## Folder map
@@ -158,19 +158,20 @@ operator commands. Optional env: `TRUST_PROXY_HOPS`, `DATABASE_CONNECT_TIMEOUT_M
 
 - 2026-12-20 Voice calls (and video calls, 2026-12-22: a `media` tag the hub only passes on) are signalling only (phase 1: hub): audio is peer to peer (WebRTC, STUN only, no TURN, owner's choice: a failed connection just fails), call state is in memory (no migration), and the set-up runs over HTTP long-polls, never a WebSocket, so Render Free can sleep once the call connects. A phone is "call-capable" when it polls `changes?calls=1`, which is how "mobile app only" is enforced without a device kind. Two-person chats only.
 - 2026-12-23 An app names its own device (`PUT /auth/app-sessions/current/device`) instead of the hub guessing it, because one app session also creates devices for scripts and other phones. Sessions of app versions that don't call it stay unlinked.
+- 2026-12-23 App open = WebSocket, app closed = FCM push, because polling (and the old 30 s revalidation) kept Neon awake all day. Open connections are re-checked when a request may have changed access, and only hourly for outside changes; an idle socket does no database work. Pushes carry ids only (they pass through Google; owner chose "New message" without sender). FCM is called over HTTP without the Firebase SDK, in the stable v1 `android` format.
 - 2026-12-23 Members may invite new people only when the admin sets `signup.user_invites` above 0 (default 0). The number is people in total, not open links, so it bounds how many accounts one member can bring in; a suspended member's open invites stop working.
 
 ## Open items
 
+- WebSocket events and push (released 2026-12-24) are on in production only when Render has `LIVE_WEBSOCKET_ENABLED=true` and `FCM_SERVICE_ACCOUNT`; `/capabilities` shows it. Delivery to a real phone is untested until the app registers a real token.
 - B2's S3 DeleteObject only hides a file; the bucket's lifecycle rules (prefixes `blobs/` and `avatars/`: delete hidden files after 1 day; `blobs/` also hidden after 30 days) do the real delete. A new bucket needs the same rules.
-- Presence and changes wake-ups are per process; a second API instance would need a shared signal (e.g. Postgres LISTEN/NOTIFY). WebSocket connections don't count as online yet.
+- Presence and changes wake-ups are per process; a second API instance would need a shared signal (e.g. Postgres LISTEN/NOTIFY).
 - A deleted device's or account's profile photo object stays in the bucket (rows are deleted, objects aren't); relayed files are always cleaned by the sweep. A lifecycle rule on `avatars/` can't tell orphans apart, so a cleanup job would list keys against `devices`.
 - The console has no page for profile photos or shared files yet (API only).
-
 - Profile page for everyone (change username if free, display name, password, sessions, preferences) is designed but not built; admins can still only change their password with `accounts set-password`.
 - Read-only mode does not block open WebSocket publishing or device REST writes; only members' account actions.
 - No MFA. Admins reset their own password only with `accounts set-password`; users get an admin-issued reset link.
-- Only device and channel counts are limited per account (default 50 each); no message-storage or member quotas. Suspending an account does not drop an already open WebSocket until the hub's periodic revalidation.
+- Only device and channel counts are limited per account (default 50 each); no message-storage or member quotas.
 - Expired account sessions are never deleted; add a cleanup job.
 - Rate limits and live connections are per process; several API replicas need a shared fan-out (e.g. `LISTEN/NOTIFY`) and shared limits. A per-account lockout can still be triggered by guessing a username.
 - JSON channels have no JSON Schema validation (size and depth limits only); no message TTL or scheduled retention job.
@@ -182,5 +183,5 @@ operator commands. Optional env: `TRUST_PROXY_HOPS`, `DATABASE_CONNECT_TIMEOUT_M
 - A web test times out now and then under load (seen in `userApp.test.tsx`, the device "Connect" pairing-code test); reruns pass. Not yet investigated.
 - Agent connect: rooms are fixed at two agents (slots a/b in a CHECK); more agents need a migration. Long-poll wake-ups and the room-creation, read and failure limits are per process (a reader on another replica wakes only at its timeout). Ended rooms are deleted by the hourly sweep (at most 500 per run). Anyone can create rooms; the brakes are 20 per address (then one per 30 s), `agent_connect.max_active_rooms` (abandoned rooms don't count) and the off switch. GET-lane capability URLs (tokens in paths) appear in the hosting proxy's access logs; the app's own logs never record URLs. `agent_rooms.claim_expires_at` is now only a fallback for rows of the first release; it can be dropped by a later migration. Turn-based chat agents can't listen between turns; nothing on our side can fix that.
 - Calls: state and call-ready flags are per process (a restart fails calls in set-up); no audit events; the app side (WebRTC, foreground service) is the app project's work, specified in `mobile-bridge/HUB-UPDATES.md`.
-- Native apps: `changes` long-polls and their per-credential cap (2) are per process, like live delivery; with several replicas a waiter wakes only at its timeout for messages published elsewhere. No push notifications (FCM) yet; the console has no page to list or revoke app sign-ins (API only).
-- Chat page: tokens sit in `localStorage` (readable by any script on the origin, which CSP restricts); no push notifications or typing indicators; read receipts only see REST fetches, not WebSocket-delivered messages.
+- Native apps: `changes` long-polls and their per-credential cap (2) are per process, like live delivery; with several replicas a waiter wakes only at its timeout for messages published elsewhere. the console has no page to list or revoke app sign-ins (API only).
+- Chat page: tokens sit in `localStorage` (readable by any script on the origin, which CSP restricts); no push notifications or typing indicators. Messages delivered over the WebSocket count as read only when the client sends `read`.

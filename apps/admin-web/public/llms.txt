@@ -253,8 +253,18 @@ Frames are JSON with "version":1. Server sends hello first.
 - client: subscribe {requestId,channelId,after?}, unsubscribe {requestId,channelId}, publish {requestId,channelId,payload,replyTo?}, ping {requestId}
 - server: subscribed {replayed,truncated}, unsubscribed, published {messageId,cursor}, message {channelId,message}, subscription.ended {reason}, pong, error {code,message,retryAfterMs?}
 - Resume by passing last cursor as `after`; truncated=true means fetch the rest via REST.
+- Extra events (feature live-events): watch {requestId,events:[reads,presence,calls,typing,channels]} -> watching, then
+  read {channelId,deviceId,latestReadCursor,readAt}, presence {deviceId,online,at}, typing {channelId,deviceId,active},
+  call {event,call}, channels.changed {channelIds,readOnlyChannelIds}. A new watch replaces the old one.
+- read {requestId,channelId,cursor} -> read.saved: marks a chat read (messages over the socket don't count as read by themselves).
+  typing {requestId,channelId,active}: no answer. A connected device counts as online.
 - Close 4401 = credential revoked/device disabled (stop); 1008 = too slow, reconnect and replay.
 - Limits: 5 connections/token, 50 subscriptions/connection, 80000-byte frames, burst 30 then 10/s.
+
+## Push (LinkWell Android app only; feature push)
+PUT /api/v1/devices/me/push {token} [device:write] registers the phone's FCM token, DELETE removes it, GET [device:read] ->
+{enabled,registered,mutes[]}, POST /api/v1/devices/me/push/test -> {result}. PUT|DELETE /api/v1/devices/me/channels/{id}/mute
+{until?} mutes a chat for this device. Pushes carry ids only, never text or names. Scripts: use the WebSocket or a changes long-poll.
 
 ## Rate limits
 Login 10 then 1/6s per address; bad bearer tokens 20 then 1/3s per address; publish 60 then 20/s per token.
@@ -274,7 +284,7 @@ curl -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"payload":{"text":"hello"}}' $BASE/api/v1/channels/$CHANNEL/messages
 curl -H "Authorization: Bearer $TOKEN" "$BASE/api/v1/channels/$CHANNEL/messages?after=0&peek=true"
 
-Calls (phone app only, peer to peer; voice and video): features `calls` and `video-calls` in GET /capabilities (with calls.stunServers). A phone that polls GET /devices/me/changes?...&calls=1 is call-ready and gets incomingCall when it rings.
+Calls (phone app only, peer to peer; voice and video): features `calls` and `video-calls` in GET /capabilities (with calls.stunServers). A phone that polls GET /devices/me/changes?...&calls=1 is call-ready and gets incomingCall when it rings; so is one that watches "calls" over the WebSocket. With feature push-calls a closed app is rung by a push (45 s).
   POST /channels/:id/calls [channel:publish] body optional {"media":"audio"|"video"} (chat of exactly two people, the other phone online; 409 offline|busy) -> {id,status,role,peer}
   POST /calls/:id/accept | /end | /connected ; POST /calls/:id/signals {type: offer|answer|ice, data} ; GET /calls/:id/signals?after=&wait= (the other side's signals)
   Hub only passes set-up messages (ring 30 s, set-up 90 s, signal data up to 32 KiB); audio and video never touch it; no TURN, so a call can fail on strict NATs.

@@ -251,6 +251,14 @@ export interface BlobDownloadResponse {
   urlExpiresAt: string;
 }
 
+/** GET /devices/me/push. `until` null = muted until unmuted. */
+export interface PushStatusResponse {
+  /** The admin's switch; off = nothing is sent. */
+  enabled: boolean;
+  registered: boolean;
+  mutes: { channelId: string; until: string | null }[];
+}
+
 /**
  * Reply of `GET /capabilities`: what this hub supports and its limits, so
  * clients need not hard-code them. New features add names to `features`.
@@ -265,6 +273,8 @@ export interface CapabilitiesResponse {
     ringSeconds: number;
     setupSeconds: number;
     signalMaxBytes: number;
+    /** Present with the "push" feature: ring time of a phone woken by a push. */
+    pushedRingSeconds?: number;
   };
   limits: {
     minPollIntervalSeconds: number;
@@ -667,7 +677,49 @@ export type LiveClientFrame =
       /** Optional id of a message in the same channel being answered. */
       replyTo?: string;
     }
-  | { version: 1; type: "ping"; requestId: string };
+  | { version: 1; type: "ping"; requestId: string }
+  /** Choose the extra events to get; replaces the last choice ([] = none). */
+  | {
+      version: 1;
+      type: "watch";
+      requestId: string;
+      events: LiveWatchEvent[];
+    }
+  /** Mark a chat read up to a message cursor. */
+  | {
+      version: 1;
+      type: "read";
+      requestId: string;
+      channelId: string;
+      cursor: string;
+    }
+  /** Typing started (repeat every few seconds) or stopped. No answer. */
+  | {
+      version: 1;
+      type: "typing";
+      requestId: string;
+      channelId: string;
+      active: boolean;
+    };
+
+export const liveWatchEvents = [
+  "reads",
+  "presence",
+  "calls",
+  "typing",
+  "channels",
+] as const;
+export type LiveWatchEvent = (typeof liveWatchEvents)[number];
+
+export interface LiveCallDto {
+  id: string;
+  channelId: string;
+  media: "audio" | "video";
+  status: "ringing" | "accepted" | "ended";
+  reason?: "declined" | "missed" | "ended" | "timeout" | "connected";
+  role: "caller" | "callee";
+  peer: { deviceId: string; name: string };
+}
 
 export type LiveServerFrame =
   | {
@@ -705,6 +757,58 @@ export type LiveServerFrame =
       reason: "channel_unavailable" | "access_revoked";
     }
   | { version: 1; type: "pong"; requestId: string }
+  | {
+      version: 1;
+      type: "watching";
+      requestId: string;
+      events: LiveWatchEvent[];
+    }
+  | {
+      version: 1;
+      type: "read.saved";
+      requestId: string;
+      channelId: string;
+      cursor: string;
+    }
+  /** "reads": another device read up to this cursor. */
+  | {
+      version: 1;
+      type: "read";
+      channelId: string;
+      deviceId: string;
+      latestReadCursor: string;
+      readAt: string;
+    }
+  /** "presence": a device in one of your chats came online or left. */
+  | {
+      version: 1;
+      type: "presence";
+      deviceId: string;
+      online: boolean;
+      at: string;
+    }
+  /** "typing": in a chat you are subscribed to. */
+  | {
+      version: 1;
+      type: "typing";
+      channelId: string;
+      deviceId: string;
+      active: boolean;
+    }
+  /** "calls": a call of yours started ringing, was answered or ended. */
+  | {
+      version: 1;
+      type: "call";
+      event: "ringing" | "accepted" | "ended";
+      call: LiveCallDto;
+    }
+  /** "channels": the chats you may read (or write in) changed. */
+  | {
+      version: 1;
+      type: "channels.changed";
+      channelIds: string[];
+      readOnlyChannelIds: string[];
+    }
   | {
       version: 1;
       type: "error";

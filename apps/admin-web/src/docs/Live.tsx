@@ -108,6 +108,27 @@ export function Live() {
               "A new message, in the same shape as over HTTP",
             ],
             [
+              <>
+                <code>read</code> channelId, cursor
+              </>,
+              <code key="h">read.saved</code>,
+              "Marks the chat read up to that message. Messages that arrive here don’t count as read by themselves",
+            ],
+            [
+              <>
+                <code>watch</code> events
+              </>,
+              <code key="i">watching</code>,
+              "Extra events, any of: reads, presence, typing, calls, channels. Without it you get only messages",
+            ],
+            [
+              <>
+                <code>typing</code> channelId, active
+              </>,
+              "(nothing)",
+              "Others in the chat who watch typing see it",
+            ],
+            [
               "(nothing)",
               <code key="g">subscription.ended</code>,
               "You can’t read this channel any more. reason: access_revoked or channel_unavailable",

@@ -115,3 +115,8 @@ Purpose: Hold the canonical ordered dbmate migrations.
 
 - Does: `signup_links.personal` (made by a member) with a partial index, `signup_links.created_by` nullable (its account can be deleted), `account_sessions.device_id` (the phone an app session runs on, SET NULL on delete) with a partial index.
 - Careful: Safe for the previous release. Down gives ownerless links to the oldest admin before restoring NOT NULL.
+
+### 20261223000200_push_tokens.sql
+
+- Does: `push_tokens` (one FCM token per device, unique) and `channel_mutes` (device, channel, `muted_until` NULL = until unmuted); both cascade with the device and channel.
+- Careful: Additive only (previous release ignores it). Down drops both.
