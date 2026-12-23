@@ -1,0 +1,837 @@
+/* A green reading room. The wall of drawers is the layout: --cols by --rows,
+   each --tall. The mole and his ladder are placed with the same numbers. */
+.sb {
+  --front: #80562f;
+  --edge: #5b3b24;
+  --card: #f3e3bb;
+  --ink: #281a10;
+  --brass: #dba850;
+  --red: #a8402f;
+  --cols: 3;
+  --rows: 7;
+  --tall: 3.125rem;
+  --lane: 3.25rem;
+  color: var(--card);
+}
+.sb button {
+  cursor: pointer;
+}
+.sb-room {
+  overflow: clip;
+  padding: calc(var(--bar) + 0.25rem) 1.25rem 0;
+}
+.sb h1 {
+  font-size: clamp(2rem, 10.4vw, 5.25rem);
+  font-weight: 800;
+  line-height: 0.9;
+  letter-spacing: -0.05em;
+  text-wrap: balance;
+}
+
+/* ---- The wall ---- */
+.sb-wall {
+  position: relative;
+  margin: 1.25rem -0.625rem 0;
+  padding: 0.5rem var(--lane) 0.5rem 0.5rem;
+  border-radius: 0.375rem;
+  background: var(--edge);
+}
+.sb-drawers {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  grid-auto-rows: var(--tall);
+}
+.sb-drawers button {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0.125rem;
+  overflow: hidden;
+}
+.sb-drawers button::before {
+  content: "";
+  position: absolute;
+  inset: 0.125rem;
+  background: #2c1b10;
+}
+.sb-front {
+  position: absolute;
+  inset: 0.125rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-bottom: 0.1875rem solid #6d4729;
+  background: var(--front);
+}
+.sb-drawers button:hover .sb-front {
+  background: #875c35;
+}
+/* The label in its brass frame. */
+.sb-front b {
+  max-width: calc(100% - 0.5rem);
+  padding: 0.125rem 0.3125rem;
+  border: 2px solid var(--brass);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.05;
+  color: var(--ink);
+  background: var(--card);
+}
+.sb-front small {
+  position: absolute;
+  right: 0.25rem;
+  bottom: 0;
+  font-size: 0.6875rem;
+  font-weight: 700;
+}
+.sb-cards {
+  position: absolute;
+  inset: 0.25rem 0.375rem auto;
+  display: flex;
+  height: 60%;
+}
+.sb-cards i {
+  flex: 1;
+  margin-right: -0.375rem;
+  border: 1px solid #b99a63;
+  border-bottom: 0;
+  background: var(--card);
+}
+.sb-cards i:last-child {
+  margin-right: 0;
+}
+.sb-cards i:nth-child(even) {
+  margin-top: 0.25rem;
+}
+.sb-drawers [data-open] .sb-front {
+  transform: translateY(42%);
+}
+/* So full that it doesn't close any more. */
+.sb-drawers button:has([data-many="4"]) .sb-front {
+  transform: translateY(9%);
+}
+.sb-drawers button:has([data-many="5"]) .sb-front,
+.sb-drawers button:has([data-many="6"]) .sb-front {
+  transform: translateY(18%);
+}
+.sb-drawers button[data-open]:has([data-many]) .sb-front {
+  transform: translateY(42%);
+}
+.sb .sb-drawers button:focus-visible {
+  z-index: 1;
+  outline: 3px solid var(--card);
+  outline-offset: -3px;
+}
+
+/* ---- The end of the cabinet ---- */
+.sb-nook {
+  position: absolute;
+  inset: 0.75rem 0.375rem 0.75rem auto;
+  display: flex;
+  width: calc(var(--lane) - 0.75rem);
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+}
+.sb-crew[data-away] .sb-climber {
+  visibility: hidden;
+}
+
+/* ---- The mole on his ladder ---- */
+.sb-crew {
+  --c: var(--c3);
+  --r: var(--r3);
+  --big: 5.25rem;
+  position: absolute;
+  z-index: 2;
+  inset: 0 var(--lane) 0 0.5rem;
+  pointer-events: none;
+  /* One column further than his drawer: he reaches back to the left. */
+  transform: translateX(calc((var(--c) + 1) * 100% / var(--cols) - 1rem));
+}
+.sb-ladder {
+  position: absolute;
+  inset: -0.75rem auto -0.25rem 1.125rem;
+  width: 2.5rem;
+  border: solid #c99a5b;
+  border-width: 0 0.3125rem;
+  background: repeating-linear-gradient(
+    #0000 0 1.375rem,
+    #b28549 1.375rem 1.625rem
+  );
+}
+.sb-climber {
+  position: absolute;
+  top: 0;
+  left: -0.5rem;
+  width: var(--big);
+  transform: translateY(
+    min(
+      (var(--r) + 0.5) * var(--tall) - var(--big) * 0.5,
+      var(--rows) * var(--tall) + 0.5rem - var(--big) * 1.12
+    )
+  );
+}
+.sb-mole {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.sb-sign {
+  padding: 0.25rem;
+  border: 2px solid var(--brass);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1.1;
+  text-align: center;
+  color: var(--ink);
+  background: var(--card);
+}
+.sb-visit .sb-sign {
+  margin-bottom: 1.5rem;
+  font-size: 1rem;
+}
+
+/* ---- What he says ---- */
+.sb-caption {
+  display: grid;
+  min-height: 6.5rem;
+  align-content: center;
+  padding-block: 0.625rem;
+  font-size: 1.1875rem;
+  font-weight: 650;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+/* ---- His desk ---- */
+.sb-desk {
+  position: relative;
+  display: grid;
+  gap: 1.75rem;
+  /* From wall to wall, whatever the room's padding is. */
+  margin-inline: -100vw;
+  padding: 1.5rem calc(100vw) 2.25rem;
+  border-top: 0.25rem solid #cf9d63;
+  border-bottom: 1.125rem solid #6f4a2b;
+  color: var(--ink);
+  background: #b98650;
+}
+.sb-desk > * {
+  position: relative;
+  min-width: 0;
+}
+.sb-write label,
+.sb-inbox h2,
+.sb-paper h2 {
+  display: block;
+  font-size: 1.0625rem;
+  font-weight: 750;
+  letter-spacing: 0;
+}
+/* An index card. */
+.sb-write {
+  padding: 0.625rem 0.875rem 0.75rem;
+  background: #fbf3dc;
+}
+.sb-write textarea {
+  display: block;
+  width: 100%;
+  margin-block: 0.375rem 0.625rem;
+  padding: 0;
+  border-top: 2px solid var(--red);
+  font-size: 1.1875rem;
+  line-height: 2rem;
+  resize: none;
+  background: repeating-linear-gradient(
+      #0000 0 calc(2rem - 1px),
+      #a9bfae calc(2rem - 1px) 2rem
+    )
+    local;
+}
+.sb .sb-write textarea:focus-visible,
+.sb .sb-desk button:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+.sb-main {
+  min-height: 2.75rem;
+  padding: 0.25rem 1.25rem;
+  border-radius: 0.25rem;
+  font-weight: 700;
+  color: var(--card);
+  background: #2e4638;
+}
+.sb-main:hover {
+  background: #3f5a49;
+}
+/* Scraps. Only the ones without words lie crooked. */
+.sb-pile {
+  min-height: 4.75rem;
+}
+.sb-pile i {
+  position: absolute;
+  inset: 0.125rem 0.25rem;
+  background: #e2cb94;
+  transform: rotate(-2.2deg);
+}
+.sb-pile i:nth-child(2) {
+  background: #efdcb0;
+  transform: rotate(1.6deg);
+}
+.sb-pile i:nth-child(3) {
+  background: #d8bf86;
+  transform: translateY(0.3125rem) rotate(-0.8deg);
+}
+.sb-pile button {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-height: 4.75rem;
+  padding: 0.5rem 1rem 0.75rem;
+  text-align: left;
+  background: var(--card);
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% 91%,
+    93% 100%,
+    84% 93%,
+    73% 99%,
+    61% 92%,
+    48% 100%,
+    37% 94%,
+    25% 99%,
+    12% 92%,
+    0 98%
+  );
+}
+.sb-pile button:hover {
+  background: #fbf3dc;
+}
+.sb-pile small {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.sb-pile span {
+  display: block;
+  font-size: clamp(1rem, 4.2vw, 1.1875rem);
+  font-weight: 600;
+}
+.sb .sb-pile button:focus-visible {
+  outline-offset: -5px;
+}
+
+/* The inbox is a spike: --line for each slip, ten fit on it. */
+.sb-inbox {
+  --line: 1.75rem;
+}
+.sb-inbox-head {
+  position: relative;
+  min-height: 7.75rem;
+  padding-right: 6.5rem;
+}
+.sb-inbox-head > p {
+  font-weight: 550;
+  line-height: 1.25;
+}
+.sb-visit {
+  position: absolute;
+  right: 0.75rem;
+  bottom: -0.75rem;
+  width: 5.25rem;
+}
+.sb-visit > i {
+  position: absolute;
+  top: 40%;
+  left: 0;
+  width: 2.5rem;
+  height: 1.625rem;
+  opacity: 0;
+  background: var(--card);
+}
+.sb-spike {
+  position: relative;
+  height: calc(var(--line) * 10 + 0.5rem);
+}
+.sb-spike::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 calc(50% - 0.1875rem);
+  width: 0.375rem;
+  background: #5b3b24;
+  clip-path: polygon(50% 0, 100% 1.25rem, 100% 100%, 0 100%, 0 1.25rem);
+}
+.sb-spike ol {
+  position: absolute;
+  inset: auto 0 0;
+}
+.sb-spike li {
+  position: relative;
+  height: var(--line);
+  overflow: hidden;
+  margin-inline: 0.125rem 0.625rem;
+  padding-inline: 0.75rem;
+  border-bottom: 2px solid #c9ab70;
+  font-size: 0.9375rem;
+  line-height: calc(var(--line) - 2px);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: #fbf3dc;
+}
+.sb-spike li:nth-last-child(3n + 2) {
+  margin-inline: 0.5rem 0;
+}
+.sb-spike li:nth-last-child(3n) {
+  margin-inline: 0 0.3125rem;
+}
+.sb-spike li:nth-last-child(4n + 1) {
+  margin-inline: 0.75rem 0.375rem;
+}
+.sb-spike [data-seen] {
+  padding-right: 3.25rem;
+  border-color: #a98a55;
+  background: #dcc48f;
+}
+.sb-spike [data-now] {
+  background: #f0bf5f;
+}
+/* The ribbon lies between what he has filed and what he hasn't. */
+.sb-ribbon {
+  position: absolute;
+  right: 1.375rem;
+  bottom: -0.25rem;
+  width: 1.375rem;
+  height: calc(var(--line) * var(--seen) + 0.25rem);
+  background: var(--red);
+}
+.sb-ribbon::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto -0.75rem;
+  height: 0.25rem;
+  background: var(--red);
+}
+.sb-steal {
+  position: relative;
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.25rem 1.25rem;
+  font-weight: 750;
+  color: #fff3d9;
+  background: var(--red);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 1rem) 50%, 100% 100%, 0 100%);
+}
+.sb-steal:hover {
+  background: #8f3325;
+}
+.sb-steal[data-gone] {
+  color: var(--card);
+  background: #5b3b24;
+}
+.sb .sb-desk .sb-steal:focus-visible {
+  outline-color: #fff3d9;
+  outline-offset: -6px;
+}
+.sb-pocket {
+  margin-top: 0.375rem;
+}
+
+/* Lunch, a paper bag, the basket and the lamp. */
+.sb-things {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(4.25rem, 1fr));
+  gap: 0.5rem;
+}
+.sb-things button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.375rem;
+  min-height: 6.75rem;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.sb-things button:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.sb-thing {
+  display: block;
+  width: 100%;
+  max-width: 5rem;
+}
+/* The words stay level, one line or two. */
+.sb-things button {
+  display: grid;
+  grid-template-rows: 1fr 2.1rem;
+  align-content: end;
+  align-items: end;
+  justify-items: center;
+}
+.sb-things button > .sb-thing {
+  align-self: end;
+}
+.sb-paper {
+  padding: 1rem 1.125rem 0.5rem;
+  background: #fbf3dc;
+}
+.sb-paper[data-more] {
+  box-shadow:
+    0.3125rem 0.3125rem #dcc48f,
+    0.625rem 0.625rem #efdcb0;
+}
+.sb-paper h2 {
+  font-family: var(--font-mono);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.sb-paper-head p {
+  font-size: 0.9375rem;
+}
+.sb-paper pre {
+  height: 15.5rem;
+  margin-top: 0.5rem;
+  overflow: auto;
+  padding-block: 0.5rem;
+  border-block: 2px solid var(--red);
+  font: 0.875rem/1.5 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sb-paper-foot {
+  display: flex;
+  min-height: 2.75rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 1.25rem;
+  margin-top: 0.375rem;
+}
+.sb-paper-foot button {
+  min-height: 2.75rem;
+  font-weight: 750;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+.sb-paper-foot p {
+  width: 100%;
+}
+.sb-paper-foot a {
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.sb-shower {
+  display: none;
+}
+.sb-shower[data-away] {
+  visibility: hidden;
+}
+
+/* ---- Below ---- */
+.sb-truths {
+  display: grid;
+  gap: 1.75rem;
+  padding: clamp(3.5rem, 8vw, 6rem) 1.25rem;
+  color: var(--ink);
+  background: var(--card);
+}
+.sb-truths h2 {
+  font-size: clamp(2.25rem, 6vw, 4.5rem);
+  font-weight: 800;
+  line-height: 0.95;
+  letter-spacing: -0.045em;
+}
+.sb-truths h3 {
+  font-size: 1.375rem;
+  font-weight: 750;
+}
+.sb-truths p {
+  max-width: 34rem;
+  margin-top: 0.375rem;
+  line-height: 1.5;
+}
+.sb-end {
+  max-width: 62.5rem;
+  margin-inline: auto;
+  padding: 0 1.25rem clamp(3.5rem, 8vw, 6rem);
+  font-size: clamp(1.5rem, 3.4vw, 2.5rem);
+  font-weight: 750;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+}
+.sb-end a {
+  color: var(--brass);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+/* Two lines of words on a scrap, so the desk doesn't jump. */
+@media (max-width: 24em) {
+  .sb-pile button {
+    min-height: 5.75rem;
+  }
+}
+@media (max-width: 18em) {
+  .sb h1 {
+    font-size: 1.5rem;
+  }
+  .sb {
+    --cols: 1;
+    --tall: 2.75rem;
+    --lane: 0.5rem;
+  }
+  .sb-crew,
+  .sb-nook {
+    display: none;
+  }
+  .sb-inbox-head {
+    padding-right: 0;
+    padding-bottom: 6.5rem;
+  }
+}
+
+/* ---- Wide ---- */
+@media (min-width: 60em) and (orientation: landscape) {
+  .sb {
+    --cols: 7;
+    --rows: 3;
+    --tall: clamp(4.25rem, 9.75svh, 8.5rem);
+    --lane: 9.5rem;
+  }
+  .sb-room {
+    display: grid;
+    grid-template: auto auto auto 1fr / minmax(0, 1fr);
+    min-height: 100svh;
+    padding: calc(var(--bar) - 0.5rem) max(2.5rem, calc((100% - 88rem) / 2)) 0;
+  }
+  .sb h1 {
+    font-size: clamp(3rem, 6.9vw, 7rem);
+    white-space: nowrap;
+  }
+  .sb-wall {
+    margin: 1.375rem 0 0;
+    padding-left: 0.75rem;
+  }
+  .sb-front b {
+    padding: 0.25rem 0.5rem;
+    font-size: clamp(0.8125rem, 1.15vw, 1rem);
+  }
+  .sb-front small {
+    right: 0.5rem;
+    bottom: 0.125rem;
+    font-size: 0.875rem;
+  }
+  .sb-crew {
+    --c: var(--c7);
+    --r: var(--r7);
+    --big: clamp(7.5rem, 20svh, 12.5rem);
+    left: 0.75rem;
+  }
+  .sb-ladder {
+    left: calc(var(--big) * 0.32);
+    width: calc(var(--big) * 0.42);
+    border-width: 0 0.5rem;
+  }
+  .sb-climber {
+    left: 0;
+  }
+  .sb-nook {
+    inset-block: 1rem 0.5rem;
+  }
+  .sb-nook .sb-thing {
+    max-width: calc(var(--tall) * 1.15);
+  }
+  .sb-sign {
+    padding: 0.5rem 0.75rem;
+    font-size: 1.0625rem;
+  }
+  .sb-caption {
+    max-width: 62%;
+    min-height: 4rem;
+    font-size: 1.375rem;
+    line-height: 1.2;
+  }
+  .sb-desk {
+    grid-template: "write box file" auto "pile box file" auto "things box file" 1fr / 1.05fr 0.95fr 1.15fr;
+    align-items: start;
+    gap: 1rem clamp(1.5rem, 3vw, 3.25rem);
+    padding-block: 1.125rem 1rem;
+  }
+  .sb-write {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    grid-area: write;
+    padding-block: 0.5rem 0.25rem;
+  }
+  .sb-write textarea {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    margin-block: 0.5rem 0;
+  }
+  .sb-pile {
+    grid-area: pile;
+  }
+  .sb-inbox {
+    --line: 1.5rem;
+    grid-area: box;
+  }
+  .sb-inbox-head {
+    min-height: 3.125rem;
+  }
+  .sb-things {
+    position: static;
+    grid-area: things;
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .sb-paper {
+    grid-area: file;
+  }
+  /* The lamp stands behind the file and lights it. */
+  .sb-things .sb-lamp {
+    position: absolute;
+    top: -5.75rem;
+    right: calc(100vw + 17rem);
+    display: block;
+    width: 7.5rem;
+    min-height: 0;
+  }
+  .sb-lamp .sb-thing {
+    max-width: none;
+  }
+  .sb-lamp span {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .sb-desk::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: calc(100vw - 2.5rem);
+    width: 40rem;
+    height: 100%;
+    background: radial-gradient(closest-side, #e3b878 55%, #e3b87800);
+  }
+  .sb-desk[data-dark]::before {
+    display: none;
+  }
+  .sb-paper pre {
+    height: 12.875rem;
+  }
+  .sb-truths {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 2.5rem 3rem;
+    padding-inline: max(2.5rem, calc((100% - 80rem) / 2));
+  }
+  .sb-truths h2 {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ---- Movement. Everything above is the finished picture. ---- */
+@media (prefers-reduced-motion: no-preference) {
+  .sb-crew,
+  .sb-climber {
+    transition: transform var(--pace) cubic-bezier(0.4, 0, 0.3, 1);
+  }
+  .sb-front {
+    transition: transform 0.2s ease-out;
+  }
+  .sb-pose {
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
+    animation: sb-pose 0.25s ease-out;
+  }
+  .sb-proud {
+    animation: sb-hop 0.32s ease-out 6 alternate;
+  }
+  .sb-nose {
+    animation: sb-sniff 0.18s 1s 4 alternate;
+  }
+  .sb-visit > i {
+    animation: sb-toss 0.5s ease-out;
+  }
+  .sb-pile button {
+    animation: sb-land 0.25s ease-out;
+  }
+  .sb-ribbon {
+    transition: height 0.15s ease-out;
+  }
+  /* His best day: cards from everywhere. */
+  .sb .sb-shower {
+    position: absolute;
+    z-index: 3;
+    inset: 0;
+    display: block;
+    pointer-events: none;
+  }
+  .sb-shower i {
+    position: absolute;
+    width: 2.25rem;
+    height: 1.5rem;
+    opacity: 0;
+    background: linear-gradient(
+      var(--card) 0 40%,
+      #b99a63 40% 48%,
+      var(--card) 48%
+    );
+    animation: sb-fall 1.9s ease-in;
+  }
+}
+@keyframes sb-toss {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translate(-3rem, -9rem) rotate(-200deg);
+  }
+}
+@keyframes sb-land {
+  from {
+    transform: translateY(-0.75rem);
+  }
+}
+@keyframes sb-pose {
+  from {
+    transform: translateY(4px) scaleY(0.96);
+  }
+}
+@keyframes sb-hop {
+  to {
+    transform: translateY(-14px);
+  }
+}
+@keyframes sb-sniff {
+  to {
+    transform: translateY(-3px);
+  }
+}
+@keyframes sb-fall {
+  0% {
+    opacity: 1;
+    transform: none;
+  }
+  25% {
+    transform: translateY(-5rem) rotate(calc(var(--turn) * 0.4));
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(24rem) rotate(calc(var(--turn) * 1.6));
+  }
+}
+@media (min-width: 60em) and (min-height: 62em) and (orientation: landscape) {
+  .sb {
+    --tall: clamp(4.25rem, 12.5svh, 10rem);
+  }
+}

@@ -255,7 +255,19 @@ test("production console serves only defined pages and hashed assets with browse
     "/security",
     "/operations",
     "/docs",
+    "/docs/read",
+    "/docs/access",
+    "/docs/live",
+    "/docs/encryption",
+    "/docs/agents",
+    "/docs/guide",
     "/docs/api",
+    "/docs/api/messages",
+    "/docs/api/agent-connect",
+    "/docs/errors",
+    "/docs/ideas",
+    "/ideas",
+    "/ideas/home-control",
   ]) {
     const response = await api.inject(path);
     assert.equal(response.statusCode, 200);
@@ -270,6 +282,10 @@ test("production console serves only defined pages and hashed assets with browse
   assert.equal(
     (await api.inject("/operations/")).headers.location,
     "/operations",
+  );
+  assert.equal(
+    (await api.inject("/ideas/home-control/?a=1")).headers.location,
+    "/ideas/home-control?a=1",
   );
   // Addresses from before the Linkwell rename keep working.
   const moved = await api.inject("/commut-chat");
@@ -297,6 +313,10 @@ test("production console serves only defined pages and hashed assets with browse
   assert.match(font.headers["cache-control"], /immutable/);
   for (const path of [
     "/api/v1/missing",
+    "/ideas/Not_an_id",
+    "/ideas/a/b",
+    "/docs/api/Not_a_group",
+    "/docs/api/a/b",
     "/assets/missing-12345678.css",
     "/assets/unlisted.txt",
     "/assets/%2e%2e%2fprivate.txt",

@@ -218,7 +218,7 @@ const kept = [
   ["37", "/docs/guide", "User guide", "The console and the chat pages"],
   ["38", "/docs/api", "API reference", "Every endpoint and every error"],
   ["39", "/docs/agents", "For AI agents", "Recipes to hand to your agent"],
-  ["40", "/docs/ideas", "Project ideas", "Things to build this week"],
+  ["40", "/ideas", "Project ideas", "Things to build this week"],
 ] as const;
 
 const links = [

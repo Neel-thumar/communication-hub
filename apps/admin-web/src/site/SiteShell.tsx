@@ -133,7 +133,7 @@ export function SiteFooter() {
         ["User guide", "/docs/guide"],
         ["API reference", "/docs/api"],
         ["For AI agents", "/docs/agents"],
-        ["Project ideas", "/docs/ideas"],
+        ["Project ideas", "/ideas"],
         ["llms.txt", "/llms.txt"],
       ],
     ],

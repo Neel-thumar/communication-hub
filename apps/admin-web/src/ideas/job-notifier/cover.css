@@ -1,0 +1,10 @@
+/* It jumps when you come too close. */
+@media (prefers-reduced-motion: no-preference) {
+  .jn-cover-loaf {
+    transition: translate 0.2s cubic-bezier(0.3, 1.8, 0.5, 1);
+  }
+}
+.idea-card:hover .jn-cover-loaf,
+.idea-card:focus-visible .jn-cover-loaf {
+  translate: 0 -16px;
+}

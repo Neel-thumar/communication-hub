@@ -2,42 +2,63 @@
 
 > Context note. Follows the Context Notes Protocol: read `AGENTS.md` in the project root before editing this file or the code it describes.
 
-Purpose: Public documentation pages (`/docs`, `/docs/guide`, `/docs/api`, `/docs/agents`, `/docs/ideas`) for people and AI agents.
+Purpose: The public documentation at `/docs`: seven reading pages, an index of all endpoints with a page per group, and errors with limits.
+
+Subfolders: [pretend/](./pretend/_CONTEXT.md) (the demos and their hub in memory), [reference/](./reference/_CONTEXT.md) (every endpoint as data).
 
 ## Files
 
 ### DocsApp.tsx
 
-- Does: Shared `SiteHeader`/`SiteFooter`, sidebar (pages plus scroll-spied section links read from the DOM), prev/next, routes for the five pages. Rendered by `Root` in `App.tsx` for any `/docs` path, outside the admin session (no API calls).
-- Careful: Add a new docs page here, in the API's `http/console.ts` allowlist, and in the nav.
+- Does: Header, menu, routes. Loaded lazily by `Root` in `App.tsx` for `/docs` and `/docs/*`. No session, no API calls.
+- How: `useArrive` brings the reader to the #section on a fresh load too (the browser looks before React has drawn). Old addresses go through `moved.ts` first.
+- Careful: A new page needs an entry in `pages.ts`, a route here, and the allowlist in `apps/api/src/http/console.ts` (with its test).
 
-### OverviewDoc.tsx, GuideDoc.tsx, ApiDoc.tsx, AgentsDoc.tsx
+### pages.ts
 
-- Does: Overview and quick start; console and chat-page guide; endpoint/frame/error reference; agent recipes and a copyable system prompt.
-- Careful: Static prose written from the README and `@hub/contracts`. When an endpoint, scope, limit or frame changes, update these pages AND `public/llms.txt`.
+- Does: The map of the docs: menu, titles, sections, words for Find. `callPages` are the group pages, made from `reference/`.
+- Careful: Each page must render exactly these sections in this order; `docs.test.tsx` checks it.
 
-- Also: `llms.txt` opens with a short "Asked to talk or work with another AI agent?" block (agent connect start), then "Autonomous start" (what to do with username+password, a device token, guest token, pairing code, invite, nothing, an agent connect link) and has an "Agent connect" section; `AgentsDoc` has a matching `#connect` section; `AgentsDoc` mirrors it in "What can I do with what I was given?". Keep both true to the API.
-- Also: `ApiDoc` has the Replies, Sync recipe and Optional encryption (`#encryption`, with a JavaScript example that was run against the app's own crypto) sections; keep them and `llms.txt` in step with `lib/crypto.ts`.
+### FirstMessage, ReadReply, Access, Live, Encryption, AgentsDoc, GuideDoc (.tsx)
 
-### IdeasDoc.tsx
+- Does: The reading pages: `/docs`, `/docs/read`, `access`, `live`, `encryption`, `agents`, `guide`.
+- Careful: Button and page names are quoted from the website (`components/`, `pages/`). When a label there changes, change it here.
 
-- Does: Project-ideas page (`/docs/ideas`): three-step intro, a filterable card grid (search, tier chips, "can encrypt" filter, "Surprise me"), a detail dialog per idea (shared "before you start" checklist, encryption switch that rewrites the prompt live, copy, previous/next), and an "Encrypting your own chats" section with a live AES-GCM demo.
-- How: The open idea is mirrored in the hash as `#idea-<id>` so a card can be shared; other anchors are left alone. The demo uses `lib/crypto.ts` with a key made in the tab and never sent.
-- Careful: Encryption is described as the users' own choice (their key, never through Linkwell) and states that metadata stays visible. Dynamic widths use React `style` (CSP allows CSSOM, not inline `style=""`).
+### ApiIndex.tsx, ApiGroup.tsx, Errors.tsx
 
-### ideas.ts
+- Does: The lookup pages, drawn only from `reference/` and `errors.ts`. No demos here on purpose. An entry never says "see above".
 
-- Exposes: `ideas` (14 entries: icon, tier, pitch, build, uses, task, `encrypt`), `tiers`, `buildPrompt(idea, withEncryption)`.
-- Careful: Every prompt is `intro` (points the agent at `/llms.txt`, token in `HUB_TOKEN`) plus `task`. Keep prompts in line with `llms.txt` limits (2000-char chat text, rate limits, retention). Docs only, no starter repos.
+### errors.ts
 
-### parts.tsx
+- Does: Errors by exact text with cause and remedy, limits, rates, WebSocket codes. `slugOf` gives the anchor of an error.
+- Careful: `errors.test.ts` compares the texts with the server's source. Limits and rates are not tested: check `packages/application` and `apps/api` when they change.
 
-- Exposes: `Section`, `Pre` (copyable code), `Code`, `Table`, `Callout`, `Endpoint`, `origin` (examples use the page's own origin).
+### examples.ts
 
-### docs.test.tsx
+- Does: All commands and programs shown on the pages.
+- Careful: All were run against a real hub. Run them again after a change. The bot (`loop`) turns each page of messages round, asks again while a page is full and saves its place after every message; losing one of these makes it answer twice or skip. curl blocks have no comment lines: zsh on a Mac fails on `#`.
 
-- Does: Each page renders without a session; unknown docs paths fall back to the overview; the ideas page filters, opens a card (hash updated) and toggles the encryption prompt.
+### find.ts, Find.tsx
+
+- Does: Search over pages, sections, endpoints and errors; dialog opened with the button or `/`.
+
+### moved.ts
+
+- Does: Old addresses (`/docs/api#auth`, `/docs#quickstart`, `/docs/ideas#idea-x` ...) and where they lead now.
+- Careful: Never remove a line: the links are in other people's notes. Test: every `/docs` link in the web app, llms.txt, README and API leads somewhere.
+
+### parts.tsx, lang.ts, drawings.tsx, docs.css
+
+- Exposes: `Section`, `Example` (curl/Python/JavaScript, one choice for all pages), `CodeBlock` (dark: you send), `Answer` (light: comes back), `Table`, `Note`, `A`, `origin` (also used by `src/ideas/ideas.ts`).
+- Careful: Lime marks message text and nothing else. A dashed frame marks what to replace or copy.
 
 ## Decisions
 
 - 2026-12-13 Docs are public and static: they describe the API but expose no data and need no database, so they never wake it.
+- 2026-12-23 Rewritten around the first message. Demos only where they explain one thing, none on lookup pages, because people come there to find one line.
+- 2026-12-23 Endpoints are data with a test against the server's routes, because hand-written tables had gone wrong unnoticed.
+- 2026-12-23 `public/llms.txt` stays hand-written; keep it in step with these pages.
+
+## Open items
+
+- The pairing box on the website says "No key to copy or paste" also for "Script or bot"; step 1 of `/docs` warns about it. Better to fix the box.

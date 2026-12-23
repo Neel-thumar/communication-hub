@@ -54,6 +54,8 @@ export function PairingBox({
     }
   }
 
+  // A program needs the code itself; opening the chat page would spend it.
+  const forProgram = preset.id === "script" || preset.id === "server";
   const left = made ? minutesLeft(made.expiresAt, now) : 0;
   return (
     <div className="space-y-3">
@@ -78,11 +80,29 @@ export function PairingBox({
             />
           </div>
           <ol className="list-decimal space-y-1 pl-5 text-sm text-amber-900">
-            <li>
-              On the device, scan the QR code, or open the chat page (link
-              below) and type the code.
-            </li>
-            <li>That is all. No key to copy or paste.</li>
+            {forProgram ? (
+              <>
+                <li>
+                  Copy the code. Your program swaps it for a token:{" "}
+                  <a href="/docs#step-2" className="font-medium underline">
+                    see how
+                  </a>
+                  .
+                </li>
+                <li>
+                  Don’t scan the QR code or open the link: that uses up the
+                  code.
+                </li>
+              </>
+            ) : (
+              <>
+                <li>
+                  On the device, scan the QR code, or open the chat page (link
+                  below) and type the code.
+                </li>
+                <li>That is all. No key to copy or paste.</li>
+              </>
+            )}
           </ol>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <input

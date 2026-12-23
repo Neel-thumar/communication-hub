@@ -38,7 +38,7 @@ Purpose: The public home page (`/`): one message followed down the page through 
 - Hero (`#top`): the question falls down the rope (`hero-fall` > `hero-exit` > `hero-msg`, keep the nesting). New entrance animations must also be switched off for `.hero-copy`.
 - Agents (`#agent-connect`): a comic of backup-agent and restore-agent, then your phone. "4 hours" and "24 hours" are the hub's defaults. A panel's right padding must stay at least `--cut`.
 - Journey (`#journey`): six beats set by `data-step`; eyes follow the question from its resting points `--x0..--y5`. Must not reveal the answer. The slowest scene: 40 faces.
-- Uses (`#uses`): on large screens a 464vw track moves sideways. `useWholePixels` makes it move in whole screen pixels. `World.line` and the `uses-ride*` keyframes hold the same heights: change both. Projects match `src/docs/ideas.ts`.
+- Uses (`#uses`): on large screens a 464vw track moves sideways. `useWholePixels` makes it move in whole screen pixels. `World.line` and the `uses-ride*` keyframes hold the same heights: change both.
 - Mobile (`#mobile-app`), `mobile-world.tsx`: the typed letters (`typed`) and the turning world (`cover ...svh` ranges) share one clock: change both. Release data comes from `../mobileApp.ts`.
 - Build (`#how`, `#agents`), `build-drawing.tsx`: the prompt relies on the "with phone" start in `llms.txt`; the Finale repeats it, so change both.
 - Security (`#security`): the door. `--slope` must match `--lean`. A stranger's bubble is never lime.

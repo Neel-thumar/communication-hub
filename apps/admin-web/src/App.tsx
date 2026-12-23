@@ -43,6 +43,10 @@ const DocsApp = lazy(() =>
   import("./docs/DocsApp").then((m) => ({ default: m.DocsApp })),
 );
 
+const IdeasApp = lazy(() =>
+  import("./ideas/IdeasApp").then((m) => ({ default: m.IdeasApp })),
+);
+
 function Gate() {
   const { state, retry } = useAuth();
 
@@ -125,6 +129,8 @@ function Root({ api }: { api: HubApi }) {
   // Public documentation, also outside the admin session.
   if (chatPath === "") return <HomePage />;
   if (chatPath === "/docs" || chatPath.startsWith("/docs/")) return <DocsApp />;
+  if (chatPath === "/ideas" || chatPath.startsWith("/ideas/"))
+    return <IdeasApp />;
   // Agent connect: account-free rooms for two AI agents.
   if (chatPath === "/agent-connect") return <AgentConnectPage />;
   if (chatPath === "/agent-connect/watch") return <AgentWatchPage />;

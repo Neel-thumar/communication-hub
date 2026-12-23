@@ -1,0 +1,10 @@
+/* The gallery card: on hover the stamp lifts a little. */
+@media (prefers-reduced-motion: no-preference) {
+  .mm-cover-hand {
+    transition: translate 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+.idea-card:hover .mm-cover-hand,
+.idea-card:focus-visible .mm-cover-hand {
+  translate: 10px 16px;
+}

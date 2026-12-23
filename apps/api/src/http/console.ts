@@ -76,10 +76,20 @@ export async function registerConsole(
     "/reset",
     "/start",
     "/docs",
+    "/docs/read",
+    "/docs/access",
+    "/docs/live",
+    "/docs/encryption",
+    "/docs/agents",
     "/docs/guide",
     "/docs/api",
-    "/docs/agents",
+    // One page per group of endpoints; the console sends unknown ones to /docs/api.
+    "/docs/api/:group(^[a-z-]{1,40}$)",
+    "/docs/errors",
     "/docs/ideas",
+    "/ideas",
+    // One page per project idea; the console sends unknown ones to /ideas.
+    "/ideas/:id(^[a-z0-9-]{1,40}$)",
     "/agent-connect",
     "/agent-connect/watch",
     "/agent-connect/phone",
@@ -102,7 +112,9 @@ export async function registerConsole(
         .send(html(request));
     });
     if (path !== "/") {
-      server.get(`${path}/`, (_request, reply) => reply.redirect(path, 308));
+      server.get(`${path}/`, (request, reply) =>
+        reply.redirect(request.url.replace(/\/(?=\?|$)/, ""), 308),
+      );
     }
   }
   // Old chat addresses (before the Linkwell rename) keep working.

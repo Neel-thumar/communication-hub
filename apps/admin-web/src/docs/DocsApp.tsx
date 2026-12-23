@@ -1,181 +1,253 @@
-import { useEffect, useState } from "react";
-import { Link, Navigate, Route, Routes, useLocation } from "react-router";
-import { SiteFooter, SiteHeader } from "../site/SiteShell";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  Link,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useNavigationType,
+} from "react-router";
+import { Access } from "./Access";
 import { AgentsDoc } from "./AgentsDoc";
-import { ApiDoc } from "./ApiDoc";
+import { ApiGroup } from "./ApiGroup";
+import { ApiIndex } from "./ApiIndex";
+import "./docs.css";
+import { Encryption } from "./Encryption";
+import { Errors } from "./Errors";
+import { Find } from "./Find";
+import { FirstMessage } from "./FirstMessage";
 import { GuideDoc } from "./GuideDoc";
-import { IdeasDoc } from "./IdeasDoc";
-import { OverviewDoc } from "./OverviewDoc";
+import { Live } from "./Live";
+import { newAddress } from "./moved";
+import { ReadReply } from "./ReadReply";
+import { groups, pages, type DocPage } from "./pages";
+import { callGroups } from "./reference";
 
-const pages = [
-  { to: "/docs", label: "Getting started", hint: "Concepts and quick start" },
-  { to: "/docs/guide", label: "User guide", hint: "Console and chat pages" },
-  {
-    to: "/docs/api",
-    label: "API reference",
-    hint: "Endpoints, frames, errors",
-  },
-  {
-    to: "/docs/agents",
-    label: "For AI agents",
-    hint: "Prompts and reply loops",
-  },
-  {
-    to: "/docs/ideas",
-    label: "Project ideas",
-    hint: "What to build, with prompts",
-  },
-];
-
-type Heading = { id: string; text: string };
-
-/** Section headings of the rendered page, for the sidebar and scroll-spy. */
-function useHeadings(path: string) {
-  const [headings, setHeadings] = useState<Heading[]>([]);
-  const [active, setActive] = useState("");
+/** The section being read, for the menu. */
+function useReading(page: DocPage | undefined) {
+  const [reading, setReading] = useState("");
   useEffect(() => {
-    const els = Array.from(
-      document.querySelectorAll<HTMLElement>("main section[id]"),
-    );
-    // Deferred so the page has rendered before the headings are read.
-    const frame = requestAnimationFrame(() => {
-      setHeadings(
-        els.map((el) => ({
-          id: el.id,
-          text: el.querySelector("h2")?.textContent ?? el.id,
-        })),
-      );
-      setActive(els[0]?.id ?? "");
-    });
-    if (typeof IntersectionObserver === "undefined")
-      return () => cancelAnimationFrame(frame);
+    if (!page || typeof IntersectionObserver === "undefined") return;
+    const seen = new Set<string>();
     const io = new IntersectionObserver(
       (entries) => {
-        const hit = entries.find((e) => e.isIntersecting);
-        if (hit) setActive(hit.target.id);
+        for (const entry of entries) {
+          if (entry.isIntersecting) seen.add(entry.target.id);
+          else seen.delete(entry.target.id);
+        }
+        setReading(page.sections.find(([id]) => seen.has(id))?.[0] ?? "");
       },
-      { rootMargin: "-90px 0px -65% 0px" },
+      { rootMargin: "-80px 0px -60% 0px" },
     );
-    els.forEach((el) => io.observe(el));
-    return () => {
-      cancelAnimationFrame(frame);
-      io.disconnect();
-    };
-  }, [path]);
-  return { headings, active };
+    for (const [id] of page.sections) {
+      const el = document.getElementById(id);
+      if (el) io.observe(el);
+    }
+    return () => io.disconnect();
+  }, [page]);
+  return reading;
 }
 
-/** Public documentation: no admin session, no API calls. */
-export function DocsApp() {
-  const { pathname } = useLocation();
-  const path = pathname.replace(/\/$/, "") || "/docs";
-  const { headings, active } = useHeadings(path);
-  const index = Math.max(
-    0,
-    pages.findIndex((p) => p.to === path),
-  );
-  const prev = pages[index - 1];
-  const next = pages[index + 1];
+/**
+ * Brings the reader to the #section, also on a fresh load: the browser looks
+ * for it before React has drawn the page, so it would stay at the top.
+ */
+function useArrive(moving: boolean) {
+  const { pathname, hash, key } = useLocation();
+  const how = useNavigationType();
+  const lastPath = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (moving) return; // an old address; the new one comes next
+    const fresh = lastPath.current === null;
+    const changed = lastPath.current !== pathname;
+    lastPath.current = pathname;
+    const id = decodeURIComponent(hash.slice(1));
+    const go = (behavior: ScrollBehavior) =>
+      document.getElementById(id)?.scrollIntoView?.({ behavior });
+    if (!id) {
+      // Back and forward keep the place the browser remembers.
+      if (changed && how !== "POP")
+        window.scrollTo({ top: 0, behavior: "instant" });
+      if (changed && !fresh)
+        document.getElementById("docs-main")?.focus({ preventScroll: true });
+      return;
+    }
+    go(changed ? "instant" : "auto");
+    if (!fresh) return;
+    // The font can move everything a little; correct once, unless they left.
+    let left = false;
+    let settled = false;
+    const leave = () => (left = true);
+    addEventListener("wheel", leave, { once: true, passive: true });
+    addEventListener("touchmove", leave, { once: true, passive: true });
+    addEventListener("keydown", leave, { once: true });
+    // A frame later, because loading only starts once text is laid out.
+    const frame = requestAnimationFrame(() => {
+      void document.fonts?.ready.then(() => {
+        if (left) return;
+        settled = true;
+        go("instant");
+      });
+    });
+    return () => {
+      left = true;
+      cancelAnimationFrame(frame);
+      // Not corrected yet (React runs effects twice in development): start over.
+      if (!settled) lastPath.current = null;
+      removeEventListener("wheel", leave);
+      removeEventListener("touchmove", leave);
+      removeEventListener("keydown", leave);
+    };
+  }, [pathname, hash, key, how, moving]);
+}
 
-  useEffect(() => {
-    document.title = `${pages[index]?.label ?? "Docs"} · Linkwell docs`;
-    window.scrollTo(0, 0);
-  }, [index]);
-
+function Menu({ page, onGo }: { page: DocPage | undefined; onGo: () => void }) {
+  const reading = useReading(page);
   return (
-    <div className="min-h-screen bg-white">
-      <SiteHeader />
-      <div className="mx-auto grid max-w-6xl gap-10 px-4 pt-8 sm:px-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
-        <aside className="lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:self-start lg:overflow-y-auto">
-          <nav aria-label="Documentation" className="space-y-1">
-            {pages.map((p) => {
-              const current = p.to === pages[index]?.to;
+    <nav aria-label="Documentation">
+      {groups.map((group) => (
+        <div key={group.name} className="d-menu-group">
+          <p>{group.name}</p>
+          <ul>
+            {group.pages.map((p) => {
+              // One group of calls belongs under "All endpoints".
+              const inside =
+                p.path === "/docs/api" && page?.path.startsWith("/docs/api/");
               return (
-                <div key={p.to}>
+                <li key={p.path}>
                   <Link
-                    to={p.to}
-                    aria-current={current ? "page" : undefined}
-                    className={`block rounded-lg px-3 py-2 transition-colors ${
-                      current
-                        ? "bg-indigo-50 text-indigo-700"
-                        : "text-slate-700 hover:bg-slate-100"
-                    }`}
+                    to={p.path}
+                    aria-current={
+                      p === page ? "page" : inside ? "true" : undefined
+                    }
+                    onClick={onGo}
                   >
-                    <span className="block text-sm font-semibold">
-                      {p.label}
-                    </span>
-                    <span className="block text-xs text-slate-500">
-                      {p.hint}
-                    </span>
+                    {p.menu}
                   </Link>
-                  {current && headings.length > 0 && (
-                    <ul className="my-1 ml-3 animate-pop-in border-l border-slate-200">
-                      {headings.map((h) => (
-                        <li key={h.id}>
-                          <a
-                            href={`#${h.id}`}
-                            className={`-ml-px block border-l py-1 pl-4 text-[13px] transition-colors ${
-                              active === h.id
-                                ? "border-indigo-600 font-medium text-indigo-700"
-                                : "border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-800"
-                            }`}
+                  {page && (p === page || inside) && (
+                    <ul className="d-menu-sections">
+                      {page.sections.map(([id, title]) => (
+                        <li key={id}>
+                          <Link
+                            to={`#${id}`}
+                            aria-current={reading === id ? "true" : undefined}
+                            onClick={onGo}
                           >
-                            {h.text}
-                          </a>
+                            {title}
+                          </Link>
                         </li>
                       ))}
                     </ul>
                   )}
-                </div>
+                </li>
               );
             })}
-          </nav>
-          <a
-            href="/llms.txt"
-            className="mt-4 block rounded-lg border border-dashed border-slate-300 px-3 py-2 text-xs text-slate-600 transition hover:border-indigo-400 hover:text-indigo-700"
-          >
-            Machine-readable: <span className="font-mono">/llms.txt</span>
-          </a>
-        </aside>
+          </ul>
+        </div>
+      ))}
+      <div className="d-menu-group d-menu-more">
+        <ul>
+          <li>
+            <a href="/ideas">Project ideas</a>
+          </li>
+          <li>
+            <a href="/llms.txt">llms.txt, for AI agents</a>
+          </li>
+          <li className="d-phone-only">
+            <a href="/linkwell-chat">Open chat</a>
+          </li>
+        </ul>
+      </div>
+    </nav>
+  );
+}
 
-        <main key={path} className="min-w-0 animate-pop-in pb-20">
+/** Public documentation: no session and no API calls. */
+export function DocsApp() {
+  const { pathname, hash } = useLocation();
+  const path = pathname.replace(/\/$/, "") || "/docs";
+  const page = pages.find((p) => p.path === path);
+  const [open, setOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const moved = newAddress(path, hash);
+  useArrive(moved !== null);
+
+  useEffect(() => {
+    document.title = `${page?.title ?? "Docs"} · Linkwell docs`;
+  }, [page]);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      menuButton.current?.focus();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  if (moved) return <Navigate to={moved} replace />;
+
+  return (
+    <div className="docs">
+      <a className="d-skip" href="#docs-main">
+        Skip to the text
+      </a>
+      <header className="d-head">
+        <a href="/" className="d-logo">
+          Linkwell
+        </a>
+        <Link to="/docs" className="d-head-docs">
+          Docs
+        </Link>
+        <Find />
+        <a href="/linkwell-chat" className="d-head-link">
+          Open chat
+        </a>
+        <a href="/login" className="d-head-link">
+          Sign in
+        </a>
+        <button
+          ref={menuButton}
+          type="button"
+          className="d-menu-open"
+          aria-expanded={open}
+          aria-controls="docs-menu"
+          onClick={() => setOpen(!open)}
+        >
+          {open ? "Close" : "Menu"}
+        </button>
+      </header>
+      <div className="d-body">
+        <aside id="docs-menu" data-open={open || undefined}>
+          <Menu page={page} onGo={() => setOpen(false)} />
+        </aside>
+        <main id="docs-main" tabIndex={-1} key={path}>
           <Routes>
-            <Route path="/docs" element={<OverviewDoc />} />
+            <Route path="/docs" element={<FirstMessage />} />
+            <Route path="/docs/read" element={<ReadReply />} />
+            <Route path="/docs/access" element={<Access />} />
+            <Route path="/docs/live" element={<Live />} />
+            <Route path="/docs/encryption" element={<Encryption />} />
             <Route path="/docs/guide" element={<GuideDoc />} />
-            <Route path="/docs/api" element={<ApiDoc />} />
+            <Route path="/docs/api" element={<ApiIndex />} />
+            {callGroups.map((group) => (
+              <Route
+                key={group.slug}
+                path={`/docs/api/${group.slug}`}
+                element={<ApiGroup group={group} />}
+              />
+            ))}
+            <Route path="/docs/errors" element={<Errors />} />
             <Route path="/docs/agents" element={<AgentsDoc />} />
-            <Route path="/docs/ideas" element={<IdeasDoc />} />
+            <Route
+              path="/docs/api/*"
+              element={<Navigate to="/docs/api" replace />}
+            />
             <Route path="*" element={<Navigate to="/docs" replace />} />
           </Routes>
-          <div className="mt-16 grid gap-4 border-t border-slate-200 pt-8 sm:grid-cols-2">
-            {prev ? (
-              <Link
-                to={prev.to}
-                className="group rounded-xl border border-slate-200 p-4 transition hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md"
-              >
-                <span className="text-xs text-slate-500">← Previous</span>
-                <span className="mt-1 block text-sm font-semibold text-slate-900">
-                  {prev.label}
-                </span>
-              </Link>
-            ) : (
-              <span />
-            )}
-            {next && (
-              <Link
-                to={next.to}
-                className="group rounded-xl border border-slate-200 p-4 text-right transition hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md"
-              >
-                <span className="text-xs text-slate-500">Next →</span>
-                <span className="mt-1 block text-sm font-semibold text-slate-900">
-                  {next.label}
-                </span>
-              </Link>
-            )}
-          </div>
         </main>
       </div>
-      <SiteFooter />
     </div>
   );
 }

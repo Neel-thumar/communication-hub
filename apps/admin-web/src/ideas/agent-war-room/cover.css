@@ -1,0 +1,9 @@
+@media (prefers-reduced-motion: no-preference) {
+  .aw-cover-player {
+    transition: translate 0.25s var(--ease);
+  }
+}
+.idea-card:hover .aw-cover-player:nth-of-type(2),
+.idea-card:focus-visible .aw-cover-player:nth-of-type(2) {
+  translate: 0 -8px;
+}

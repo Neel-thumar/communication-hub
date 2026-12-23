@@ -1,0 +1,10 @@
+/* The still for the gallery card. On hover the jury holds the ten higher. */
+@media (prefers-reduced-motion: no-preference) {
+  .gc-cover-card {
+    transition: translate 0.35s cubic-bezier(0.3, 1.6, 0.5, 1);
+  }
+}
+.idea-card:hover .gc-cover-card,
+.idea-card:focus-visible .gc-cover-card {
+  translate: 0 -14px;
+}

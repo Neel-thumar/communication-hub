@@ -1,0 +1,9 @@
+@media (prefers-reduced-motion: no-preference) {
+  .ho-cover-capsule {
+    transition: translate 0.5s var(--ease);
+  }
+}
+.idea-card:hover .ho-cover-capsule,
+.idea-card:focus-visible .ho-cover-capsule {
+  translate: 0 64px;
+}

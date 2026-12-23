@@ -1,0 +1,26 @@
+/* What the drawings need at rest. Imported by them, so the gallery's cover
+   has it too. */
+.sp-body {
+  transform-origin: 205px 330px;
+}
+.sp-side {
+  scale: 0 1;
+  transform-origin: 205px 0;
+}
+.sp-side[data-on] {
+  scale: 1;
+}
+.sp-blush {
+  opacity: 0;
+}
+.sp-blush[data-on] {
+  opacity: 0.45;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sp-cover-lean {
+    transition: rotate 0.35s cubic-bezier(0.3, 1.5, 0.5, 1);
+  }
+  .idea-card:is(:hover, :focus-visible) .sp-cover-lean {
+    rotate: 6deg;
+  }
+}

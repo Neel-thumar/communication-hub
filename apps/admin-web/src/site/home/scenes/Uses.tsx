@@ -278,7 +278,7 @@ const nightArt = (
   </>
 );
 
-/* A made-up day; the lead says so. Projects match ../../../docs/ideas.ts. */
+/* A made-up day; the lead says so. Not the same projects as /ideas. */
 const worlds: World[] = [
   {
     id: "dawn",
@@ -541,7 +541,7 @@ export function UsesScene() {
                 {world.id === "night" && (
                   <div className="uses-end">
                     <p>All five come with a prompt you can hand to your AI.</p>
-                    <a href="/docs/ideas" className="btn" onFocus={reveal}>
+                    <a href="/ideas" className="btn" onFocus={reveal}>
                       Copy one and build it
                     </a>
                   </div>

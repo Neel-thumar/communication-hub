@@ -23,5 +23,8 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
     css: false,
+    // The idea pages are tested with thousands of random clicks; a busy or slow
+    // machine needs more than the usual 5 s for that.
+    testTimeout: 30_000,
   },
 });

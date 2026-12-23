@@ -1,0 +1,156 @@
+/* Shared by the ideas gallery and every idea page. A page overrides these from
+   its own css with `.idea[data-idea="<id>"] .idea-…`. */
+@font-face {
+  font-family: "Bricolage";
+  src: url("../site/home/fonts/bricolage-grotesque.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+.idea {
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* The top bar lies over this much of the page's first screen. */
+  --bar: 3.75rem;
+  /* The prompt's box and button, for prompts on another background. */
+  --prompt-bg: var(--ink);
+  --prompt-ink: var(--bg);
+  min-height: 100svh;
+  overflow-x: clip;
+  font-family: "Bricolage", var(--font-sans);
+  font-optical-sizing: auto;
+  color: var(--ink);
+  background: var(--bg);
+}
+.idea-main {
+  min-height: 100svh;
+}
+.idea :focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 3px;
+}
+/* Only focused by script, to say where the new page starts. */
+.idea .idea-main:focus {
+  outline: none;
+}
+
+/* The bar floats over the page's first screen and scrolls away with it. */
+.idea-bar {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 50;
+  display: flex;
+  justify-content: space-between;
+  padding: 0.5rem clamp(0.75rem, 3vw, 2.25rem);
+  pointer-events: none;
+}
+.idea-bar a {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  padding: 0 0.5rem;
+  font-weight: 700;
+  pointer-events: auto;
+}
+.idea-bar a:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
+.idea-prompt {
+  width: min(100% - 2.5rem, 60rem);
+  margin-inline: auto;
+  padding-block: clamp(3rem, 8vw, 6rem);
+}
+.idea-prompt-head,
+.idea-prompt-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+}
+.idea-prompt h2 {
+  font-size: clamp(1.75rem, 4vw, 3rem);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+}
+.idea-prompt-text {
+  max-height: 24rem;
+  margin-block: 1.25rem;
+  overflow: auto;
+  padding: clamp(1rem, 3vw, 1.75rem);
+  border-radius: 1rem;
+  font: 500 0.9375rem/1.6 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--prompt-ink);
+  background: var(--prompt-bg);
+}
+.idea-prompt-copy,
+.idea-prompt-switch {
+  min-height: 3rem;
+  cursor: pointer;
+  font-weight: 650;
+}
+.idea-prompt-copy {
+  padding: 0 1.5rem;
+  border-radius: 999px;
+  color: var(--prompt-ink);
+  background: var(--prompt-bg);
+}
+.idea-prompt-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+.idea-prompt-switch i {
+  width: 2.75rem;
+  height: 1.625rem;
+  flex: none;
+  padding: 0.1875rem;
+  border: 2px solid currentColor;
+  border-radius: 999px;
+}
+.idea-prompt-switch i::before {
+  content: "";
+  display: block;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  background: currentColor;
+  transition: translate 0.2s var(--ease);
+}
+.idea-prompt-switch[aria-checked="true"] i::before {
+  translate: 1.125rem;
+}
+.idea-prompt a {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.idea-prompt code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+
+.idea-next {
+  display: block;
+  padding: clamp(2.5rem, 7vw, 5rem) clamp(1.25rem, 4vw, 3rem);
+  color: var(--ink);
+  background: var(--bg);
+}
+.idea-next span {
+  font-weight: 600;
+}
+.idea-next strong {
+  display: block;
+  font-size: clamp(2rem, 7vw, 6rem);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+.idea-next:hover strong {
+  text-decoration: underline;
+  text-decoration-thickness: 0.06em;
+  text-underline-offset: 0.12em;
+}

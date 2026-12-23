@@ -1,0 +1,502 @@
+/* The ideas page: a flip book on plain paper, then a quilt of all the worlds
+   edge to edge, each in its own colours. */
+.gy {
+  --pad: clamp(1.25rem, 4vw, 3.5rem);
+}
+.gy button,
+.gy select {
+  cursor: pointer;
+}
+.gy h1,
+.gy h2 {
+  font-weight: 800;
+  letter-spacing: -0.045em;
+}
+
+.gy .idea-bar {
+  padding-inline: calc(var(--pad) - 0.5rem);
+}
+
+/* ---- The first screen ---- */
+.gy-hero {
+  display: grid;
+  gap: 1.75rem;
+  padding: calc(var(--bar) + 0.75rem) var(--pad) 3.5rem;
+}
+.gy-hero h1 {
+  font-size: clamp(3.75rem, 19vw, 8.5rem);
+  line-height: 0.82;
+}
+.gy-hello p {
+  max-width: 27rem;
+  margin-top: 1.25rem;
+  font-size: 1.125rem;
+  line-height: 1.45;
+}
+.gy-hello a,
+.gy-turn a,
+.gy-turn button {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.25em;
+}
+.gy-hello a {
+  margin-top: 0.5rem;
+}
+
+/* ---- The flip book ---- */
+.gy-mix {
+  min-width: 0;
+}
+.gy-book {
+  position: relative;
+  display: grid;
+  height: clamp(13rem, 62vw, 30rem);
+  grid-template-columns: 1fr 1fr;
+  gap: 0.25rem;
+  padding: 0.625rem;
+  border-radius: 0.875rem;
+  background: #4a2f28;
+}
+.gy-half {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  background: #f4ecdd;
+  perspective: 90rem;
+  perspective-origin: 100% 50%;
+}
+/* A corner that wants to be turned. */
+.gy-half::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 1.75rem;
+  height: 1.75rem;
+  background: linear-gradient(45deg, #4a2f28 49%, #f4ecdd 50%);
+  transform-origin: 0 100%;
+}
+.gy-right::after {
+  right: 0;
+  left: auto;
+  background: linear-gradient(-45deg, #4a2f28 49%, #f4ecdd 50%);
+  transform-origin: 100% 100%;
+}
+.gy-half:hover::after,
+.gy-half:focus-visible::after {
+  transform: scale(1.7);
+}
+.gy .gy-half:focus-visible {
+  outline-color: var(--accent);
+  z-index: 1;
+}
+.gy-left {
+  border-radius: 0.375rem 0 0 0.375rem;
+}
+.gy-right {
+  border-radius: 0 0.375rem 0.375rem 0;
+  perspective-origin: 0 50%;
+}
+/* A page is one whole picture; the half shows its own side of it. So the
+   page's middle is the ring, and it turns around that by itself. */
+.gy-page {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 200%;
+}
+.gy-right .gy-page {
+  inset: 0 0 0 auto;
+}
+.gy-page > svg {
+  position: absolute;
+  inset: 0;
+}
+.gy-rings {
+  position: absolute;
+  z-index: 2;
+  inset: 1.5rem auto;
+  left: calc(50% - 1.125rem);
+  width: 2.25rem;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    #efe4cf 0 0.4375rem,
+    #0000 0.4375rem 2.375rem
+  );
+}
+.gy-sentence {
+  display: grid;
+  min-height: 7.5rem;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.5rem;
+  align-content: start;
+  margin-top: 1rem;
+  font-size: clamp(1.25rem, 5.4vw, 2.25rem);
+  font-weight: 750;
+  line-height: 1.08;
+  letter-spacing: -0.025em;
+  overflow-wrap: break-word;
+}
+.gy-turn {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1.25rem;
+}
+.gy-turn button {
+  min-height: 3rem;
+  padding: 0 1.5rem;
+  border-radius: 99px;
+  text-decoration: none;
+  color: var(--bg);
+  background: var(--accent);
+}
+.gy-turn button:hover {
+  background: var(--ink);
+}
+.gy-turn p {
+  width: 100%;
+  min-height: 3rem;
+  line-height: 1.5;
+}
+.gy-turn p a {
+  display: inline;
+  font-weight: 650;
+  text-decoration-thickness: 1px;
+}
+
+/* ---- What have you got? ---- */
+.gy-wish {
+  padding: clamp(2rem, 5vw, 4rem) var(--pad);
+}
+.gy-wish h2 {
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.gy-wish p {
+  max-width: 70rem;
+  font-size: clamp(1.625rem, 5vw, 3.75rem);
+  font-weight: 750;
+  line-height: 1.25;
+  letter-spacing: -0.035em;
+}
+.gy-wish select {
+  max-width: 100%;
+  min-height: 2.75rem;
+  field-sizing: content;
+  padding: 0 0.125em 0 0;
+  border: 0;
+  border-bottom: 0.0625em solid var(--accent);
+  font: inherit;
+  letter-spacing: inherit;
+  text-overflow: ellipsis;
+  color: var(--accent);
+  background: none;
+}
+.gy-wish option {
+  font-size: 1rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: #241c1a;
+  background: #fffaf2;
+}
+.gy-wish p[role="status"] {
+  min-height: 2.6em;
+  margin-top: 0.75rem;
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0;
+}
+
+/* ---- The quilt ---- */
+.gy-quilt {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.gy-world {
+  container-type: inline-size;
+  /* Scrolling faster than the browser paints shows the colour, not a hole. */
+  background: var(--bg);
+}
+.gy-card {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  color: var(--ink);
+  background: var(--bg);
+}
+.gy-art {
+  position: relative;
+  display: block;
+  height: 16.5rem;
+  flex: none;
+  overflow: hidden;
+}
+@media not all and (min-width: 60em) {
+  .gy-world:nth-child(3n + 1),
+  .gy-world:last-child:nth-child(3n + 2) {
+    grid-column: 1 / -1;
+  }
+  .gy-world:nth-child(3n + 2):not(:last-child) .gy-art,
+  .gy-world:nth-child(3n) .gy-art {
+    height: 9.5rem;
+  }
+}
+.gy-art > svg {
+  position: absolute;
+  inset: 0;
+}
+.gy-plate {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 1rem clamp(0.75rem, 5cqi, 2rem) 1.25rem;
+}
+.gy-plate strong {
+  font-size: clamp(1.375rem, 9.5cqi, 3.75rem);
+  font-weight: 800;
+  line-height: 0.95;
+  letter-spacing: -0.04em;
+  overflow-wrap: break-word;
+}
+.gy-plate > span {
+  max-width: 30rem;
+  line-height: 1.4;
+}
+.gy-plate em {
+  margin-top: auto;
+  font-style: normal;
+  font-weight: 700;
+}
+.gy-card:hover strong,
+.gy-card:focus-visible strong {
+  text-decoration: underline;
+  text-decoration-thickness: 0.06em;
+  text-underline-offset: 0.12em;
+}
+.gy .gy-card:focus-visible {
+  z-index: 1;
+  outline: 4px solid var(--ink);
+  outline-offset: -8px;
+}
+/* Half a phone is too narrow for a whole sentence. */
+@container (max-width: 15rem) {
+  .gy-plate > span {
+    display: none;
+  }
+}
+
+/* ---- For another day: only their spines ---- */
+.gy-rest {
+  padding: clamp(2rem, 5vw, 3.5rem) 0 0;
+}
+.gy-rest h3 {
+  padding: 0 var(--pad) 1rem;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+.gy-rest a {
+  display: flex;
+  min-height: 3.5rem;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 1.5rem;
+  padding: 0.5rem var(--pad);
+  color: var(--ink);
+  background: var(--bg);
+}
+.gy-rest strong {
+  font-size: 1.375rem;
+  font-weight: 750;
+  letter-spacing: -0.025em;
+}
+.gy-rest a:hover strong {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.gy .gy-rest a:focus-visible {
+  outline-offset: -5px;
+}
+
+/* ---- Your own ---- */
+.gy-yours {
+  padding: clamp(4rem, 10vw, 8rem) var(--pad) 0;
+  scroll-margin-top: -1.5rem;
+}
+.gy-yours h2 {
+  font-size: clamp(3rem, 11vw, 8.5rem);
+  line-height: 0.88;
+}
+.gy-yours > p {
+  max-width: 36rem;
+  margin-top: 1.5rem;
+  font-size: 1.125rem;
+  line-height: 1.5;
+}
+.gy-write {
+  display: grid;
+  gap: 1.5rem;
+  margin-top: 2.5rem;
+}
+.gy-write span {
+  display: block;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+.gy-write textarea {
+  display: block;
+  width: 100%;
+  padding: 0.25rem 0 0.5rem;
+  border: 0;
+  border-bottom: 3px solid var(--accent);
+  border-radius: 0;
+  font: inherit;
+  font-size: clamp(1.5rem, 3.4vw, 2.5rem);
+  font-weight: 750;
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+  resize: none;
+  field-sizing: content;
+  min-height: 5.25rem;
+  color: var(--accent);
+  background: none;
+}
+.gy > main > .idea-prompt {
+  --prompt-bg: #241c1a;
+  --prompt-ink: #f4ecdd;
+  width: calc(100% - 2 * var(--pad));
+  max-width: none;
+}
+
+/* ---- Very large letters: one thing beside another no longer fits ---- */
+@media (max-width: 18em) {
+  .gy-sentence {
+    min-height: 12rem;
+    grid-template-columns: 1fr;
+    gap: 0.25rem;
+  }
+  .gy-quilt > .gy-world {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ---- Wide ---- */
+@media (min-width: 60em) {
+  .gy-hero {
+    min-height: min(100svh, 62rem);
+    grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
+    gap: clamp(2rem, 4vw, 4rem);
+    align-items: center;
+    padding-bottom: 2rem;
+  }
+  .gy-hero h1 {
+    font-size: clamp(5rem, 10vw, 11rem);
+  }
+  .gy-hello p {
+    font-size: 1.25rem;
+  }
+  .gy-book {
+    height: clamp(17rem, 100svh - 22rem, min(38vw, 40rem));
+  }
+  .gy-sentence {
+    min-height: 7.5rem;
+    gap: 2rem;
+    font-size: clamp(1.5rem, 2.5vw, 2.5rem);
+  }
+  .gy-turn p {
+    width: auto;
+    min-height: 0;
+  }
+  .gy-quilt {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    grid-auto-rows: clamp(24rem, 34vw, 38rem);
+  }
+  .gy-world {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 34vw;
+  }
+  .gy-world[data-span] {
+    grid-column: auto / span 12;
+  }
+  .gy-world[data-span="4"] {
+    grid-column: auto / span 4;
+  }
+  .gy-world[data-span="5"] {
+    grid-column: auto / span 5;
+  }
+  .gy-world[data-span="7"] {
+    grid-column: auto / span 7;
+  }
+  .gy-world[data-span="8"] {
+    grid-column: auto / span 8;
+  }
+  .gy-world:nth-child(n) .gy-art {
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    flex: 1;
+  }
+  .gy-plate {
+    flex: none;
+    padding: 1.25rem 1.75rem 1.5rem;
+  }
+  /* Wide ones open like a book: the picture beside the words. */
+  :is([data-span="7"], [data-span="8"], [data-span="12"]) .gy-card {
+    flex-direction: row;
+  }
+  :is([data-span="7"], [data-span="8"], [data-span="12"]) .gy-plate {
+    width: 38%;
+    gap: 1rem;
+    padding: 2rem;
+  }
+  :is([data-span="7"], [data-span="8"]) .gy-plate strong {
+    font-size: clamp(1.75rem, 6.4cqi, 4rem);
+  }
+  [data-span="12"] .gy-plate strong {
+    font-size: clamp(2.5rem, 6cqi, 6.5rem);
+  }
+  [data-span="12"] .gy-plate > span {
+    font-size: 1.25rem;
+  }
+  :is([data-span="7"], [data-span="12"]):nth-child(even) .gy-card,
+  [data-span="8"]:nth-child(even) .gy-card {
+    flex-direction: row-reverse;
+  }
+  :is([data-span="4"], [data-span="5"]) .gy-plate strong {
+    font-size: clamp(1.625rem, 8.4cqi, 3.5rem);
+  }
+  .gy-rest ul {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .gy-write {
+    grid-template-columns: 1fr 1fr;
+    gap: 3rem;
+  }
+}
+
+/* ---- Movement ---- */
+@media (prefers-reduced-motion: no-preference) {
+  .gy-half::after {
+    transition: transform 0.2s var(--ease);
+  }
+  .gy-turned {
+    animation: gy-turn 0.42s cubic-bezier(0.3, 0.1, 0.3, 1);
+  }
+  .gy-right .gy-turned {
+    --from: -88deg;
+  }
+}
+@keyframes gy-turn {
+  from {
+    transform: rotateY(var(--from, 88deg));
+  }
+}

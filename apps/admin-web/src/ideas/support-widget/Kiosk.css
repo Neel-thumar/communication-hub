@@ -1,0 +1,914 @@
+/* Everything in the picture is measured in --u (see kiosk-plan.ts); text and
+   buttons are in rem. The rules up to "Movement" are the finished picture. */
+.bk {
+  --deep: #2f6470;
+  --sea: #5f9aa6;
+  --cream: #fbf5e6;
+  --vanilla: #f3e3b5;
+  --wine: #7f2542;
+  --brass: #e3b65c;
+  --glass: #cfe0da;
+}
+.bk-top {
+  /* With very large text the top bar grows; the picture moves down then. */
+  --drop: max(0px, calc(var(--bar) - var(--u) * 62));
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-content: start;
+  overflow: clip;
+  background: var(--wine);
+}
+.bk[data-plan="wide"] {
+  --u: max(0.7px, min(100vw / 1440, (100svh - 11.1rem) / 764));
+  --horizon: 468;
+  --shore: 600;
+}
+/* As wide as the phone allows, as high as the panel leaves. */
+.bk[data-plan="tall"] {
+  --u: max(min(100vw / 390, 1px), min(100vw / 390, (100svh - 17.5rem) / 548));
+  --horizon: 360;
+  --shore: 446;
+}
+.bk-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* ---- Sky, sea and pier, as wide as the window ---- */
+.bk-scene {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-top: var(--drop) solid var(--bg);
+  background: var(--bg);
+}
+.bk-scene > * {
+  position: absolute;
+  left: 0;
+  width: 100%;
+}
+.bk-sky {
+  top: 0;
+  height: calc(var(--u) * var(--horizon));
+}
+.bk-sea {
+  top: calc(var(--u) * var(--horizon));
+  height: calc(var(--u) * (var(--shore) - var(--horizon)));
+  background: var(--sea);
+}
+.bk-sea > svg:first-child {
+  position: absolute;
+  overflow: visible;
+  width: 100%;
+  height: 100%;
+}
+.bk-pier {
+  top: calc(var(--u) * var(--shore));
+  bottom: 0;
+  background: #e2bb87;
+  border-top: calc(var(--u) * 10) solid #c08c55;
+}
+.bk-snorkel {
+  position: absolute;
+  top: 14%;
+  left: 6%;
+  width: calc(var(--u) * 46);
+}
+
+/* ---- The turntable ---- */
+.bk-world {
+  position: relative;
+  margin-top: var(--drop);
+  isolation: isolate;
+  touch-action: pan-y;
+  user-select: none;
+  cursor: grab;
+}
+.bk-world[data-turning] {
+  cursor: grabbing;
+}
+.bk-deck {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.bk-people {
+  display: contents;
+}
+.bk-spot {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.bk-spot svg {
+  position: absolute;
+  max-width: none;
+  overflow: visible;
+}
+.bk-shadow {
+  fill: #a9743f;
+  opacity: 0.45;
+}
+.bk-bubbles {
+  position: absolute;
+  top: calc(var(--u) * 40);
+  z-index: 1000;
+  width: calc(var(--u) * 110);
+  margin-left: calc(var(--u) * 180);
+  overflow: visible;
+  fill: #fff;
+  opacity: 0.75;
+}
+.bk[data-plan="tall"] .bk-bubbles {
+  margin-left: calc(var(--u) * 60);
+  width: calc(var(--u) * 60);
+}
+
+/* ---- Walls ---- */
+.bk-wall {
+  position: absolute;
+  z-index: 5000;
+}
+.bk-boards {
+  --gap: #e6d29c;
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0 calc(var(--u) * 50),
+    var(--gap) calc(var(--u) * 50) calc(var(--u) * 52)
+  );
+  background-color: var(--vanilla);
+  border: solid #dcc58b;
+  border-width: 0 calc(var(--u) * 7) calc(var(--u) * 16);
+}
+.bk-back .bk-boards {
+  --gap: #386c77;
+  background-color: #3f7782;
+  border-color: #32636e;
+}
+.bk-left .bk-boards,
+.bk-right .bk-boards {
+  --gap: #d6be80;
+  background-color: #e4cd92;
+  border-color: #cdb377;
+}
+.bk-awning {
+  position: absolute;
+  overflow: visible;
+}
+.bk-side-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.bk-slot {
+  position: absolute;
+}
+
+.bk-sign {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 0.24em;
+  padding-bottom: calc(var(--u) * 3);
+  font-size: calc(var(--u) * 104);
+  font-weight: 800;
+  line-height: 0.92;
+  letter-spacing: -0.04em;
+  white-space: nowrap;
+  color: #8a2a47;
+}
+.bk-sign[data-behind] {
+  transform: scaleX(-1);
+  color: #7a5a48;
+}
+.bk[data-plan="tall"] .bk-sign {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 0;
+  padding-left: calc(var(--u) * 8);
+  font-size: calc(var(--u) * 45);
+  line-height: 0.9;
+}
+
+/* ---- One bay per line ---- */
+.bk-bay {
+  position: absolute;
+  cursor: pointer;
+}
+.bk-back .bk-bay {
+  overflow: hidden;
+  border-radius: calc(var(--u) * 10) calc(var(--u) * 10) 0 0;
+  background: var(--glass);
+}
+.bk-glass {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+/* The same drawings in one colour. Eyes, teeth and buttons disappear. */
+.bk-shade * {
+  fill: #6d9aa0;
+  stroke: #6d9aa0;
+}
+.bk-shade [fill="none"] {
+  fill: none;
+}
+.bk-shade :not([stroke]) {
+  stroke: none;
+}
+
+.bk-screen {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: calc(var(--u) * 10);
+  background: var(--cream);
+  cursor: pointer;
+}
+.bk-back .bk-screen {
+  background: #e6efe9;
+}
+.bk-head {
+  display: flex;
+  min-height: 2.25rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0 0.75rem;
+  font-size: 0.9375rem;
+  line-height: 1.15;
+  text-align: left;
+  color: var(--cream);
+  background: var(--wine);
+  cursor: pointer;
+}
+.bk-back .bk-head {
+  background: #22505b;
+}
+.bk .bk-head[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--brass);
+}
+.bk-head:focus-visible {
+  outline-offset: -5px;
+}
+.bk-head span {
+  font-size: 0.8125rem;
+}
+.bk-tabs {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.bk-tabs .bk-head {
+  min-height: 2.875rem;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0.0625rem;
+  padding: 0 0.4375rem;
+  font-size: min(0.8125rem, calc(var(--u) * 17));
+}
+.bk-tabs .bk-head > * {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bk-tabs .bk-head + .bk-head {
+  border-left: 1px solid #ffffff40;
+}
+.bk-tabs .bk-head span {
+  font-size: min(0.75rem, calc(var(--u) * 15));
+}
+
+/* The newest line stays in sight; older ones are a scroll away. */
+.bk-chat {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column-reverse;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.bk-chat:focus-visible {
+  outline-offset: -4px;
+}
+.bk-chat > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  padding: 0.625rem;
+}
+.bk-note {
+  max-width: 88%;
+  align-self: flex-start;
+  padding: 0.375rem 0.6875rem 0.4375rem;
+  border-radius: 0.875rem 0.875rem 0.875rem 0.1875rem;
+  font-size: min(0.9375rem, calc(var(--u) * 23));
+  font-weight: 520;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  background: #ecdcb8;
+}
+.bk-note[data-mine] {
+  align-self: flex-end;
+  border-radius: 0.875rem 0.875rem 0.1875rem;
+  color: var(--cream);
+  background: #a23153;
+}
+.bk-back .bk-note {
+  color: var(--ink);
+  background: #fff;
+}
+.bk-back .bk-note[data-mine] {
+  color: var(--cream);
+  background: var(--deep);
+}
+.bk-back .bk-note[data-old],
+.bk-back .bk-note[data-old][data-mine] {
+  font-weight: 450;
+  color: #40555a;
+  background: none;
+  box-shadow: inset 0 0 0 1px #9db7b7;
+}
+.bk-since {
+  border-top: 2px solid #a23153;
+  padding-top: 0.125rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #8a2a47;
+}
+.bk-empty {
+  font-size: 0.875rem;
+  color: #5c4650;
+}
+.bk-hello {
+  padding-bottom: 0.25rem;
+  font-size: 0.8125rem;
+  text-align: center;
+  color: #5c4650;
+}
+.bk-pockets {
+  display: block;
+  background: #fff;
+}
+.bk-pockets dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.375rem 0.75rem;
+  padding: 0.75rem;
+  font-size: 0.9375rem;
+  line-height: 1.25;
+}
+.bk-pockets dt {
+  color: #5c4650;
+}
+.bk-pockets dd {
+  text-align: right;
+}
+.bk-pockets b {
+  color: #a23153;
+}
+
+/* ---- Things on the walls ---- */
+.bk-key {
+  position: absolute;
+  display: grid;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  cursor: pointer;
+}
+.bk-key svg {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: visible;
+}
+.bk-key span {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  width: 4rem;
+  margin-left: -2rem;
+  font-size: 0.8125rem;
+  font-weight: 650;
+  line-height: 1.3;
+  text-align: center;
+  color: #fff;
+}
+.bk[data-plan="tall"] .bk-key span {
+  position: absolute;
+  clip-path: inset(50%);
+}
+.bk-plate {
+  position: absolute;
+  right: 8%;
+  left: 8%;
+  width: fit-content;
+  max-width: 84%;
+  min-height: 2.75rem;
+  margin-inline: auto;
+  padding: 0.25rem 1rem;
+  border-radius: 0.375rem;
+  font-weight: 650;
+  color: var(--cream);
+  background: var(--ink);
+  cursor: pointer;
+}
+.bk-snail {
+  right: auto;
+  max-width: 58%;
+  padding-inline: 0.75rem;
+  line-height: 1.15;
+}
+.bk-role,
+.bk-roles {
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.bk-role,
+.bk-meter {
+  position: absolute;
+  inset-inline: 0;
+  text-align: center;
+}
+.bk-role {
+  z-index: 1;
+  width: fit-content;
+  margin-inline: auto;
+  padding: 0.25rem 0.875rem;
+  border-radius: 0.25rem;
+  background: var(--cream);
+}
+.bk-meter {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #fff;
+}
+/* Under the tub and under the customers. */
+.bk-roles {
+  position: absolute;
+  inset: auto 0 calc(var(--u) * 58);
+  z-index: 9000;
+  display: flex;
+  justify-content: space-between;
+  padding-inline: 19%;
+}
+.bk-roles[data-flip] {
+  flex-direction: row-reverse;
+}
+.bk[data-plan="tall"] .bk-roles {
+  bottom: calc(var(--u) * 206);
+  padding-inline: 2.5%;
+  font-size: 1rem;
+}
+.bk-world[data-turning] .bk-roles {
+  visibility: hidden;
+}
+.bk-door {
+  transform-box: fill-box;
+  transform-origin: 0 50%;
+}
+.bk-door[data-open] {
+  transform: scaleX(0.12);
+}
+
+.bk-turn {
+  position: absolute;
+  inset: auto 0 calc(var(--u) * 6);
+  z-index: 9500;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 0.375rem;
+  padding-inline: 0.375rem;
+}
+.bk-turn button {
+  display: grid;
+  flex: 0 0 min(3.25rem, 16%);
+  min-height: 3.25rem;
+  place-items: center;
+  border-radius: 0.875rem;
+  color: var(--cream);
+  background: var(--ink);
+  cursor: pointer;
+}
+.bk-turn button:nth-child(2) {
+  flex: 0 1 15rem;
+  padding: 0.25rem 0.75rem;
+  font-size: 1.25rem;
+  line-height: 1.1;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  background: #a23153;
+}
+.bk-turn button:focus-visible,
+.bk-plate:focus-visible {
+  outline-color: var(--ink);
+}
+.bk-turn button:active {
+  transform: translateY(2px);
+}
+.bk-turn svg {
+  width: 1.75rem;
+}
+
+/* ---- The panel: what happened, and what you can say ---- */
+.bk-panel {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  gap: 0.25rem 2.5rem;
+  padding: 0.875rem clamp(1rem, 3vw, 2.75rem);
+  color: var(--cream);
+  background: var(--wine);
+}
+.bk[data-side="back"] .bk-panel {
+  background: #22505b;
+}
+.bk[data-side="left"] .bk-panel,
+.bk[data-side="right"] .bk-panel {
+  background: #4a3a42;
+}
+.bk-caption {
+  font-size: 1.0625rem;
+  font-weight: 560;
+  line-height: 1.35;
+}
+.bk-talk h2 {
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+.bk-talk,
+.bk-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.bk-talk {
+  align-content: start;
+  column-gap: 0.875rem;
+}
+.bk-row p {
+  max-width: 34rem;
+  line-height: 1.4;
+}
+.bk-row button,
+.bk-talk form {
+  min-height: 2.75rem;
+  border-radius: 0.75rem;
+}
+.bk-row button {
+  padding: 0.25rem 0.875rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: left;
+  box-shadow: inset 0 0 0 2px #ffffff80;
+  cursor: pointer;
+}
+.bk-row .bk-say {
+  border-radius: 0.875rem 0.875rem 0.1875rem;
+  color: var(--ink);
+  background: var(--cream);
+  box-shadow: none;
+}
+.bk-row .bk-say[data-key],
+.bk-row button[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--brass);
+  box-shadow: none;
+}
+.bk-row button:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.bk-talk form {
+  display: flex;
+  width: 100%;
+  max-width: 46rem;
+  overflow: hidden;
+  background: var(--cream);
+}
+.bk-talk form:focus-within {
+  outline: 3px solid var(--brass);
+  outline-offset: 2px;
+}
+.bk-talk input {
+  min-width: 0;
+  flex: 1;
+  padding: 0 1rem;
+  font-size: 1rem;
+  color: var(--ink);
+  background: none;
+}
+.bk .bk-talk input:focus-visible {
+  outline: none; /* The whole form is outlined instead. */
+}
+.bk-talk input::placeholder {
+  color: #6b525c;
+  opacity: 1;
+}
+.bk-talk form button {
+  padding: 0 1.25rem;
+  font-weight: 700;
+  color: var(--cream);
+  background: var(--ink);
+  cursor: pointer;
+}
+.bk-talk form button:focus-visible {
+  outline-offset: -5px;
+}
+.bk-small {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 1rem;
+  font-size: 0.875rem;
+}
+.bk-small button {
+  min-height: 2.75rem;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+  cursor: pointer;
+}
+.bk[data-plan="wide"] .bk-panel {
+  min-height: 11rem;
+  grid-template-columns: minmax(0, 22.5rem) minmax(0, 1fr);
+  grid-template-rows: 1fr auto;
+}
+.bk[data-plan="wide"] .bk-talk {
+  grid-area: 1 / 2 / 3 / 3;
+}
+.bk[data-plan="tall"] .bk-caption {
+  min-height: 4.3rem; /* three lines */
+}
+.bk[data-plan="tall"] .bk-panel {
+  justify-items: stretch;
+}
+
+/* ---- Seen from above ---- */
+.bk-plan {
+  padding: clamp(3.5rem, 8vw, 6.5rem) clamp(1.25rem, 5vw, 5rem);
+  color: var(--ink);
+  background: var(--cream);
+}
+.bk-plan > * {
+  max-width: 78rem;
+  margin-inline: auto;
+}
+.bk-plan h2 {
+  font-size: clamp(2rem, 4.6vw, 3.75rem);
+  font-weight: 750;
+  line-height: 1.02;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+.bk-plan ol {
+  display: grid;
+  row-gap: 2.25rem;
+  margin-top: clamp(1.75rem, 4vw, 3rem);
+}
+/* A pixel too wide, so no gap shows between two floors. */
+.bk-plan li > svg {
+  display: block;
+  width: calc(100% + 1px);
+  max-width: none;
+}
+.bk-plan h3 {
+  margin-top: 1rem;
+  font-size: 1.375rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+.bk-plan p {
+  max-width: 34rem;
+  margin-top: 0.375rem;
+  padding-right: 1.25rem;
+  font-size: 1.0625rem;
+  line-height: 1.5;
+}
+.bk-both {
+  display: grid;
+  gap: 1.5rem;
+  margin-top: clamp(2.5rem, 6vw, 4.5rem);
+}
+.bk-both > div > svg {
+  width: 9rem;
+  margin-top: 1rem;
+}
+.bk-both figure {
+  min-width: 0;
+}
+.bk-both figcaption {
+  font-weight: 650;
+}
+.bk-both pre {
+  margin-top: 0.5rem;
+  padding: 1.125rem 1.25rem;
+  overflow: auto;
+  border-radius: 0.75rem;
+  font: 500 0.875rem/1.6 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--cream);
+  background: var(--wine);
+}
+.bk-both figure + figure pre {
+  background: #22505b;
+}
+@media (min-width: 40em) {
+  .bk-plan ol {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (min-width: 62em) {
+  .bk-plan ol {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .bk-both {
+    grid-template-columns: 1.05fr 1fr 1.15fr;
+    align-items: start;
+    gap: 2.25rem;
+  }
+}
+.bk-prompt {
+  --prompt-bg: #33202a;
+  --prompt-ink: #fbf5e6;
+}
+
+/* The site's rule for reduced motion shortens transitions, it doesn't remove
+   them. Hiding a wall would then travel down its children one by one. */
+@media (prefers-reduced-motion: reduce) {
+  .bk-wall,
+  .bk-wall * {
+    transition-property: none !important;
+  }
+}
+
+/* ---- Movement ---- */
+@media (prefers-reduced-motion: no-preference) {
+  .bk-world[data-turning] :is(.bk-wall, .bk-spot) {
+    will-change: transform;
+  }
+  .bk-note[data-new] {
+    animation: bk-land 0.35s cubic-bezier(0.3, 1.5, 0.5, 1) backwards;
+  }
+  /* While the kiosk is still turning, the news waits for you. */
+  .bk-world[data-turning] .bk-note[data-new] {
+    animation-play-state: paused;
+  }
+  .bk-walk[data-phase="walking"] {
+    animation: bk-come 1.4s ease-out;
+  }
+  .bk-walk[data-phase="leaving"] {
+    animation: bk-go 1.4s 1.2s ease-in forwards;
+  }
+  .bk-shade[data-phase="walking"] {
+    animation: bk-near 1.4s ease-out;
+  }
+  .bk-shade[data-phase="leaving"] {
+    animation: bk-far 1.2s 1.2s ease-in forwards;
+  }
+  .bk-swing {
+    transform-origin: 0 0;
+    animation: bk-swing 1.6s ease-out;
+  }
+  .bk-cucumber {
+    transition: translate 0.35s cubic-bezier(0.3, 1.5, 0.5, 1);
+  }
+  .bk-door {
+    transition: transform 0.45s var(--ease);
+  }
+  .bk-peck {
+    animation: bk-peck 0.16s 8 alternate;
+  }
+  .bk-turn[data-fresh] button:last-child svg {
+    animation: bk-nudge 3s 1.8s 4 ease-in-out;
+  }
+  .bk-bubbles circle {
+    animation: bk-rise 5.5s linear infinite;
+  }
+  .bk-bubbles circle:nth-child(2) {
+    animation-delay: -2s;
+  }
+  .bk-bubbles circle:nth-child(3) {
+    animation-delay: -3.8s;
+  }
+  .bk-snorkel {
+    animation: bk-sail 24s linear infinite alternate;
+  }
+}
+@keyframes bk-land {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+@keyframes bk-come {
+  from {
+    transform: translateX(var(--from));
+  }
+  15%,
+  45%,
+  75% {
+    translate: 0 -9px;
+  }
+  30%,
+  60%,
+  90% {
+    translate: 0 0;
+  }
+}
+/* Off the turntable and past the camera. */
+@keyframes bk-go {
+  20% {
+    transform: translate(-10px, 4px);
+  }
+  to {
+    transform: translate(-90px, 420px) scale(1.7);
+  }
+}
+@keyframes bk-near {
+  from {
+    opacity: 0;
+    transform: translate(-60px, 20px) scale(0.8);
+  }
+}
+@keyframes bk-far {
+  to {
+    opacity: 0;
+    transform: translateY(24px) scale(0.75);
+  }
+}
+@keyframes bk-swing {
+  15% {
+    transform: rotate(16deg);
+  }
+  40% {
+    transform: rotate(-11deg);
+  }
+  65% {
+    transform: rotate(6deg);
+  }
+  85% {
+    transform: rotate(-2deg);
+  }
+}
+@keyframes bk-peck {
+  to {
+    transform: translate(-9px, 34px) rotate(-14deg);
+  }
+}
+@keyframes bk-nudge {
+  0%,
+  70%,
+  100% {
+    transform: none;
+  }
+  80% {
+    transform: translateX(6px);
+  }
+}
+@keyframes bk-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(40px);
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(14px, -90px);
+  }
+}
+@keyframes bk-sail {
+  to {
+    transform: translateX(80vw);
+  }
+}

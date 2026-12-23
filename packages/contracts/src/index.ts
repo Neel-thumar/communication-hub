@@ -572,7 +572,8 @@ export interface ReaderDto {
 
 /**
  * Newest first. Pass `nextCursor` as `before` for older messages. With
- * `after`, the oldest messages newer than that cursor come back instead.
+ * `after`, the oldest messages newer than that cursor come back instead, and
+ * that page is listed newest first too.
  * A bearer-token read also carries `readers` (a message from device A is read
  * once another device's `lastReadCursor` reaches its `cursor`) and the display
  * names of the devices involved.

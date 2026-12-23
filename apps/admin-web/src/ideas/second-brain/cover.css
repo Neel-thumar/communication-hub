@@ -1,0 +1,10 @@
+/* He leans over to the open drawer. */
+@media (prefers-reduced-motion: no-preference) {
+  .sb-cover-mole {
+    transition: translate 0.35s cubic-bezier(0.3, 1.4, 0.5, 1);
+  }
+}
+.idea-card:hover .sb-cover-mole,
+.idea-card:focus-visible .sb-cover-mole {
+  translate: -18px 8px;
+}

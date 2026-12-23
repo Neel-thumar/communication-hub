@@ -1,0 +1,1151 @@
+/* No grown-ups. The base is the tall page for phones; the wide one follows.
+   Movement lives in the last block only. */
+.th {
+  --cream: #f4ead2;
+  --night: #121b26;
+  --plank: #c39461;
+  --gold: #eab765;
+  --soil: #33261f;
+  --prompt-bg: #1d1613;
+  --prompt-ink: #f4ead2;
+  color: var(--cream);
+  background: var(--soil);
+}
+.th button {
+  cursor: pointer;
+}
+.th-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.th-stage {
+  /* Middle of the hatch, in the house. */
+  --hx: 19%;
+  --house: 100%;
+  --kid: min(5.75rem, 23.5vw);
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  overflow: hidden;
+  overflow: clip;
+  grid-template:
+    "head head" auto
+    "house house" auto
+    "climb owl" auto
+    "climb tags" auto
+    "climb deeds" auto
+    "ground ground" auto
+    "bar bar" auto
+    "talk talk" auto
+    "small small" auto / 38% minmax(0, 1fr);
+  padding: calc(var(--bar) - 0.5rem) max(0px, (100% - 34rem) / 2) 0;
+  background: #39506b;
+}
+.th-sky {
+  position: absolute;
+  z-index: -3;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.th-moon {
+  position: absolute;
+  z-index: -3;
+  top: 6.75rem;
+  right: 1.25rem;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 50%;
+  background: #dfd9c4;
+}
+.th-canopy {
+  position: absolute;
+  z-index: -2;
+  top: 0;
+  left: 50%;
+  width: 60rem;
+  margin-left: -30rem;
+  overflow: visible;
+}
+.th-grass {
+  grid-area: ground;
+  z-index: -1;
+  align-self: end;
+  justify-self: center;
+  width: 100vw;
+  min-width: 90rem;
+  height: 7.75rem;
+  margin-inline: -50vw;
+  overflow: visible;
+}
+
+/* The sign */
+.th-head {
+  z-index: 5;
+  grid-area: head;
+  padding: 0 1rem;
+}
+.th-sign {
+  position: relative;
+}
+.th-sign h1 {
+  width: fit-content;
+  padding: 0.28em 0.4em 0.32em;
+  color: var(--night);
+  font-size: clamp(2rem, 10.5vw, 3.25rem);
+  font-weight: 760;
+  line-height: 0.9;
+  letter-spacing: -0.045em;
+  background: var(--plank);
+}
+.th-except {
+  position: absolute;
+  top: calc(100% - 0.35rem);
+  left: 1.5rem;
+  padding: 0.3rem 0.7rem 0.4rem;
+  color: var(--night);
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.1;
+  background: var(--gold);
+}
+/* On a phone the caption says it. */
+.th-intro {
+  display: none;
+}
+
+/* The house */
+.th-house {
+  position: relative;
+  z-index: 3;
+  grid-area: house;
+  width: var(--house);
+  aspect-ratio: 680 / 386;
+  justify-self: center;
+}
+.th-house > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.th-house > .th-hatch {
+  top: auto;
+  bottom: -2.5%;
+  left: var(--hx);
+  width: 18%;
+  height: auto;
+  margin-left: -9%;
+}
+.th-face {
+  position: absolute;
+  top: 39%;
+  width: 12.1%;
+  height: 40%;
+  margin-left: -6.05%;
+}
+.th-face svg {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 142%;
+  max-width: none;
+  margin-left: -71%;
+  overflow: visible;
+}
+.th .th-face:focus-visible {
+  outline-offset: 0;
+}
+.th-face:hover svg,
+.th-face[aria-pressed="true"] svg {
+  translate: 0 -5px;
+}
+.th-bubble {
+  position: absolute;
+  z-index: 6;
+  width: max-content;
+  padding: 0.45rem 0.7rem 0.5rem;
+  border-radius: 0.8rem;
+  color: var(--night);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.25;
+  background: #fbf5e6;
+  pointer-events: none;
+}
+.th-bubble-house {
+  bottom: 63%;
+  left: calc(var(--x) - 2rem);
+  max-width: min(15rem, 62%);
+}
+.th-bubble-house[data-side="right"] {
+  right: calc(100% - var(--x) - 2rem);
+  left: auto;
+}
+.th-bubble-house::after {
+  content: "";
+  position: absolute;
+  top: calc(100% - 1px);
+  left: 1.6rem;
+  border: 0.45rem solid transparent;
+  border-top: 0.6rem solid #fbf5e6;
+  border-bottom: 0;
+}
+.th-bubble-house[data-side="right"]::after {
+  right: 1.6rem;
+  left: auto;
+}
+
+/* The window sill: whom you're dealing with */
+.th-sill {
+  z-index: 5;
+  grid-area: owl;
+  display: none;
+  /* The owl's row is as high as this one, so nothing jumps. */
+  min-height: 4.75rem;
+  flex-wrap: wrap;
+  align-content: center;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.75rem 0.35rem 0;
+  font-size: 0.875rem;
+  line-height: 1.25;
+}
+.th-sill[data-on] {
+  display: flex;
+}
+.th-sill p {
+  flex: 1 1 100%;
+}
+.th-sill button {
+  min-height: 2.75rem;
+  flex: 1 1 auto;
+  padding: 0 0.7rem;
+  border-radius: 0.5rem;
+  color: var(--night);
+  font-weight: 700;
+  background: var(--gold);
+}
+
+@media (max-width: 69.99em) {
+  .th-sill[data-on] ~ .th-owl {
+    visibility: hidden;
+  }
+}
+
+/* Trunk and ladder */
+.th-climb {
+  --lw: 7.75rem;
+  position: relative;
+  grid-area: climb;
+  min-height: 20rem;
+  margin: -0.6rem 0 -6.5rem;
+}
+.th-trunk,
+.th-branches {
+  position: absolute;
+  z-index: -2;
+  overflow: visible;
+}
+.th-trunk {
+  top: 0;
+  left: 20%;
+  width: 150%;
+  height: 100%;
+}
+.th-branches {
+  bottom: 100%;
+  left: 0;
+  width: calc(100% / 0.38);
+  margin-bottom: -0.6rem;
+}
+.th-beam {
+  position: absolute;
+  inset: 0 0 1rem;
+  z-index: -2;
+  background: var(--gold);
+  clip-path: polygon(38% 0, 62% 0, 100% 100%, 0 100%);
+  opacity: 0.13;
+}
+.th-ladder {
+  container-type: size;
+  position: absolute;
+  inset: 0.5rem auto 1rem 50%;
+  width: var(--lw);
+  margin-left: calc(var(--lw) / -2);
+}
+.th-ladder > svg:first-child {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  transform-origin: top;
+}
+.th-ladder:not([data-hangs]) > svg:first-child {
+  transform: scaleY(0);
+}
+/* Rungs get wider and further apart towards us. */
+.th-rung {
+  --y: calc(5 + 11.5 * var(--i) + 1.15 * var(--i) * var(--i));
+  position: absolute;
+  top: calc(var(--y) * 1%);
+  left: 50%;
+  width: calc(50% + 0.52% * var(--y));
+  margin-left: calc(-25% - 0.26% * var(--y));
+  overflow: visible;
+}
+.th-ladder:not([data-hangs]) .th-rung {
+  opacity: 0;
+  transform: translateY(calc(var(--y) * -1cqh)) scale(0.4);
+}
+.th-carving {
+  position: absolute;
+  bottom: 4rem;
+  left: calc(100% + 1.75rem);
+  display: grid;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  place-content: center;
+  color: #e6c6a4;
+  font-size: 0.75rem;
+  font-weight: 800;
+  line-height: 1.05;
+  text-transform: uppercase;
+}
+.th-hang {
+  position: absolute;
+  z-index: 4;
+  top: 0.4rem;
+  left: calc(50% + var(--n) * 3.25rem);
+  width: calc(var(--kid) * 0.56);
+  margin-left: calc(var(--kid) * -0.28);
+}
+.th-hang svg {
+  overflow: visible;
+}
+.th-moustache {
+  position: absolute;
+  z-index: 6;
+  top: 0;
+  left: 60%;
+  width: 1.75rem;
+  opacity: 0;
+}
+
+/* The rules, on tags */
+.th-tags {
+  z-index: 5;
+  grid-area: tags;
+  display: grid;
+  gap: 0.2rem;
+  padding-right: 0.5rem;
+}
+.th-tags li button {
+  display: flex;
+  width: 100%;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.15rem 0.4rem;
+  border-radius: 0.3rem;
+  color: var(--night);
+  font-size: 0.6875rem;
+  line-height: 1.2;
+  text-align: left;
+  background: var(--cream);
+}
+.th-tags li svg {
+  width: 2.9rem;
+  flex: none;
+  padding: 0.35rem 0.2rem;
+  border-radius: 0.2rem;
+  background: #4a3a35;
+}
+.th-tags li span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.th-tags li b {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 750;
+}
+.th-tags li button:hover {
+  translate: 3px;
+}
+.th-owl {
+  z-index: 5;
+  grid-area: owl;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 4.75rem;
+  padding: 0.25rem 0.5rem 0.25rem 0;
+}
+.th-owl button {
+  width: 3.25rem;
+  flex: none;
+}
+.th-owl p {
+  min-height: 3.35rem;
+  flex: 1;
+  align-content: center;
+  padding: 0.3rem 0.6rem;
+  border-radius: 0.8rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.th-owl p[data-says] {
+  color: var(--night);
+  background: #fbf5e6;
+}
+.th-deeds {
+  z-index: 5;
+  grid-area: deeds;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.35rem;
+  padding: 0.35rem 0.5rem 0 0;
+}
+.th-deeds button {
+  min-height: 2.75rem;
+  flex: 1 1 auto;
+  padding: 0 0.7rem;
+  border-radius: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  background: var(--night);
+}
+.th-deeds .th-drop {
+  color: var(--night);
+  background: var(--gold);
+}
+
+/* Down on the grass */
+.th-ground {
+  z-index: 6;
+  grid-area: ground;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: end;
+  padding: 2.25rem 0.25rem 0;
+  pointer-events: none;
+}
+/* The empty air around people must not catch taps meant for the rules. */
+.th-figure,
+.th-name {
+  pointer-events: auto;
+}
+.th-visitor {
+  position: relative;
+}
+.th-visitor > button {
+  display: grid;
+  width: 100%;
+  /* Kevin’s names have different lengths; nothing may jump. */
+  grid-template-rows: auto minmax(4.1rem, auto);
+  justify-items: center;
+}
+.th-place {
+  position: relative;
+  display: block;
+  width: var(--kid);
+  height: calc(var(--kid) * 0.98);
+  margin-inline: -1rem;
+}
+.th-figure {
+  position: absolute;
+  inset: auto 0 0;
+  transform-origin: 50% 92%;
+}
+.th-visitor[data-who="kevin"] .th-figure svg {
+  width: 88%;
+  margin-left: 6%;
+}
+.th-visitor:is([data-at="foot"], [data-at="up"], [data-at="falls"]) {
+  z-index: 2;
+}
+.th-figure svg,
+.th-pile {
+  width: 100%;
+  overflow: visible;
+}
+.th-pile {
+  position: absolute;
+  bottom: -0.2rem;
+}
+.th-name {
+  z-index: 1;
+  display: grid;
+  align-self: start;
+  padding: 0.2rem 0.3rem 0.25rem;
+  border-radius: 0.3rem;
+  color: var(--night);
+  font-size: 0.75rem;
+  line-height: 1.15;
+  background: var(--cream);
+}
+.th-name small {
+  font-size: 0.6875rem;
+}
+.th-visitor > button:hover .th-name {
+  translate: 0 -3px;
+}
+.th-visitor > .th-bubble {
+  bottom: calc(100% - 0.6rem);
+  left: 0;
+  max-width: 11rem;
+}
+.th-visitor[data-who="ollie"] > .th-bubble {
+  left: -2rem;
+}
+.th-visitor[data-who="mo"] > .th-bubble {
+  left: -3rem;
+}
+.th-visitor[data-who="pim"] > .th-bubble {
+  right: -3rem;
+  left: auto;
+}
+/* He is taller than his words. */
+.th-visitor[data-who="kevin"] > .th-bubble {
+  right: calc(100% - 0.2rem);
+  bottom: calc(100% - 1.1rem);
+  left: auto;
+  max-width: 16rem;
+}
+
+/* What just happened */
+.th-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 8;
+  grid-area: bar;
+  padding: 0.5rem 1rem 0.6rem;
+  background: var(--soil);
+  box-shadow: 0 0 0 100vmax var(--soil);
+  clip-path: inset(0 -100vmax);
+}
+.th-bar p {
+  min-height: 3.6rem;
+  align-content: center;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.28;
+  text-wrap: pretty;
+}
+.th-small {
+  z-index: 9;
+  display: flex;
+  grid-area: small;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 1rem;
+  padding: 0 1rem 1rem;
+  font-size: 0.875rem;
+}
+.th-small button {
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
+/* The tin can */
+.th-talk {
+  z-index: 5;
+  grid-area: talk;
+  display: grid;
+  gap: 0.5rem;
+  position: relative;
+  padding: 1.5rem 1rem;
+}
+.th-talk::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 -50vw -5rem;
+  background: #4e6647;
+}
+.th-talk h2 {
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+.th-talk ol {
+  position: relative;
+  display: grid;
+  max-height: 20rem;
+  align-content: start;
+  gap: 0.35rem;
+  overflow-y: auto;
+  padding: 0.25rem 0.5rem 0.25rem 1.5rem;
+  scrollbar-width: thin;
+  scrollbar-color: var(--cream) transparent;
+}
+.th-talk li {
+  position: relative;
+  padding: 0.35rem 0.7rem 0.45rem;
+  border-radius: 0.3rem;
+  color: var(--night);
+  font-size: 0.875rem;
+  line-height: 1.3;
+  background: var(--cream);
+}
+/* The string runs through every note. */
+.th-talk li::before {
+  content: "";
+  position: absolute;
+  top: -0.5rem;
+  bottom: -0.25rem;
+  left: -0.9rem;
+  width: 3px;
+  background: var(--cream);
+}
+.th-talk li::after {
+  content: "";
+  position: absolute;
+  top: 0.9rem;
+  left: -0.8rem;
+  width: 0.9rem;
+  height: 3px;
+  background: var(--cream);
+}
+.th-talk li > span {
+  display: block;
+}
+.th-talk li[data-hidden] {
+  color: var(--cream);
+  background: var(--night);
+}
+.th-can {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+.th-can svg {
+  width: 3.25rem;
+  flex: none;
+  overflow: visible;
+}
+.th-can button {
+  min-height: 2.75rem;
+  flex: 1 1 auto;
+  padding: 0 0.7rem;
+  border-radius: 0.5rem;
+  color: var(--night);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  background: var(--gold);
+}
+
+/* Small phones: the roof runs out of the picture, so faces stay big enough. */
+@media (max-width: 22em) {
+  .th-stage {
+    --hx: 23.3%;
+    --house: 116%;
+  }
+}
+
+/* Very large text on a phone: the rules get the full width. */
+@media (max-width: 18em) {
+  .th-stage {
+    grid-template:
+      "head head" auto
+      "house house" auto
+      "climb owl" 19rem
+      "tags tags" auto
+      "deeds deeds" auto
+      "ground ground" auto
+      "bar bar" auto
+      "talk talk" auto
+      "small small" auto / 38% minmax(0, 1fr);
+  }
+  .th-climb {
+    --lw: 32vw;
+    min-height: 0;
+    margin-bottom: 0;
+  }
+  .th-owl,
+  .th-sill {
+    align-self: start;
+    flex-wrap: wrap;
+  }
+  .th-owl p {
+    flex-basis: 100%;
+  }
+  .th-tags,
+  .th-deeds {
+    padding-left: 0.5rem;
+  }
+  .th-carving {
+    bottom: 0;
+    left: 100%;
+  }
+  .th-visitor {
+    min-width: 0;
+  }
+  .th-name {
+    max-width: 100%;
+    font-size: 11px;
+    overflow-wrap: anywhere;
+  }
+  .th-name small {
+    font-size: 10px;
+  }
+}
+
+/* Wide: chat on the left, rules on the right, and more height for the tree. */
+@media (min-width: 70em) {
+  .th-stage {
+    --hx: 50%;
+    --tree: min(45vw, 74svh);
+    --tree: max(33rem, min(45vw, 74svh));
+    --house: 77%;
+    --kid: calc(var(--tree) * 0.212);
+    min-height: max(100svh, 44rem);
+    grid-template:
+      "head house sill" auto
+      "head climb tags" auto
+      "talk climb tags" minmax(0, 1fr)
+      "talk ground side" auto
+      "bar bar small" auto / minmax(0, 24rem) var(--tree) minmax(0, 22rem);
+    justify-content: center;
+    column-gap: clamp(0.75rem, 1.5vw, 1.75rem);
+    padding: 0.75rem 1.5rem 0;
+  }
+  .th-canopy {
+    width: max(100vw, 90rem);
+    margin-left: calc(max(100vw, 90rem) / -2);
+  }
+  .th-grass {
+    height: 9rem;
+  }
+  .th-head {
+    padding: calc(var(--bar) - 0.25rem) 0 0;
+  }
+  .th-moon {
+    top: calc(var(--tree) * 0.5);
+    right: auto;
+    left: calc(50% + var(--tree) * 0.28);
+    width: calc(var(--tree) * 0.14);
+    height: calc(var(--tree) * 0.14);
+  }
+  .th-sign h1 {
+    display: grid;
+    padding: 0;
+    font-size: clamp(3.25rem, 4.9vw, 5.25rem);
+    background: none;
+  }
+  .th-sign h1 span {
+    width: fit-content;
+    white-space: nowrap;
+    padding: 0.1em 0.22em 0.17em;
+    background: var(--plank);
+  }
+  .th-sign h1 span + span {
+    margin: 0.09em 0 0 -0.12em;
+    background: #b98a5a;
+  }
+  .th-except {
+    top: 1.4rem;
+    left: calc(clamp(3.25rem, 4.9vw, 5.25rem) * 2);
+    font-size: 1.5rem;
+  }
+  .th-intro {
+    display: block;
+    max-width: 20rem;
+    margin-top: 1.1rem;
+    text-wrap: balance;
+    font-size: 1.0625rem;
+    line-height: 1.4;
+  }
+  .th-sill {
+    display: flex;
+    grid-area: sill;
+    align-self: end;
+    padding: 0 0 0.5rem;
+    font-size: 1rem;
+  }
+  .th-climb {
+    --lw: calc(var(--tree) * 0.29);
+    margin: -0.9rem 0 calc(var(--kid) * -0.85 - 3rem);
+  }
+  .th-trunk {
+    left: 0;
+    width: 100%;
+  }
+  .th-branches {
+    left: 11.5%;
+    width: 77%;
+    margin-bottom: -0.9rem;
+  }
+  .th-beam {
+    clip-path: polygon(43% 0, 57% 0, 78% 100%, 22% 100%);
+  }
+  .th-ladder {
+    inset-block: 0.75rem 3.6rem;
+  }
+  .th-carving {
+    right: 21%;
+    bottom: 40%;
+    left: auto;
+    color: #e6c6a4;
+    font-size: 0.875rem;
+  }
+  .th-hang {
+    left: calc(50% + var(--n) * var(--tree) * 0.14);
+  }
+  .th-moustache {
+    left: 66%;
+    width: 2.5rem;
+  }
+  .th-tags {
+    align-content: start;
+    gap: 0.25rem;
+    padding: 0;
+  }
+  .th-tags li button {
+    min-height: 3rem;
+    padding: 0.15rem 0.8rem;
+    font-size: 0.8125rem;
+  }
+  .th-tags li svg {
+    width: 5rem;
+    padding: 0.4rem;
+  }
+  .th-tags li b {
+    font-size: 1rem;
+  }
+  .th-owl,
+  .th-deeds {
+    grid-area: side;
+    align-self: start;
+    padding: 0;
+  }
+  .th-deeds {
+    align-self: end;
+    padding: 5.75rem 0 0.75rem;
+  }
+  .th-deeds button {
+    min-height: 3.25rem;
+    font-size: 1rem;
+  }
+  .th-owl button {
+    width: 4.75rem;
+  }
+  .th-owl p {
+    font-size: 0.9375rem;
+  }
+  .th-place {
+    margin: 0;
+  }
+  .th-ground {
+    padding: 0;
+  }
+  .th-owl,
+  .th-sill {
+    min-height: 0;
+  }
+  .th-name {
+    min-width: 5.5rem;
+    padding: 0.25rem 0.5rem 0.35rem;
+    font-size: 0.875rem;
+  }
+  .th-name small {
+    font-size: 0.75rem;
+  }
+  .th-visitor > .th-bubble {
+    max-width: 15rem;
+  }
+  .th-visitor > button {
+    grid-template-rows: auto minmax(3.7rem, auto);
+  }
+  .th-visitor[data-who="kevin"] .th-figure svg {
+    width: 100%;
+    margin-left: 0;
+  }
+  .th-bar {
+    padding: 0.75rem 0 0.9rem;
+  }
+  .th-bar p {
+    min-height: 3rem;
+    font-size: 1.125rem;
+  }
+  .th-small {
+    align-self: center;
+    justify-content: end;
+    padding: 0;
+    font-size: 0.8125rem;
+  }
+  .th-talk::before {
+    display: none;
+  }
+  .th-talk {
+    /* It takes the height that is there and never makes the stage higher. */
+    height: 0;
+    min-height: 100%;
+    align-content: end;
+    grid-template-rows: auto minmax(0, auto) auto;
+    padding: 0.75rem 0 1rem;
+  }
+  .th-talk ol {
+    max-height: none;
+    min-height: 0;
+  }
+}
+
+/* Under the grass */
+.th-after {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  overflow-x: clip;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2.5rem clamp(2rem, 6vw, 6rem);
+  padding: clamp(3rem, 7vw, 6rem) max(1.25rem, (100% - 72rem) / 2) 1rem;
+}
+.th-root {
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  left: 50%;
+  /* The roots end by themselves, a little under the prompt. */
+  width: max(100%, 90rem);
+  height: auto;
+  margin-left: calc(max(100%, 90rem) / -2);
+}
+.th-after h2 {
+  font-size: clamp(2.25rem, 5vw, 4.25rem);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+.th-after h3 {
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.th-after p {
+  margin-top: 0.35rem;
+  line-height: 1.5;
+}
+.th-parts {
+  display: grid;
+  gap: 1.75rem;
+}
+.th-parts li {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: 1.25rem;
+}
+.th-wire pre {
+  margin-block: 1.25rem;
+  overflow-x: auto;
+  padding: 1.25rem 1.5rem;
+  border-radius: 0.75rem;
+  font: 500 0.875rem/1.55 var(--font-mono);
+  color: var(--cream);
+  background: var(--prompt-bg);
+}
+@media (max-width: 18em) {
+  .th-parts li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .th-parts svg {
+    width: 5.5rem;
+  }
+}
+@media (min-width: 60em) {
+  .th-after {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  }
+  .th-after h2 {
+    grid-column: 1 / -1;
+  }
+  .th-parts li:nth-child(even) {
+    margin-left: 3.5rem;
+  }
+}
+
+/* In front of the roots. */
+.th .idea-prompt {
+  position: relative;
+}
+
+/* Movement */
+@media (prefers-reduced-motion: no-preference) {
+  .th-ladder > svg:first-child {
+    transition: transform 0.45s cubic-bezier(0.5, 0, 0.9, 0.7);
+  }
+  .th-rung {
+    transition:
+      transform 0.5s cubic-bezier(0.4, 0, 0.7, 1) calc((5 - var(--i)) * 0.04s),
+      opacity 0.12s linear calc(0.36s + (5 - var(--i)) * 0.04s);
+  }
+  .th-ladder[data-hangs] .th-rung {
+    transition:
+      transform 0.6s cubic-bezier(0.4, 0, 0.45, 1.35) calc(var(--i) * 0.05s),
+      opacity 0.05s linear calc(var(--i) * 0.05s);
+  }
+  .th-tags li button,
+  .th-name,
+  .th-face svg {
+    transition: translate 0.15s var(--ease);
+  }
+  .th-pops,
+  .th-bubble {
+    animation: th-pop 0.35s cubic-bezier(0.3, 1.6, 0.5, 1) backwards;
+  }
+  .th-bubble {
+    animation-name: th-up;
+    animation-timing-function: var(--ease);
+  }
+  .th-pops {
+    transform-origin: 0 68px;
+  }
+  .th-laughs {
+    animation: th-laugh 0.22s ease-in-out 5 alternate;
+  }
+  .th-nods {
+    animation: th-nod 0.28s ease-in-out 4 alternate;
+  }
+  .th-shakes {
+    animation: th-shake 0.2s ease-in-out 5 alternate;
+  }
+  .th-climbs {
+    transform-origin: 0 -60px;
+    animation: th-climb 0.24s ease-in-out infinite alternate;
+  }
+  .th-walks {
+    animation: th-walk 0.13s ease-in-out 4 alternate;
+  }
+  .th-dangles {
+    transform-origin: 0 -160px;
+    animation: th-dangle 0.9s ease-in-out infinite alternate;
+  }
+  .th-moustache {
+    animation: th-float 4.2s linear;
+  }
+  .th-moon[data-new] {
+    animation: th-night 1.6s ease-in-out;
+  }
+  .th-except {
+    animation: th-pop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) 0.8s backwards;
+  }
+  .th-drop[data-loose] {
+    animation: th-loose 4s ease-in-out 1s infinite;
+  }
+  .th[data-still] :is(.th-climbs, .th-dangles, .th-drop) {
+    animation: none;
+  }
+}
+@keyframes th-pop {
+  from {
+    transform: translateY(40%) scale(0.6);
+    opacity: 0;
+  }
+}
+@keyframes th-up {
+  from {
+    translate: 0 8px;
+    opacity: 0;
+  }
+}
+@keyframes th-laugh {
+  to {
+    transform: translateY(-7px);
+  }
+}
+@keyframes th-nod {
+  to {
+    transform: translateY(9px);
+  }
+}
+@keyframes th-shake {
+  from {
+    transform: translateX(-6px);
+  }
+  to {
+    transform: translateX(6px);
+  }
+}
+@keyframes th-climb {
+  from {
+    transform: rotate(-6deg) translateY(5px);
+  }
+  to {
+    transform: rotate(6deg) translateY(-3px);
+  }
+}
+@keyframes th-walk {
+  to {
+    transform: translateY(-8px) rotate(3deg);
+  }
+}
+@keyframes th-dangle {
+  from {
+    transform: rotate(-4deg);
+  }
+  to {
+    transform: rotate(4deg);
+  }
+}
+@keyframes th-float {
+  0% {
+    transform: translate(0, 0) rotate(-16deg);
+    opacity: 1;
+  }
+  20% {
+    transform: translate(2.2rem, 3.5rem) rotate(18deg);
+  }
+  40% {
+    transform: translate(-1.2rem, 8rem) rotate(-18deg);
+  }
+  60% {
+    transform: translate(2rem, 12rem) rotate(16deg);
+  }
+  80% {
+    transform: translate(-0.6rem, 16rem) rotate(-12deg);
+  }
+  94% {
+    transform: translate(0.6rem, 19rem) rotate(0);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(0.6rem, 19rem);
+    opacity: 0;
+  }
+}
+@keyframes th-night {
+  45% {
+    translate: 0 -120vh;
+    animation-timing-function: step-end;
+  }
+  46% {
+    translate: 0 90vh;
+    animation-timing-function: ease-out;
+  }
+}
+@keyframes th-loose {
+  0%,
+  88%,
+  100% {
+    translate: 0;
+  }
+  91%,
+  97% {
+    translate: 0 4px;
+  }
+  94% {
+    translate: 0 -2px;
+  }
+}

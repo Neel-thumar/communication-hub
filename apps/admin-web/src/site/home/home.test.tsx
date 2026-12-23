@@ -26,7 +26,7 @@ describe("home page", () => {
       screen.getAllByRole("link", { name })[0]?.getAttribute("href");
     expect(href(/Sign in/)).toBe("/login");
     expect(href(/llms\.txt/)).toBe("/llms.txt");
-    for (const path of ["guide", "api", "agents", "ideas"])
+    for (const path of ["guide", "api", "agents"])
       expect(container.querySelector(`a[href="/docs/${path}"]`)).toBeTruthy();
 
     // Old links to these places are out there, and the page links to itself.

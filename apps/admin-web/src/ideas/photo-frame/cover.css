@@ -1,0 +1,15 @@
+/* The still for the gallery card. On hover she gets the frame straightened. */
+.pf-cover-frame {
+  rotate: 4deg;
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pf-cover-frame {
+    transition: rotate 0.35s cubic-bezier(0.3, 1.6, 0.5, 1);
+  }
+}
+.idea-card:hover .pf-cover-frame,
+.idea-card:focus-visible .pf-cover-frame {
+  rotate: 0deg;
+}

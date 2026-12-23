@@ -74,7 +74,7 @@ Purpose: Reusable UI building blocks and the app shell.
 
 ### PresetCards.tsx, PairingBox.tsx, ConnectDeviceDialog.tsx
 
-- Does: `PresetCards` (phone, laptop, tablet, server, script: suggested name, permissions, lifetime; a radio group). `PairingBox` makes a code with the preset's scopes/ttl and shows it with a countdown and the link `/linkwell-chat#pair=CODE`. `ConnectDeviceDialog` wraps them; "Issue a token instead" is under Advanced.
+- Does: `PresetCards` (phone, laptop, tablet, server, script: suggested name, permissions, lifetime; a radio group). `PairingBox` makes a code with the preset's scopes/ttl and shows it with a countdown and the link `/linkwell-chat#pair=CODE`; scripts and servers are told to swap the code themselves (`/docs#step-2`), because opening the link spends it. `ConnectDeviceDialog` wraps them; "Issue a token instead" is under Advanced.
 - Needs: `lib/presets.ts`. Careful: the code is only held in component state, never stored.
 
 ### QrCode.tsx

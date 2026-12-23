@@ -1,0 +1,1540 @@
+/* The docs only (loaded with DocsApp). Lime marks the message text and nothing
+   else. Dark blocks are what you send, light ones what comes back. */
+@font-face {
+  font-family: "Bricolage";
+  src: url("../site/home/fonts/bricolage-grotesque.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+.docs {
+  --bg: #f8f5ec;
+  --panel: #ede8da;
+  --ink: #14130f;
+  --muted: #55513f;
+  --line: #14130f2b;
+  --msg: #d4ff3a;
+  --head: 3.75rem;
+  --measure: 42rem;
+  min-height: 100svh;
+  font-family: "Bricolage", var(--font-sans);
+  font-optical-sizing: auto;
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  overflow-wrap: break-word;
+  color: var(--ink);
+  background: var(--bg);
+}
+.docs :focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+.docs main:focus {
+  outline: none;
+}
+.docs [id] {
+  scroll-margin-top: calc(var(--head) + 1.25rem);
+}
+.docs .d-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.docs .d-skip {
+  position: absolute;
+  z-index: 60;
+  top: -6rem;
+  left: 1rem;
+  padding: 0.6rem 1rem;
+  color: var(--bg);
+  background: var(--ink);
+}
+.docs .d-skip:focus {
+  top: 0.4rem;
+}
+
+/* ---- Header ---- */
+.d-head {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  display: flex;
+  min-height: var(--head);
+  align-items: center;
+  gap: 0.25rem;
+  /* Its left edge is the menu's, also on wide screens. */
+  padding: 0 max(min(3vw, 2rem), min(3vw, 2rem) + (100vw - 82rem) / 2);
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+.d-head a,
+.d-head button {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  padding: 0 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.d-head .d-logo {
+  font-size: 1.3rem;
+  font-weight: 750;
+  letter-spacing: -0.03em;
+}
+.d-head .d-head-docs {
+  color: var(--muted);
+}
+.d-head a:hover,
+.d-menu-open:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+.d-head .d-find-open {
+  gap: 1rem;
+  min-width: 11rem;
+  margin-inline: auto 0.5rem;
+  justify-content: space-between;
+  color: var(--muted);
+  background: var(--panel);
+  border-radius: 0.6rem;
+}
+.d-find-open:hover {
+  color: var(--ink);
+}
+.d-find-open kbd {
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+}
+.d-head .d-menu-open {
+  display: none;
+}
+
+/* ---- Page frame ---- */
+.d-body {
+  display: grid;
+  grid-template-columns: 16.5rem minmax(0, 1fr);
+  max-width: 82rem;
+  margin-inline: auto;
+}
+.d-body > aside {
+  position: sticky;
+  top: var(--head);
+  align-self: start;
+  max-height: calc(100vh - var(--head));
+  overflow-y: auto;
+  padding: 1.75rem 0.5rem 2rem clamp(1rem, 3vw, 2rem);
+  font-size: 1rem;
+  line-height: 1.35;
+}
+.d-body > main {
+  min-width: 0;
+  max-width: 62rem;
+  padding: 1.75rem clamp(1rem, 3vw, 2rem) 8rem clamp(1rem, 4vw, 3.5rem);
+}
+.d-menu-group + .d-menu-group {
+  margin-top: 1.25rem;
+}
+.d-menu-group > p {
+  padding: 0 0.75rem 0.25rem;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.d-menu-group a {
+  display: block;
+  padding: 0.35rem 0.75rem;
+  border-radius: 0.5rem;
+}
+.d-menu-group a:hover {
+  background: var(--panel);
+}
+.d-menu-group > ul > li > a[aria-current] {
+  font-weight: 700;
+  background: var(--panel);
+}
+.d-menu-sections {
+  margin: 0.25rem 0 0.75rem 0.75rem;
+}
+.d-menu-sections a {
+  padding-block: 0.25rem;
+  font-size: 0.95rem;
+  color: var(--muted);
+}
+.d-menu-sections a[aria-current] {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.3em;
+}
+.d-menu-more {
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+.d-phone-only {
+  display: none;
+}
+
+/* ---- Reading ---- */
+.d-body h1 {
+  font-size: clamp(2.25rem, 4.5vw, 3.25rem);
+  font-weight: 750;
+  line-height: 1;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+.d-body h2 {
+  font-size: clamp(1.6rem, 2.6vw, 2rem);
+  font-weight: 700;
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+.d-body h2 a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.15em;
+}
+.d-body h3 {
+  margin-top: 2rem;
+  font-size: 1.2rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.d-body main > section {
+  margin-top: 4.5rem;
+}
+.d-body main > .d-try + section {
+  margin-top: 2.25rem;
+}
+.d-body main > section > * + * {
+  margin-top: 1rem;
+}
+.d-body main > section > h2 + * {
+  margin-top: 1.1rem;
+}
+.d-body main > .d-lead + section:not([class]) {
+  margin-top: 2.75rem;
+}
+.d-body main > section > h3 {
+  margin-top: 1.9rem;
+}
+.d-body main > section > h2 + h3 {
+  margin-top: 1.2rem;
+}
+.d-body main > section > h3 + * {
+  margin-top: 0.4rem;
+}
+.d-body main > section > :is(p, ol, ul, dl, .d-note) {
+  max-width: var(--measure);
+}
+.d-lead {
+  max-width: 45rem;
+  margin-top: 0.9rem;
+  font-size: 1.2rem;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.d-body main :is(p, li, dd, dt, td) a {
+  color: var(--ink);
+  font-weight: 550;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+.d-body main :is(p, li, dd, dt, td) a:hover {
+  text-decoration-thickness: 2px;
+}
+.d-body b,
+.d-body strong {
+  font-weight: 700;
+}
+.d-body main > section > :is(ol, ul):not([class]) {
+  padding-left: 1.6rem;
+}
+.d-body main > section > ol:not([class]) {
+  list-style: decimal;
+}
+.d-body main > section > ul:not([class]) {
+  list-style: disc;
+}
+.d-body main > section > :is(ol, ul):not([class]) > li {
+  padding-left: 0.35rem;
+}
+.d-body main > section > :is(ol, ul):not([class]) > li + li {
+  margin-top: 0.5rem;
+}
+.docs code {
+  font-family: var(--font-mono);
+}
+.d-body :is(p, li, dd, dt, h3) > code {
+  padding: 0.1em 0.3em;
+  font-size: 0.88em;
+  overflow-wrap: anywhere;
+  background: var(--panel);
+  border-radius: 0.3em;
+}
+.d-note {
+  padding: 0.9rem 1.1rem;
+  background: var(--panel);
+  border-radius: 0.75rem;
+}
+.d-says {
+  display: inline-block;
+  padding: 0.15em 0.6em;
+  color: var(--ink);
+  background: var(--msg);
+  border-radius: 1em 1em 1em 0.25em;
+}
+
+/* ---- Code: dark is sent, light comes back ---- */
+.d-code,
+.d-answer {
+  overflow: hidden;
+  border-radius: 0.75rem;
+}
+.d-code {
+  color: var(--bg);
+  background: var(--ink);
+}
+.d-answer {
+  background: var(--panel);
+}
+.d-body main > section:not(.d-try) > .d-code + .d-answer {
+  margin-top: 0.5rem;
+}
+.d-code-bar {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0 0.5rem 0 1.1rem;
+  font-size: 0.95rem;
+}
+.d-code :is(.d-code-bar > span, .d-code-label) {
+  color: #cdc8b8;
+}
+.d-code-label {
+  padding: 0.15rem 1.1rem 0;
+  font-size: 0.95rem;
+}
+.d-code [role="tablist"] {
+  display: flex;
+  margin-left: -0.6rem;
+}
+.d-code [role="tab"],
+.d-copy {
+  min-height: 2.75rem;
+  padding: 0 0.6rem;
+  font-weight: 600;
+  color: #cdc8b8;
+}
+.d-code [role="tab"][aria-selected="true"] {
+  color: var(--bg);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.45em;
+}
+.d-code button:hover {
+  color: var(--bg);
+}
+.d-code :focus-visible {
+  outline-color: var(--bg);
+  outline-offset: -3px;
+}
+.d-body pre {
+  overflow-x: auto;
+  padding: 0.5rem 1.1rem 1.1rem;
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  line-height: 1.55;
+  tab-size: 2;
+}
+.d-body pre code {
+  display: inline-block;
+  min-width: 100%;
+}
+.d-body pre mark {
+  color: var(--msg);
+  background: none;
+}
+.d-answer pre mark {
+  margin-inline: -0.2em;
+  padding: 0.1em 0.2em;
+  color: var(--ink);
+  background: var(--msg);
+  border-radius: 0.2em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.d-body pre strong {
+  padding: 0.05em 0.2em;
+  border-radius: 0.25em;
+  outline: 1.5px dashed currentColor;
+}
+.d-wrap pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.d-wrap pre code {
+  display: block;
+}
+
+/* ---- /docs: the pretend hub ---- */
+.d-try {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 17rem;
+  grid-template-rows: auto auto auto auto minmax(3.25rem, auto);
+  grid-template-areas:
+    "title title"
+    "form phone"
+    "request phone"
+    "answer phone"
+    "next next";
+  gap: 0.6rem;
+}
+.d-body main > .d-try {
+  margin-top: 1.5rem;
+}
+.d-body main > .d-try > * {
+  max-width: none;
+  margin-top: 0;
+}
+.d-try-title {
+  grid-area: title;
+  color: var(--muted);
+}
+.d-try-title b {
+  color: var(--ink);
+}
+.d-try-form {
+  grid-area: form;
+  display: flex;
+  align-items: flex-end;
+  gap: 0.6rem;
+}
+.d-agent {
+  flex: none;
+  width: 3.75rem;
+  height: auto;
+}
+.d-try-form label {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.95rem;
+  color: var(--muted);
+}
+.d-try-form textarea {
+  display: block;
+  width: 100%;
+  min-height: 3rem;
+  max-height: 9rem;
+  resize: none;
+  field-sizing: content;
+  padding: 0.7rem 0.9rem;
+  line-height: 1.35;
+  font-size: 1.0625rem;
+  color: var(--ink);
+  background: var(--msg);
+  border-radius: 1.15em 1.15em 1.15em 0.25em;
+}
+.d-button {
+  min-height: 3rem;
+  padding: 0 1.6rem;
+  font-weight: 700;
+  color: var(--bg);
+  background: var(--ink);
+  border-radius: 0.6rem;
+}
+.d-button:hover {
+  background: #3a372c;
+}
+.d-try-request {
+  grid-area: request;
+}
+.d-try-answer {
+  grid-area: answer;
+  min-height: 17.9rem;
+}
+.d-try-answer[data-empty] {
+  color: var(--muted);
+}
+.d-phone {
+  grid-area: phone;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0.6rem;
+  color: var(--bg);
+  background: #2b2f38;
+  border-radius: 1.75rem;
+}
+.d-phone > p {
+  padding: 0.5rem 0.75rem 0.7rem;
+  font-size: 0.95rem;
+  color: #d5d8de;
+}
+.d-phone > p b {
+  color: var(--bg);
+}
+.d-phone-chat {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.9rem;
+  color: var(--ink);
+  background: var(--bg);
+  border-radius: 1.2rem;
+}
+.d-phone-empty {
+  color: var(--muted);
+}
+.d-bubble + .d-bubble {
+  margin-top: 0.8rem;
+}
+.d-bubble > span {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.d-bubble > p {
+  width: fit-content;
+  padding: 0.55rem 0.8rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  background: var(--msg);
+  border-radius: 1.15em 1.15em 1.15em 0.25em;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .d-bubble {
+    animation: d-arrive 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  @keyframes d-arrive {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+  }
+}
+.d-try-next {
+  grid-area: next;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.25rem;
+}
+.d-try-next > p {
+  font-weight: 600;
+}
+.d-try .d-code-bar {
+  min-height: 2.25rem;
+}
+.d-try pre {
+  padding: 0 1.1rem 0.8rem;
+  line-height: 1.5;
+}
+.d-quiet {
+  min-height: 2.75rem;
+  padding: 0.4rem 1rem;
+  font-weight: 650;
+  text-align: left;
+  border: 1.5px solid var(--ink);
+  border-radius: 0.6rem;
+}
+.d-quiet:hover {
+  background: var(--panel);
+}
+
+/* ---- /docs: the steps ---- */
+.d-entries > li {
+  display: grid;
+  grid-template-columns: 10rem minmax(0, 1fr) auto;
+  gap: 0.25rem 1.25rem;
+  padding: 0.8rem 0;
+  border-top: 1px solid var(--line);
+}
+.d-entries > li:last-child {
+  border-bottom: 1px solid var(--line);
+}
+.d-body main > section > .d-entries {
+  max-width: 50rem;
+}
+.d-causes > div {
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--line);
+}
+.d-causes dt {
+  font-weight: 700;
+}
+.d-causes dt span {
+  margin-left: 0.4rem;
+}
+.d-body main .d-next {
+  margin-top: 2rem;
+}
+.d-body main .d-next a {
+  display: inline-flex;
+  min-height: 3rem;
+  align-items: center;
+  padding: 0.5rem 1.4rem;
+  font-weight: 700;
+  color: var(--bg);
+  text-decoration: none;
+  background: var(--ink);
+  border-radius: 0.6rem;
+}
+.d-body main .d-next a:hover {
+  background: #3a372c;
+}
+
+/* Device, token, channel: the token stands between the two, as in a request. */
+.d-three {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.25fr;
+  gap: 1rem 1.5rem;
+  max-width: 50rem;
+  padding: 1.25rem 1.4rem;
+  background: var(--panel);
+  border-radius: 0.75rem;
+}
+.d-body main > section > .d-three {
+  margin-block: 1.5rem;
+}
+.d-three > div {
+  display: grid;
+  grid-template-rows: 4.5rem auto auto;
+  align-items: end;
+}
+.d-three b {
+  margin-top: 0.6rem;
+}
+.d-three span {
+  align-self: start;
+  font-size: 0.95rem;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.d-three-token > i {
+  width: fit-content;
+  padding: 0.55rem 0.9rem 0.55rem 1.9rem;
+  font: 600 0.95rem var(--font-mono);
+  color: var(--bg);
+  background:
+    radial-gradient(circle at 1.05rem 50%, var(--panel) 0.24rem, #0000 0.27rem),
+    var(--ink);
+  border-radius: 0.5rem;
+}
+.d-three-channel > div {
+  display: grid;
+  height: 4.5rem;
+  align-content: end;
+  gap: 0.35rem;
+  padding: 0.6rem;
+  background: var(--bg);
+  border-radius: 0.75rem;
+}
+.d-three-channel i {
+  width: 45%;
+  height: 0.7rem;
+  background: #14130f24;
+  border-radius: 0.5rem 0.5rem 0.5rem 0.1rem;
+}
+.d-three-channel i:nth-child(2) {
+  width: 30%;
+}
+.d-three-channel i:last-child {
+  width: 70%;
+  background: var(--msg);
+}
+.d-back {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.5rem 1rem;
+  max-width: var(--measure);
+  padding: 1.25rem 1.4rem;
+  background: var(--panel);
+  border-radius: 0.75rem;
+}
+.d-body main > section > .d-back {
+  margin-block: 1.5rem;
+}
+.d-back .d-agent {
+  align-self: end;
+}
+.d-back > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+}
+.d-back :is(.d-back-ask, .d-back-reply, button) {
+  width: fit-content;
+  max-width: 100%;
+  min-height: 2.75rem;
+  padding: 0.55rem 1rem;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+  background: var(--msg);
+  border-radius: 1.15em 1.15em 1.15em 0.25em;
+}
+.d-back :is(.d-back-reply, button) {
+  justify-self: end;
+  border-radius: 1.15em 1.15em 0.25em 1.15em;
+}
+.d-back button {
+  font-weight: 650;
+  background: none;
+  outline: 1.5px dashed var(--ink);
+  outline-offset: -1.5px;
+}
+.d-back button:hover {
+  background: var(--bg);
+}
+.d-back button:focus-visible {
+  outline: 3px solid var(--ink);
+}
+.d-back figcaption {
+  grid-column: 1 / -1;
+  font-size: 0.95rem;
+  color: var(--muted);
+}
+
+/* ---- /docs/read: the channel beside the answer ---- */
+.d-toy {
+  display: grid;
+  gap: 0.6rem;
+}
+.d-body main > .d-toy {
+  margin-top: 1.5rem;
+}
+.d-body main > .d-toy > * {
+  max-width: none;
+  margin-top: 0;
+}
+.d-body main > .d-after {
+  max-width: var(--measure);
+  margin-top: 1rem;
+}
+.d-body main > :is(.d-toy, .d-after) + section {
+  margin-top: 3rem;
+}
+.d-read {
+  grid-template-columns: minmax(0, 19rem) minmax(0, 1fr);
+  grid-template-rows: auto 24rem auto;
+}
+.d-toy > :is(.d-try-title, .d-try-next) {
+  grid-area: auto / 1 / auto / -1;
+}
+.d-read-channel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  border: 1.5px solid var(--ink);
+  border-radius: 0.75rem;
+}
+.d-read :is(.d-read-channel, .d-answer) > p {
+  padding: 0.6rem 1.1rem 0;
+  font-size: 0.95rem;
+  color: var(--muted);
+}
+.d-read :is(.d-read-channel, .d-answer) > p b {
+  margin-right: 0.35rem;
+  color: var(--ink);
+}
+.d-read-channel > ol {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.6rem 1.1rem 1rem;
+}
+.d-read-channel :focus-visible {
+  outline-offset: -4px;
+}
+.d-read-channel li + li {
+  margin-top: 0.7rem;
+}
+.d-read-channel li > span {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.d-read-channel li > p {
+  width: fit-content;
+  padding: 0.45rem 0.75rem;
+  line-height: 1.35;
+  background: var(--panel);
+  border-radius: 1.15em 1.15em 1.15em 0.25em;
+}
+.d-read-channel li[data-new] > p {
+  background: var(--msg);
+}
+/* Everything above this line has been read. */
+.d-read-channel li > b {
+  display: block;
+  margin-top: 0.7rem;
+  padding-top: 0.2rem;
+  font-size: 0.9rem;
+  border-top: 2px solid var(--ink);
+}
+.d-read-answer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  min-height: 0;
+}
+.d-read-answer pre {
+  padding: 0.8rem 1.1rem;
+}
+.d-read-answer .d-answer {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.d-read-answer li {
+  padding: 0.6rem 1.1rem 0;
+}
+.d-read-answer li code {
+  display: block;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.d-read-answer mark {
+  padding: 0.1em 0.2em;
+  color: var(--ink);
+  background: var(--msg);
+  border-radius: 0.2em;
+}
+.d-read-answer li span {
+  display: inline-block;
+  margin: 0.2rem 0.6rem 0 0;
+  padding: 0 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  border: 1.5px solid var(--ink);
+  border-radius: 0.4rem;
+}
+.d-read-next > p {
+  flex-basis: 100%;
+  min-height: 3.2em;
+}
+
+.d-body .d-read-answer li > code {
+  padding: 0;
+  background: none;
+}
+
+/* ---- Tables: blocks on phones ---- */
+.d-table {
+  width: 100%;
+  max-width: 54rem;
+  border-collapse: collapse;
+}
+.d-table :is(th, td) {
+  padding: 0.7rem 1.25rem 0.7rem 0;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+}
+.d-table thead th {
+  padding-block: 0 0.4rem;
+  font-size: 0.95rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+.d-table tbody th {
+  font-weight: 650;
+}
+.d-table code {
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+.d-table th > code {
+  white-space: nowrap;
+}
+
+/* ---- /docs/access: the four checks ---- */
+.d-body main > .d-checks,
+.d-body main > .d-checks > ol {
+  max-width: 54rem;
+}
+.d-checks-list {
+  counter-reset: check;
+}
+.d-checks li {
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1.1fr) minmax(0, 1fr) 6rem;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  padding: 0.7rem 0;
+  border-top: 1px solid var(--line);
+  counter-increment: check;
+}
+.d-checks li::before {
+  content: counter(check);
+  display: grid;
+  width: 2.25rem;
+  height: 2.25rem;
+  place-items: center;
+  font-weight: 700;
+  border: 1.5px solid var(--ink);
+  border-radius: 50%;
+}
+.d-checks li[data-state="passed"]::before {
+  color: var(--bg);
+  background: var(--ink);
+}
+.d-checks li[data-state="stopped"]::before {
+  content: "×" / "stopped here";
+  font-size: 1.4rem;
+}
+.d-checks li[data-state="never"]::before {
+  color: var(--muted);
+  border-style: dashed;
+}
+.d-checks li[data-state="never"] > div > * {
+  color: var(--muted);
+}
+.d-checks li > div > * {
+  display: block;
+}
+.d-checks li > div > span,
+.d-checks li > p {
+  font-size: 0.95rem;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.d-checks li[data-state="stopped"] > p {
+  color: var(--ink);
+}
+.d-checks li > button {
+  text-align: center;
+}
+.d-checks button[aria-pressed="true"] {
+  color: var(--bg);
+  background: var(--ink);
+}
+.d-checks pre {
+  min-height: 4.9rem;
+  padding: 0.9rem 1.1rem;
+}
+
+/* ---- /docs/live: when do you know? ---- */
+.d-wait > input {
+  width: 100%;
+  min-height: 2.75rem;
+  accent-color: var(--ink);
+  cursor: pointer;
+}
+.d-wait > input,
+.d-wait-list {
+  max-width: 54rem !important;
+}
+.d-wait li {
+  padding: 0.7rem 0 0.9rem;
+  border-top: 1px solid var(--line);
+}
+.d-wait li > p {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+}
+.d-wait-line {
+  position: relative;
+  height: 1.5rem;
+  margin: 0.5rem 0.6rem 0;
+  background: linear-gradient(var(--line), var(--line)) 0 50% / 100% 2px
+    no-repeat;
+}
+.d-wait-line > * {
+  position: absolute;
+  top: 50%;
+}
+.d-wait-line > s {
+  left: 0;
+  height: 4px;
+  margin-top: -2px;
+  background: var(--ink);
+}
+.d-wait i {
+  width: 4px;
+  height: 1.1rem;
+  margin: -0.55rem 0 0 -2px;
+  background: var(--ink);
+}
+/* The message itself is the lime dot. */
+.d-wait u {
+  width: 1rem;
+  height: 1rem;
+  margin: -0.5rem 0 0 -0.5rem;
+  background: var(--msg);
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+}
+.d-wait :is(.d-wait-line, .d-wait-key) b {
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: -0.75rem 0 0 -0.75rem;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+}
+.d-wait-key span > :first-child {
+  margin: 0 !important;
+}
+.d-wait-key {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  font-size: 0.95rem;
+  color: var(--muted);
+}
+.d-wait-key > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-right: 1rem;
+}
+
+/* ---- /docs/encryption: write, stored, opened ---- */
+.d-seal {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.d-seal > .d-try-title {
+  grid-column: 1 / -1;
+}
+.d-seal > :not(.d-try-title) {
+  display: flex;
+  min-height: 15rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 1rem 1.1rem 1.1rem;
+  border-radius: 0.75rem;
+}
+.d-seal-write,
+.d-seal-phone {
+  border: 1.5px solid var(--ink);
+}
+.d-seal textarea,
+.d-seal mark {
+  padding: 0.6rem 0.9rem;
+  line-height: 1.35;
+  color: var(--ink);
+  background: var(--msg);
+  border-radius: 1.15em 1.15em 1.15em 0.25em;
+}
+.d-seal textarea {
+  width: 100%;
+  min-height: 4.5rem;
+  max-height: 10rem;
+  resize: none;
+  field-sizing: content;
+}
+.d-seal-hub {
+  color: var(--bg);
+  background: var(--ink);
+}
+.d-seal-hub code {
+  flex: 1;
+  height: 6rem;
+  overflow-y: auto;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.d-seal-hub span {
+  font-size: 0.95rem;
+  line-height: 1.4;
+  color: #cdc8b8;
+}
+.d-seal-phone > [role="status"] {
+  flex: 1;
+  width: 100%;
+  max-height: 9rem;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+.d-seal mark {
+  display: inline-block;
+  max-width: 100%;
+  white-space: pre-wrap;
+}
+
+/* ---- /docs/api: one line per call ---- */
+.d-narrow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin-top: 1.5rem;
+}
+.d-narrow label {
+  font-weight: 700;
+}
+.d-narrow input {
+  flex: 0 1 22rem;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0 0.9rem;
+  border: 1.5px solid var(--ink);
+  border-radius: 0.6rem;
+}
+.d-narrow input::placeholder {
+  color: var(--muted);
+}
+.d-narrow p {
+  color: var(--muted);
+}
+.d-body main > .d-index {
+  margin-top: 2.5rem;
+}
+.d-body main > .d-index > * + * {
+  margin-top: 0.2rem;
+}
+.d-body main > .d-index > .d-calls {
+  max-width: none;
+  margin-top: 0.7rem;
+}
+.d-calls a {
+  display: grid;
+  grid-template-columns: 3.9rem minmax(0, 1.25fr) minmax(0, 1fr) 9rem;
+  align-items: baseline;
+  gap: 0.1rem 0.75rem;
+  min-height: 2.75rem;
+  padding: 0.55rem 0.5rem;
+  border-top: 1px solid var(--line);
+}
+.d-body main .d-calls a {
+  font-weight: 400;
+  text-decoration: none;
+}
+.d-calls a:hover {
+  background: var(--panel);
+}
+.d-calls b {
+  font: 700 0.85rem var(--font-mono);
+}
+.d-calls code {
+  font-size: 0.9rem;
+  line-height: 1.45;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.d-calls i {
+  font-size: 0.9rem;
+  font-style: normal;
+  line-height: 1.35;
+  color: var(--muted);
+}
+
+/* ---- One group of calls ---- */
+.d-values {
+  max-width: 45rem;
+  margin-top: 0.6rem;
+}
+.d-body main > .d-values + section {
+  margin-top: 2.75rem;
+}
+.d-back-link a {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+}
+.d-body main > section > .d-request-line {
+  max-width: none;
+}
+.d-body .d-request-line > code {
+  display: block;
+  padding: 0;
+  font-size: 1.05rem;
+  background: none;
+}
+.d-body main > section > .d-fields {
+  max-width: 54rem;
+}
+.d-fields h3 {
+  margin-top: 0;
+  font-size: 1.0625rem;
+}
+.d-fields dl > div {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 1fr);
+  gap: 0 1rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--line);
+}
+.d-fields dl {
+  margin-top: 0.3rem;
+}
+.d-fields dt b {
+  margin-left: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+.d-fields dd > span {
+  display: block;
+  font-size: 0.975rem;
+  color: var(--muted);
+}
+
+/* ---- /docs/errors ---- */
+.d-jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 1.2rem;
+}
+.d-body main .d-jump a {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  padding: 0 0.9rem;
+  font-weight: 650;
+  text-decoration: none;
+  background: var(--panel);
+  border-radius: 0.6rem;
+}
+.d-body main .d-jump a:hover {
+  text-decoration: underline;
+}
+.d-body main > .d-jump ~ section {
+  margin-top: 3rem;
+}
+.d-body main > section > .d-errors {
+  max-width: 54rem;
+}
+.d-errors > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.2rem 2rem;
+}
+.d-errors dt {
+  grid-column: 1 / -1;
+}
+.d-errors dd ol {
+  padding-left: 1.4rem;
+  list-style: decimal;
+}
+.d-errors > :target {
+  margin-inline: -0.75rem;
+  padding-inline: 0.75rem;
+  background: var(--panel);
+}
+
+/* ---- Find ---- */
+.d-find {
+  width: min(40rem, 100vw - 2rem);
+  max-width: none;
+  max-height: min(36rem, 100dvh - 2rem);
+  margin: 4.5rem auto auto;
+  padding: 0;
+  overflow: hidden;
+  color: var(--ink);
+  background: var(--bg);
+  border-radius: 1rem;
+}
+.d-find[open] {
+  display: flex;
+}
+.d-find::backdrop {
+  background: #14130f8c;
+}
+.d-find-box {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+}
+.d-find-top {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.75rem;
+}
+.d-find-top input {
+  flex: 1;
+  min-width: 0;
+  min-height: 3rem;
+  padding: 0 0.9rem;
+  font-size: 1.0625rem;
+  background: var(--panel);
+  border-radius: 0.6rem;
+}
+.d-find-top input::placeholder {
+  color: var(--muted);
+}
+.d-find-top button {
+  min-height: 3rem;
+  padding: 0 0.75rem;
+  font-weight: 600;
+}
+.d-find ul {
+  overflow-y: auto;
+  padding: 0 0.75rem 0.75rem;
+}
+.d-find li a {
+  display: block;
+  padding: 0.6rem 0.9rem;
+  border-radius: 0.6rem;
+}
+.d-find li a:is(:hover, :focus-visible) {
+  background: var(--panel);
+}
+.d-find li b {
+  display: block;
+  font-weight: 650;
+}
+.d-find li span,
+.d-find-none {
+  color: var(--muted);
+}
+.d-find-none {
+  padding: 0.25rem 0.9rem 0.5rem;
+}
+
+/* ---- Narrow screens; em, so very large text gets it too ---- */
+@media (max-width: 60em) {
+  .d-body {
+    display: block;
+  }
+  .d-body > main {
+    padding-top: 1.25rem;
+  }
+  .d-head {
+    padding: 0 0.25rem 0 clamp(1rem, 3vw, 2rem);
+  }
+  .d-head .d-logo {
+    padding-left: 0;
+  }
+  .d-head .d-menu-open {
+    display: flex;
+  }
+  .d-head .d-head-docs {
+    display: none;
+  }
+  .d-find-open kbd {
+    display: none;
+  }
+  .d-head .d-find-open {
+    min-width: 6rem;
+    margin-right: 0;
+  }
+  .d-body > aside {
+    display: none;
+    position: fixed;
+    inset: var(--head) 0 0;
+    z-index: 40;
+    max-height: none;
+    padding: 1rem 0.5rem 4rem;
+    background: var(--bg);
+  }
+  .d-body > aside[data-open] {
+    display: block;
+  }
+  .d-menu-group a {
+    display: flex;
+    min-height: 2.75rem;
+    align-items: center;
+  }
+}
+@media (max-width: 45em) {
+  .d-head-link {
+    display: none !important;
+  }
+  .d-phone-only {
+    display: block;
+  }
+  .d-lead {
+    font-size: 1.0625rem;
+  }
+  .d-body main > section {
+    margin-top: 3.5rem;
+  }
+  .d-try {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "title" "form" "phone" "next" "request" "answer";
+    grid-template-rows: none;
+  }
+  .d-calls a {
+    grid-template-columns: 3.9rem minmax(0, 1fr);
+  }
+  .d-errors > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .d-calls a > :is(span, i) {
+    grid-column: 2;
+  }
+  .d-fields dl > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .d-narrow input {
+    flex: 1 1 100%;
+  }
+  .d-table thead {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .d-table,
+  .d-table :is(tbody, tr, th, td) {
+    display: block;
+  }
+  .d-table th > code {
+    white-space: normal;
+  }
+  .d-errors dd + dd {
+    margin-top: 0.35rem;
+  }
+  .d-table tbody :is(th, td) {
+    padding: 0;
+    border: 0;
+  }
+  .d-table td:empty {
+    display: none;
+  }
+  .d-table tbody tr {
+    padding: 0.7rem 0;
+    border-top: 1px solid var(--line);
+  }
+  .d-checks li {
+    grid-template-columns: 2.25rem minmax(0, 1fr) 5.5rem;
+  }
+  .d-checks li > p {
+    grid-column: 2 / -1;
+    grid-row: 2;
+  }
+  .d-checks pre {
+    min-height: 7.5rem;
+  }
+  .d-seal {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .d-seal > :not(.d-try-title) {
+    min-height: 0;
+  }
+  .d-seal-phone > [role="status"] {
+    min-height: 5rem;
+  }
+  /* Channel, ask, answer, what it means, then the rest. */
+  .d-read {
+    display: flex;
+    flex-direction: column;
+  }
+  .d-read-channel {
+    height: 15rem;
+  }
+  .d-read-next {
+    display: contents;
+  }
+  .d-read > .d-read-answer {
+    order: 2;
+    height: 19rem;
+  }
+  .d-read-next > .d-button {
+    order: 1;
+  }
+  .d-read-next > p {
+    order: 3;
+    min-height: 8em;
+    scroll-margin-bottom: 1rem;
+  }
+  .d-read-next > .d-quiet {
+    order: 4;
+  }
+  .d-try-form {
+    flex-wrap: wrap;
+  }
+  .d-try-form .d-agent {
+    display: none;
+  }
+  .d-try-form label {
+    flex-basis: 100%;
+  }
+  .d-try-form .d-button {
+    flex: 1;
+  }
+  .d-try-next {
+    min-height: 8.4rem;
+    align-content: flex-start;
+  }
+  .d-phone {
+    height: 10.5rem;
+    border-radius: 1.4rem;
+  }
+  .d-three {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .d-three > div {
+    grid-template-rows: auto;
+    grid-template-columns: 7rem minmax(0, 1fr);
+    column-gap: 1rem;
+    align-items: start;
+  }
+  .d-three > div > :first-child {
+    grid-row: 1 / 3;
+    align-self: center;
+  }
+  .d-three-token > i {
+    padding-right: 0.5rem;
+    font-size: 0.85rem;
+  }
+  .d-three b {
+    margin-top: 0;
+  }
+  .d-entries > li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .d-entries > li > a {
+    display: flex;
+    min-height: 2.75rem;
+    align-items: center;
+    width: fit-content;
+  }
+}
+/* Very large text on a phone: the bar may take two lines, so it scrolls away. */
+@media (max-width: 18em) {
+  .d-head {
+    position: static;
+    flex-wrap: wrap;
+  }
+  .d-head .d-find-open {
+    margin-left: 0;
+  }
+  .d-code-bar {
+    flex-wrap: wrap;
+  }
+  .d-code [role="tablist"] {
+    flex-wrap: wrap;
+  }
+  .d-body > aside {
+    position: static;
+  }
+}
+.d-body main .d-entries > li > a {
+  white-space: nowrap;
+}
+
+@media print {
+  .d-head,
+  .d-body > aside,
+  .d-try,
+  .d-toy button,
+  .d-toy input,
+  .d-copy {
+    display: none !important;
+  }
+  .d-body {
+    display: block;
+  }
+  .d-body pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .d-code,
+  .d-body pre mark {
+    color: var(--ink);
+    background: none;
+  }
+  .d-code {
+    border: 1px solid var(--ink);
+  }
+}

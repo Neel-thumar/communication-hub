@@ -1,0 +1,21 @@
+.db-cover-pan {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .idea-card:hover .db-cover-pan,
+  .idea-card:focus-visible .db-cover-pan {
+    animation: db-cover-swing 0.9s ease-out;
+  }
+}
+@keyframes db-cover-swing {
+  12% {
+    transform: rotate(11deg);
+  }
+  35% {
+    transform: rotate(-8deg);
+  }
+  60% {
+    transform: rotate(4deg);
+  }
+}

@@ -1,0 +1,20 @@
+/* The still for the gallery card, and the hollow boats of both pages. */
+.ft-hollow :is(path, circle, ellipse) {
+  fill: #f6edd6;
+  stroke: #8a2656;
+  stroke-width: 1.7px;
+  stroke-dasharray: none;
+}
+.ft-hollow [fill="none"] {
+  fill: none;
+}
+/* On hover somebody moves the fog. */
+@media (prefers-reduced-motion: no-preference) {
+  .ft-cover-fog {
+    transition: translate 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+.idea-card:hover .ft-cover-fog,
+.idea-card:focus-visible .ft-cover-fog {
+  translate: 26px -10px;
+}

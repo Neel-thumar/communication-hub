@@ -1,0 +1,9 @@
+/* He tries to look over the edge. */
+@media (prefers-reduced-motion: no-preference) {
+  .th-cover-kevin {
+    transition: transform 0.35s cubic-bezier(0.3, 1.6, 0.5, 1);
+  }
+  .idea-card:is(:hover, :focus-visible) .th-cover-kevin {
+    transform: translateY(-12px);
+  }
+}

@@ -1,0 +1,501 @@
+/* A jazz cellar: three pools of light, and a long sheet of music across the
+   whole room. Phones stack it; wide screens put the rules beside the band. */
+.aw {
+  --night: #1d1b33;
+  --smoke: #ebe6f4;
+  --dim: #bdb6d2;
+  --amber: #e0a458;
+}
+.aw button {
+  cursor: pointer;
+}
+.aw-club {
+  display: grid;
+  grid-template:
+    "title cat" auto
+    "words words" auto
+    "band band" auto
+    "score score" auto
+    "rules rules" auto
+    "tools tools" auto
+    / minmax(0, 1fr) auto;
+  gap: 0.75rem 0.5rem;
+  overflow: clip;
+  padding: calc(var(--bar) + 0.25rem) 1rem 2rem;
+  color: var(--smoke);
+  background: var(--night);
+}
+.aw-club h1 {
+  grid-area: title;
+  align-self: end;
+  font-size: clamp(2.5rem, 12.5vw, 6rem);
+  font-weight: 800;
+  line-height: 0.86;
+  letter-spacing: -0.05em;
+  color: var(--amber);
+}
+.aw-cat {
+  grid-area: cat;
+  align-self: end;
+  width: 6.5rem;
+}
+.aw-cat svg {
+  display: block;
+  width: 100%;
+}
+.aw-words {
+  grid-area: words;
+  position: sticky;
+  z-index: 3;
+  top: 0;
+  display: grid;
+  min-height: 4.75rem;
+  align-content: center;
+  margin-inline: -1rem;
+  padding-inline: 1rem;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.35;
+  text-wrap: pretty;
+  background: var(--night);
+}
+
+/* ---- The band ---- */
+.aw-band {
+  display: grid;
+  grid-area: band;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.25rem;
+}
+.aw-player {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  border-radius: 0.5rem;
+  text-align: center;
+  color: var(--smoke);
+}
+/* The cone of light. */
+.aw-player::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 7%;
+  opacity: 0.1;
+  background: linear-gradient(var(--spot), var(--spot) 30%, transparent);
+  clip-path: polygon(42% 0, 58% 0, 100% 100%, 0 100%);
+}
+.aw-player[data-lit]::before {
+  opacity: 0.32;
+}
+.aw-coder {
+  --spot: #e0a458;
+}
+.aw-reviewer {
+  --spot: #5fb0ad;
+}
+.aw-tester {
+  --spot: #dd7f93;
+}
+.aw-said {
+  position: relative;
+  display: grid;
+  width: 100%;
+  min-height: 3.75rem;
+  place-content: center;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.aw-said i {
+  font-style: normal;
+  font-weight: 500;
+  color: var(--dim);
+}
+.aw-musician {
+  position: relative;
+  width: 100%;
+  overflow: visible;
+}
+.aw-pool {
+  opacity: 0.1;
+}
+[data-lit] .aw-pool {
+  opacity: 0.35;
+}
+.aw-player b {
+  position: relative;
+  padding: 0.25rem 0.75rem;
+  border-radius: 99px;
+  font-size: 0.9375rem;
+  font-weight: 750;
+  color: #1d1b33;
+  background: var(--spot);
+}
+.aw-player:hover b {
+  background: var(--smoke);
+}
+
+/* ---- The score ---- */
+.aw-score {
+  grid-area: score;
+  margin-inline: -1rem;
+  padding: 0.5rem 0.5rem;
+  background: #d8d2e4;
+}
+.aw-paper {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.aw-light {
+  opacity: 0.55;
+}
+
+/* ---- The rules ---- */
+.aw-rules {
+  grid-area: rules;
+}
+.aw-rules h2 {
+  font-size: 1.125rem;
+  font-weight: 750;
+}
+.aw-rules button {
+  display: flex;
+  width: 100%;
+  min-height: 3.25rem;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.375rem 0;
+  border-bottom: 1px solid #4a4578;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: left;
+}
+.aw-rules button:last-child {
+  border: 0;
+}
+.aw-rules i {
+  position: relative;
+  width: 3rem;
+  height: 1.75rem;
+  flex: none;
+  border-radius: 99px;
+  background: #4a4578;
+}
+.aw-rules i::after {
+  content: "";
+  position: absolute;
+  top: 0.25rem;
+  left: 0.25rem;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+  background: var(--smoke);
+}
+.aw-rules [aria-checked="true"] i {
+  background: var(--amber);
+}
+.aw-rules [aria-checked="true"] i::after {
+  translate: 1.25rem;
+  background: var(--night);
+}
+.aw-rules button:hover {
+  color: #fff;
+}
+
+.aw-tools {
+  display: flex;
+  grid-area: tools;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+}
+.aw-tools p {
+  width: 100%;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+.aw-tools p b {
+  color: var(--smoke);
+}
+.aw-tools button {
+  min-height: 2.75rem;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
+}
+.aw-tools .aw-stop {
+  min-width: 6.5rem;
+  min-height: 3rem;
+  padding: 0 1.25rem;
+  border-radius: 0.5rem;
+  font-weight: 750;
+  text-decoration: none;
+  color: var(--night);
+  background: var(--amber);
+}
+.aw-tools .aw-stop:hover {
+  background: var(--smoke);
+}
+.aw-tools small {
+  font-size: 0.875rem;
+  color: var(--dim);
+}
+
+/* ---- The back of the record ---- */
+.aw-sleeve {
+  padding: clamp(3rem, 7vw, 6rem) max(1.25rem, calc((100% - 72rem) / 2));
+  color: var(--night);
+  background: var(--amber);
+}
+.aw-sleeve h2 {
+  font-size: clamp(2.5rem, 8vw, 6rem);
+  font-weight: 800;
+  line-height: 0.92;
+  letter-spacing: -0.045em;
+}
+.aw-sleeve > div {
+  display: grid;
+  gap: 2.5rem 4rem;
+  margin-top: clamp(1.75rem, 4vw, 3.5rem);
+}
+.aw-sleeve ol {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 1.75rem 2.5rem;
+}
+.aw-sleeve h3 {
+  font-size: 1.25rem;
+  font-weight: 750;
+  line-height: 1.2;
+}
+.aw-sleeve li p {
+  margin-top: 0.375rem;
+  line-height: 1.5;
+}
+.aw-sleeve dl {
+  align-self: start;
+}
+.aw-sleeve dl div {
+  padding-block: 0.625rem;
+  border-top: 2px solid var(--night);
+}
+.aw-sleeve dt {
+  font-weight: 750;
+}
+.aw-sleeve dt::before {
+  content: "";
+  display: inline-block;
+  width: 0.9rem;
+  height: 0.7rem;
+  margin-right: 0.5rem;
+  border-radius: 50%;
+  background: var(--night);
+}
+.aw-sleeve .aw-key-work::before {
+  background: #a02748;
+}
+.aw-sleeve .aw-key-you::before {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 0;
+  rotate: 45deg;
+}
+.aw-sleeve .aw-key-bar::before {
+  width: 0.5rem;
+  height: 1rem;
+  border-inline: 2px solid var(--night);
+  border-radius: 0;
+  vertical-align: middle;
+  background: none;
+}
+.idea[data-idea="agent-war-room"] .idea-prompt {
+  --prompt-bg: #ebe6f4;
+  --prompt-ink: #1d1b33;
+  width: min(100% - 2.5rem, 72rem);
+}
+
+@media (max-height: 34em) {
+  .aw-words {
+    position: static;
+  }
+}
+@media (max-width: 18em) {
+  .aw-band {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (min-width: 62em) and (orientation: landscape) {
+  .aw-club {
+    min-height: 100svh;
+    grid-template:
+      "title band rules" auto
+      "cat band rules" minmax(0, 1fr)
+      "cat words rules" auto
+      "score score score" auto
+      "tools tools tools" auto
+      / clamp(13rem, 19vw, 19rem) minmax(0, 1fr) clamp(13rem, 19vw, 19rem);
+    gap: 0.25rem 2rem;
+    align-content: end;
+    padding: calc(var(--bar) - 0.25rem) clamp(1.5rem, 3vw, 3rem) 0.75rem;
+  }
+  .aw-club h1 {
+    margin-top: 1rem;
+    font-size: clamp(3.75rem, 5.6vw, 5.75rem);
+  }
+  .aw-cat {
+    width: 11rem;
+    align-self: end;
+    justify-self: start;
+  }
+  .aw-band {
+    width: 100%;
+    max-width: 62rem;
+    justify-self: center;
+    gap: 1.5rem;
+    margin-top: -2.5rem;
+  }
+  .aw-player {
+    justify-content: flex-end;
+  }
+  .aw-said {
+    min-height: 3rem;
+    font-size: 1.125rem;
+  }
+  .aw-musician {
+    height: max(9rem, calc(100svh - 22vw - 21rem));
+  }
+  .aw-rules {
+    align-self: center;
+  }
+  .aw-words {
+    position: static;
+    min-height: 4rem;
+    margin-inline: 0;
+    padding: 0;
+    font-size: 1.1875rem;
+    text-align: center;
+    text-wrap: balance;
+  }
+  .aw-score {
+    margin-top: -0.25rem;
+    margin-inline: calc(clamp(1.5rem, 3vw, 3rem) * -1);
+    padding: 0.375rem clamp(1.5rem, 3vw, 3rem);
+  }
+  .aw-tools {
+    gap: 1.75rem;
+    padding-top: 0.5rem;
+  }
+  .aw-tools p {
+    width: 15rem;
+  }
+  .aw-tools small {
+    margin-left: auto;
+  }
+  .aw-sleeve > div {
+    grid-template-columns: 1fr 16rem;
+  }
+}
+
+/* ---- Movement. Everything above is the finished picture. ---- */
+.aw-horn,
+.aw-stick,
+.aw-cymbal,
+.aw-pluck {
+  transform-box: fill-box;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .aw-player::before,
+  .aw-pool {
+    transition: opacity 0.35s;
+  }
+  .aw-rules i::after {
+    transition: translate 0.2s var(--ease);
+  }
+  .aw-plays {
+    animation: aw-sway 0.6s ease-out;
+  }
+  .aw-plays[data-crowded] {
+    animation: aw-shake 0.2s 3;
+  }
+  .aw-plays .aw-horn {
+    transform-origin: 30% 60%;
+    animation: aw-blow 0.5s ease-out;
+  }
+  .aw-plays .aw-stick-left {
+    transform-origin: 90% 20%;
+    animation: aw-hit 0.3s ease-in;
+  }
+  .aw-plays .aw-stick-right {
+    transform-origin: 10% 20%;
+    animation: aw-hit-right 0.3s 0.15s ease-in backwards;
+  }
+  .aw-plays .aw-cymbal {
+    transform-origin: 50%;
+    animation: aw-ring 0.5s 0.15s;
+  }
+  .aw-plays .aw-strings {
+    animation: aw-string 0.09s 6 alternate;
+  }
+  .aw-plays .aw-pluck {
+    animation: aw-pluck 0.35s ease-out;
+  }
+  .aw-beat {
+    animation: aw-in 0.12s;
+  }
+}
+@keyframes aw-sway {
+  35% {
+    transform: translateY(-7px);
+  }
+}
+@keyframes aw-shake {
+  25% {
+    transform: translate(-4px, -4px);
+  }
+  75% {
+    transform: translate(4px, 0);
+  }
+}
+@keyframes aw-blow {
+  35% {
+    transform: rotate(-13deg);
+  }
+}
+@keyframes aw-hit {
+  from {
+    transform: rotate(26deg);
+  }
+}
+@keyframes aw-hit-right {
+  from {
+    transform: rotate(-26deg);
+  }
+}
+@keyframes aw-ring {
+  30% {
+    transform: rotate(9deg);
+  }
+  65% {
+    transform: rotate(-6deg);
+  }
+}
+@keyframes aw-string {
+  to {
+    transform: translateX(3px);
+  }
+}
+@keyframes aw-pluck {
+  40% {
+    transform: translateX(7px);
+  }
+}
+@keyframes aw-in {
+  from {
+    opacity: 0;
+  }
+}

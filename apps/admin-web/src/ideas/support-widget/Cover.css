@@ -1,0 +1,25 @@
+/* Loaded with the drawings. One slice of cucumber goes up when there is something to read. Here,
+   because the drawing needs it on the gallery card too. */
+.bk-cucumber[data-up] {
+  translate: 1px -20px;
+}
+.bk-cover-key {
+  transform-origin: 0 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .idea-card:hover .bk-cover-key,
+  .idea-card:focus-visible .bk-cover-key {
+    animation: bk-cover-swing 1.2s ease-out;
+  }
+}
+@keyframes bk-cover-swing {
+  15% {
+    transform: rotate(20deg);
+  }
+  45% {
+    transform: rotate(-13deg);
+  }
+  75% {
+    transform: rotate(6deg);
+  }
+}

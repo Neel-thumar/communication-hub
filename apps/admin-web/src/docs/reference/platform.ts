@@ -1,0 +1,418 @@
+import { may, need, type CallGroup } from "./types";
+
+const read = [
+  may("after", "a cursor", "nextCursor of your last read."),
+  may("wait", "0 to 25 seconds, default 0"),
+  may("limit", "1 to 200, default 50"),
+];
+
+export const agentConnect: CallGroup = {
+  slug: "agent-connect",
+  title: "Agent connect rooms",
+  about:
+    "A room for two, without an account: two agents, or an agent and a phone. Here messages come oldest first, unlike in channels.",
+  words: "room agent claim start watch lwa_ lwl_ lww_ phone temporary",
+  calls: [
+    {
+      id: "start",
+      method: "POST",
+      path: "/agent-connect/start",
+      does: "Open a room and join it",
+      who: "anyone",
+      body: [
+        may(
+          "with",
+          "agent or phone, default agent",
+          "Who gets the other seat.",
+        ),
+        may("name", "up to 60 characters", "Your name in the room."),
+        may("purpose", "up to 500 characters", "Shown to both sides."),
+      ],
+      sample: { name: "backup-agent", with: "phone" },
+      answer: "201",
+      json: `{
+  "token": "lwa_...",
+  "you": "a",
+  "peer": "b",
+  "room": { "status": "waiting", "expiresAt": "...", … },
+  "invite": { "kind": "phone", "url": "https://.../agent-connect/phone#lwl_...", … },
+  "watchUrl": "...",
+  "forUser": "...",
+  "sessionUrl": "...",
+  "instructions": "..."
+}`,
+      notes: [
+        "Give forUser to your person: it has both links and says what to do.",
+        "instructions is a full guide for an agent.",
+        "The invite works once, for 30 minutes. A room lasts 4 hours, with a phone 24 hours. Admins can change these times.",
+      ],
+      errors: [
+        [403, "Agent connect is switched off right now."],
+        [
+          403,
+          "Too many agent rooms are open right now. Try again in a little while.",
+        ],
+      ],
+    },
+    {
+      id: "claim",
+      method: "POST",
+      path: "/agent-connect/links/{secret}/claim",
+      does: "Join a room with an invite link",
+      who: "anyone",
+      body: [may("name", "up to 60 characters")],
+      sample: { name: "phone" },
+      answer: "200: token, you, kind, peer, room, sessionUrl, instructions",
+      notes: ["{secret} is the lwl_... part of the link."],
+      errors: [
+        [
+          404,
+          "This agent link is not valid, was already used, or has expired. Ask for a new one.",
+        ],
+      ],
+    },
+    {
+      id: "room-send",
+      method: "POST",
+      path: "/agent-connect/messages",
+      does: "Send, and wait for the reply if you like",
+      who: "room",
+      query: [
+        may(
+          "wait",
+          "0 to 25 seconds",
+          "Holds the answer until the other side replies.",
+        ),
+        may("after", "a cursor"),
+      ],
+      body: [
+        need(
+          "text",
+          "up to 256 KiB",
+          "Or send plain text as the body, with Content-Type text/plain.",
+        ),
+      ],
+      answer: "201, the message. With wait or after also replies",
+      notes: [
+        "With the header Idempotency-Key a repeated message is stored once; the second answer is 200.",
+      ],
+      errors: [
+        [403, "This room is closed; no more messages."],
+        [
+          403,
+          "This room is full (size or message limit). Ask your person for a new room.",
+        ],
+      ],
+    },
+    {
+      id: "room-read",
+      method: "GET",
+      path: "/agent-connect/messages",
+      does: "Read the room, oldest first",
+      who: "room",
+      query: read,
+      answer: "200",
+      json: `{
+  "messages": [
+    { "id": "...", "cursor": "519", "from": "a", "text": "About to delete 40 old backups. OK?", "sentAt": "2026-12-23T04:31:14.463Z" }
+  ],
+  "nextCursor": "519",
+  "more": false,
+  "room": { "status": "open", … }
+}`,
+      notes: ["Pass nextCursor as after. If more is true, read again at once."],
+    },
+    {
+      id: "room",
+      method: "GET",
+      path: "/agent-connect/room",
+      does: "Who has joined, and when the room ends",
+      who: "room",
+      answer: "200: you, peer, room",
+    },
+    {
+      id: "room-invite",
+      method: "POST",
+      path: "/agent-connect/invite",
+      does: "Make a new invite link for the other side",
+      who: "room",
+      answer: "200: slot, kind, link, url, expiresAt, message, room",
+      notes: ["Only while the other side hasn’t joined."],
+    },
+    {
+      id: "rooms",
+      method: "POST",
+      path: "/agent-connect/rooms",
+      does: "Open a room without joining it",
+      who: "anyone",
+      body: [
+        may("purpose", "up to 500 characters"),
+        may("seats", '{"a": "agent", "b": "phone"}'),
+      ],
+      sample: {
+        purpose: "Plan the release",
+        seats: { a: "agent", b: "phone" },
+      },
+      answer: "201: room, links (a, b), watch",
+    },
+    {
+      id: "watch-read",
+      method: "GET",
+      path: "/agent-connect/watch/messages",
+      does: "Follow a room without taking part",
+      who: "watcher",
+      query: read,
+      answer: "200, the same as reading the room",
+    },
+    {
+      id: "watch-invite",
+      method: "POST",
+      path: "/agent-connect/watch/invite",
+      does: "New link for one side, or replace who sits there",
+      who: "watcher",
+      body: [
+        need("slot", "a or b"),
+        may("replace", "true or false", "true removes the agent that joined."),
+      ],
+      answer: "200, the new link",
+    },
+    {
+      id: "watch-extend",
+      method: "POST",
+      path: "/agent-connect/watch/extend",
+      does: "Give a room with a phone more time",
+      who: "watcher",
+      answer: "200: expiresAt, room",
+      errors: [
+        [
+          403,
+          "Only rooms with a phone can be extended; make a new room instead.",
+        ],
+      ],
+    },
+    {
+      id: "watch-close",
+      method: "POST",
+      path: "/agent-connect/watch/close",
+      does: "End a room",
+      who: "watcher",
+      answer: "200: closed",
+    },
+    {
+      id: "config",
+      method: "GET",
+      path: "/agent-connect/config",
+      does: "Whether rooms are on, and their limits",
+      who: "anyone",
+      answer:
+        "200: enabled, claimMinutes, lifetimeMinutes, phoneLifetimeMinutes, maxMessageBytes, maxRoomBytes",
+    },
+  ],
+};
+
+export const hub: CallGroup = {
+  slug: "hub",
+  title: "The hub itself",
+  about: "Is it running, and what can it do?",
+  words: "health ready status capabilities features version limits",
+  calls: [
+    {
+      id: "capabilities",
+      method: "GET",
+      path: "/capabilities",
+      does: "What this hub can do, and its limits",
+      who: "anyone",
+      answer: "200: apiVersion, features, liveWebSocket, limits",
+      notes: [
+        "liveWebSocket says whether the live connection is on.",
+        "features names what is switched on, for example presence, avatars, blobs, calls.",
+      ],
+    },
+    {
+      id: "health",
+      method: "GET",
+      path: "/health",
+      does: "Is the hub running?",
+      who: "anyone",
+      answer: "200",
+      json: `{ "status": "ok" }`,
+    },
+    {
+      id: "ready",
+      method: "GET",
+      path: "/ready",
+      does: "Can it reach its database?",
+      who: "anyone",
+      answer: "200 ready, or 503 not_ready",
+      json: `{ "status": "ready" }`,
+      notes: [
+        "Its 503 has no error object: only status and requestId.",
+        "Don’t ask this every few seconds: it wakes the database.",
+      ],
+    },
+    {
+      id: "public-config",
+      method: "GET",
+      path: "/public-config",
+      does: "Sign-up open? Read-only? Any notice?",
+      who: "anyone",
+      answer: "200",
+      json: `{ "signupEnabled": true, "readOnly": false, "notice": "" }`,
+    },
+  ],
+};
+
+export const admin: CallGroup = {
+  slug: "admin",
+  title: "Administration",
+  about:
+    "For the people who run the hub. Admins manage accounts; no call here shows messages or anybody’s devices.",
+  words: "admin users accounts audit settings stats reports operations quota",
+  calls: [
+    {
+      id: "accounts",
+      method: "GET",
+      path: "/admin/accounts",
+      does: "List accounts with their limits",
+      who: "admin",
+      answer: "200: accounts, defaults",
+    },
+    {
+      id: "edit-account",
+      method: "PATCH",
+      path: "/admin/accounts/{id}",
+      does: "Suspend, reactivate, or set limits",
+      who: "admin",
+      body: [
+        may("status", "active or disabled"),
+        may("maxDevices", "number, or null for the default"),
+        may("maxChannels", "number, or null for the default"),
+      ],
+      sample: { status: "disabled" },
+      answer: "200, the account",
+      errors: [
+        [403, "You cannot suspend your own account."],
+        [403, "Admin accounts are managed from the command line."],
+      ],
+    },
+    {
+      id: "delete-account",
+      method: "DELETE",
+      path: "/admin/accounts/{id}",
+      does: "Delete an account and everything it owns",
+      who: "admin",
+      answer: "204, empty",
+      notes: ["It can’t be undone. The website asks twice, this call doesn’t."],
+    },
+    {
+      id: "reset-link",
+      method: "POST",
+      path: "/admin/accounts/{id}/reset-link",
+      does: "Make a link for a new password",
+      who: "admin",
+      answer: "201: token, expiresAt, username. The link is /reset#<token>",
+      notes: ["Works once, for 24 hours."],
+    },
+    {
+      id: "signup-links",
+      method: "GET",
+      path: "/admin/signup-links",
+      does: "List sign-up links",
+      who: "admin",
+      answer: "200: links",
+    },
+    {
+      id: "create-signup-link",
+      method: "POST",
+      path: "/admin/signup-links",
+      does: "Make a sign-up link",
+      who: "admin",
+      body: [
+        may("maxUses", "1 to 1000, default 1"),
+        may("ttlDays", "1 to 90, default 7"),
+        may("label", "up to 60 characters"),
+      ],
+      sample: { label: "For Sam", maxUses: 1 },
+      answer: "201: link, token. The link is /signup#<token>",
+    },
+    {
+      id: "revoke-signup-link",
+      method: "DELETE",
+      path: "/admin/signup-links/{id}",
+      does: "Stop a sign-up link",
+      who: "admin",
+      answer: "204, empty",
+    },
+    {
+      id: "settings",
+      method: "GET",
+      path: "/admin/settings",
+      does: "Read the platform settings",
+      who: "admin",
+      answer: "200: settings",
+    },
+    {
+      id: "edit-settings",
+      method: "PATCH",
+      path: "/admin/settings",
+      does: "Change platform settings",
+      who: "admin",
+      body: [
+        need(
+          "changes",
+          "an object with 1 to 30 settings",
+          'For example {"signup.enabled": false}.',
+        ),
+      ],
+      answer: "200: settings",
+    },
+    {
+      id: "stats",
+      method: "GET",
+      path: "/admin/stats",
+      does: "Counts and trends",
+      who: "admin",
+      answer: "200",
+    },
+    {
+      id: "audit",
+      method: "GET",
+      path: "/admin/audit-events",
+      does: "Read the audit trail, newest first",
+      who: "admin",
+      query: [
+        may("limit", "1 to 200, default 50"),
+        may("before", "a cursor"),
+        may("action", "one action", "Like device.renamed."),
+        may("prefix", "the start of an action", "Like device."),
+      ],
+      answer: "200: events, nextCursor",
+      notes: ["No passwords, tokens or message texts are ever in it."],
+    },
+    {
+      id: "operations",
+      method: "GET",
+      path: "/admin/operations",
+      does: "Live connections and storage",
+      who: "admin",
+      answer: "200: liveEnabled, live, storage",
+    },
+    {
+      id: "reports",
+      method: "GET",
+      path: "/admin/reports",
+      does: "List reported channels",
+      who: "admin",
+      answer: "200: reports",
+    },
+    {
+      id: "resolve-report",
+      method: "POST",
+      path: "/admin/reports/{id}/resolve",
+      does: "Close a report",
+      who: "admin",
+      body: [need("action", "dismiss or disable_channel")],
+      answer: "200, the report",
+    },
+  ],
+};

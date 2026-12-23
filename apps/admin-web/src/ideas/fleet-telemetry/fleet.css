@@ -1,0 +1,758 @@
+/* Ten boats and a fog bank. Every class starts with .ft-
+
+   One paper sea chart fills the first screen. All of it is placed in chart
+   units (--u) from the corner of .ft-world. Wide: the chart with the notes in
+   its right margin. Tall: the same chart turned a quarter, title above. */
+.idea[data-idea="fleet-telemetry"] {
+  --sea: #a9c7c9;
+  --land: #ead9ac;
+  --paper: #f6edd6;
+  --plum: #8a2656;
+  --prompt-bg: #243b53;
+  --prompt-ink: #f6edd6;
+}
+.ft em {
+  font-style: italic;
+}
+.ft-top {
+  position: relative;
+  background: var(--land);
+}
+.ft-title {
+  padding: calc(var(--bar) + 0.5rem) 1.25rem 0;
+}
+.ft-title h1 {
+  font-size: clamp(2.5rem, 12vw, 5.5rem);
+  font-weight: 750;
+  line-height: 0.92;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+.ft-title p {
+  max-width: 27rem;
+  margin-top: 0.75rem;
+  font-size: 1.0625rem;
+  line-height: 1.35;
+  font-weight: 550;
+  text-wrap: pretty;
+}
+
+/* ---- The chart ---- */
+/* Tall: chart and caption stay in view while the notes pass below them. */
+.ft-top {
+  --stage: min(125vw, 50svh);
+}
+.ft-view,
+.ft-strip {
+  display: contents;
+}
+.ft-stage {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  container-type: size;
+  height: var(--stage);
+  overflow: hidden;
+  isolation: isolate;
+}
+.ft-world {
+  --u: min(calc(100cqw / var(--w)), calc(100cqh / var(--h)));
+  position: absolute;
+  top: 0;
+  left: calc((100cqw - var(--w) * var(--u)) / 2);
+  width: calc(var(--w) * var(--u));
+  height: calc(var(--h) * var(--u));
+}
+.ft-chart,
+.ft-trails,
+.ft-monster,
+.ft-last,
+.ft-wind,
+.ft-bubble {
+  position: absolute;
+}
+.ft-chart {
+  max-width: none;
+}
+.ft-print [data-kind="land"] {
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.ft-print [data-kind="sea"] {
+  font-style: italic;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  opacity: 0.8;
+}
+.ft-print [data-kind="small"],
+.ft-print [data-kind="note"] {
+  font-style: italic;
+  font-weight: 550;
+}
+.ft-monster {
+  width: calc(var(--u) * 112 * var(--size));
+  translate: -50% -60%;
+}
+.ft-monster svg {
+  width: 100%;
+}
+.ft-trails {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  /* Its own layer (no text in it), so new dots don't repaint the chart. */
+  will-change: transform;
+}
+.ft-trails path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-width: calc(4.4px * var(--size));
+}
+.ft-trails .ft-halo {
+  display: none;
+  stroke: var(--paper);
+  stroke-width: calc(9px * var(--size));
+}
+.ft-trails [data-picked] .ft-halo {
+  display: inline;
+}
+.ft-trails .ft-ring {
+  stroke-width: calc(8px * var(--size));
+}
+.ft-trails .ft-hole {
+  stroke: var(--paper);
+  stroke-width: calc(4.4px * var(--size));
+}
+
+/* ---- Boats ---- */
+.ft-boat {
+  position: absolute;
+  top: 0;
+  left: 0;
+  cursor: pointer;
+}
+.ft-live {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+/* Feet of the drawing: x 44 of 88, y 62 of 74. */
+.ft-live svg,
+.ft-hollow svg {
+  position: absolute;
+  max-width: none;
+  left: calc(var(--u) * -44 * var(--size));
+  top: calc(var(--u) * -62 * var(--size));
+  width: calc(var(--u) * 88 * var(--size));
+  height: calc(var(--u) * 74 * var(--size));
+}
+.ft-live::before {
+  content: "";
+  position: absolute;
+  left: calc(var(--u) * -34 * var(--size));
+  top: calc(var(--u) * 5 * var(--size));
+  width: calc(var(--u) * 68 * var(--size));
+  height: calc(var(--u) * 7 * var(--size));
+  border-radius: 50%;
+  background: var(--paper);
+  opacity: 0;
+}
+.ft-live[data-picked]::before {
+  opacity: 1;
+}
+/* The chart can't show what it doesn't know. */
+.ft-live[data-gone] {
+  visibility: hidden;
+}
+/* Lets the hand through, or it couldn't take the fog that lies behind. */
+.ft-last {
+  z-index: 2000;
+  pointer-events: none;
+}
+.ft-last b {
+  position: absolute;
+  top: 0.6rem;
+  left: -1.375rem;
+  width: 2.75rem;
+  border: 1.5px solid var(--ink);
+  border-radius: 2px;
+  background: var(--paper);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.ft-last[data-lost] b {
+  border-color: var(--plum);
+  background: var(--plum);
+  color: #fff8e8;
+}
+.ft-flag {
+  position: absolute;
+  max-width: none;
+  left: calc(var(--u) * 24 * var(--size));
+  top: calc(var(--u) * -48 * var(--size));
+  width: calc(var(--u) * 26 * var(--size));
+}
+/* ---- Fog and wind ---- */
+.ft-fog {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1500;
+  pointer-events: none;
+}
+.ft-fog > div {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+.ft-fog svg {
+  position: absolute;
+  max-width: none;
+  left: calc(var(--u) * -190);
+  top: calc(var(--u) * -130);
+  width: calc(var(--u) * 380);
+  height: calc(var(--u) * 260);
+}
+.ft-fog button {
+  position: absolute;
+  left: calc(var(--u) * -108);
+  top: calc(var(--u) * -92);
+  width: calc(var(--u) * 216);
+  height: calc(var(--u) * 184);
+  border-radius: 50%;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+}
+.ft-fog button:active {
+  cursor: grabbing;
+}
+.ft-fog button span {
+  font-size: max(0.875rem, calc(var(--u) * 19));
+  font-weight: 700;
+}
+.ft-wind {
+  z-index: 1600;
+  width: calc(var(--u) * 104 * var(--size));
+  margin: calc(var(--u) * -52 * var(--size));
+}
+.ft-wind > span,
+.ft-wind svg {
+  display: block;
+  width: 100%;
+}
+.ft-wind button {
+  position: absolute;
+  inset: 0 0 auto;
+  height: calc(var(--u) * 104 * var(--size) + 1.5rem);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.5rem;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  white-space: nowrap;
+}
+.ft-breath {
+  opacity: 0.4;
+}
+
+/* ---- What they say. It hangs where it was said. ---- */
+.ft-bubble {
+  z-index: 2100;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.ft-bubble > span {
+  position: absolute;
+  bottom: calc(var(--u) * 58 * var(--size));
+  left: -1.25rem;
+  width: max-content;
+  max-width: 10rem;
+  padding: 0.35rem 0.6rem 0.4rem;
+  border: 1.5px solid var(--ink);
+  border-radius: 0.75rem 0.75rem 0.75rem 0.125rem;
+  background: var(--paper);
+  font-size: 0.875rem;
+  line-height: 1.2;
+  font-weight: 550;
+  text-wrap: pretty;
+}
+.ft-bubble b {
+  display: block;
+  font-size: 0.8125rem;
+  font-style: italic;
+  font-weight: 700;
+  color: var(--plum);
+}
+.ft-bubble[data-side="left"] > span {
+  left: auto;
+  right: -1.25rem;
+  border-radius: 0.75rem 0.75rem 0.125rem;
+}
+.ft-bubble[data-below] > span {
+  bottom: auto;
+  top: calc(var(--u) * 16 * var(--size));
+}
+
+/* The black and white edge every chart has, one minute for each piece. */
+.ft-frame {
+  position: absolute;
+  inset: 0;
+  z-index: 3000;
+  pointer-events: none;
+}
+.ft-frame i {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1.5px solid var(--ink);
+  background: repeating-linear-gradient(
+    var(--along, 90deg),
+    var(--ink) 0 2.5rem,
+    var(--paper) 2.5rem 5rem
+  );
+}
+.ft-frame i:nth-child(1) {
+  inset: 0 0 auto;
+  height: 0.5rem;
+}
+.ft-frame i:nth-child(2) {
+  inset: auto 0 0;
+  height: 0.5rem;
+}
+.ft-frame i:nth-child(3) {
+  --along: 180deg;
+  inset: 0 auto 0 0;
+  width: 0.5rem;
+}
+.ft-frame i:nth-child(4) {
+  --along: 180deg;
+  inset: 0 0 0 auto;
+  width: 0.5rem;
+}
+
+/* ---- The strip and the notes in the margin ---- */
+.ft-caption {
+  position: sticky;
+  top: var(--stage);
+  z-index: 5;
+  min-height: calc(5.4em + 1rem);
+  padding: 0.6rem 1.25rem 0.4rem;
+  border-bottom: 1.5px solid var(--ink);
+  background: var(--paper);
+  font-size: 1.0625rem;
+  line-height: 1.35;
+  font-weight: 600;
+  text-wrap: pretty;
+}
+.ft-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 1.25rem;
+  padding: 0.75rem 1.25rem 0;
+  background: var(--paper);
+}
+.ft-tools button:not(.ft-press) {
+  min-height: 2.75rem;
+  font-size: 0.9375rem;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 0.3em;
+}
+.ft-press {
+  min-height: 2.75rem;
+  padding: 0.3rem 1.1rem;
+  border: 1.5px solid var(--ink);
+  border-radius: 0.25rem;
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 650;
+  line-height: 1.15;
+}
+.ft-press:hover {
+  background: #38546f;
+}
+.ft-press:active {
+  translate: 0 1px;
+}
+.ft-notes {
+  display: grid;
+  gap: 1.25rem;
+  padding: 1.25rem;
+  background: var(--paper);
+}
+.ft-notes h2 {
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+}
+.ft-card {
+  display: grid;
+  grid-template-columns: 5.75rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+}
+.ft-card h2 {
+  font-size: 1.5rem;
+  font-style: italic;
+}
+.ft-card > svg {
+  width: 100%;
+}
+.ft-orders {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: 0.5rem;
+  margin-top: 0.35rem;
+}
+.ft-orders .ft-press:first-child {
+  border-color: var(--plum);
+  background: var(--plum);
+  color: #fff8e8;
+}
+.ft-orders .ft-press:first-child:hover {
+  background: #a23468;
+}
+.ft-list h2 {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding-bottom: 0.35rem;
+  border-bottom: 4px double var(--ink);
+}
+.ft-list h2 span {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.ft-list li {
+  border-bottom: 1px solid #243b5340;
+}
+.ft-list button {
+  display: flex;
+  flex-wrap: wrap;
+  width: 100%;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0 0.5rem;
+  padding: 0 0.4rem;
+  text-align: left;
+  font-size: 0.9375rem;
+  line-height: 1.2;
+}
+.ft-list svg {
+  width: 0.75rem;
+  flex: none;
+}
+.ft-list em {
+  font-weight: 650;
+}
+.ft-list button span {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.ft-list button:hover {
+  background: #243b5314;
+}
+.ft-list [aria-pressed="true"],
+.ft-list [aria-pressed="true"]:hover {
+  background: #cfded5;
+}
+.ft-list [data-lost] span {
+  color: var(--plum);
+  font-weight: 700;
+}
+.ft-list [data-lost] circle {
+  fill: none;
+  stroke: var(--plum);
+  stroke-width: 2;
+}
+.ft-rules {
+  display: grid;
+  gap: 0.5rem;
+}
+.ft-rules > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.ft-rules > div > span,
+.ft-switch > span {
+  flex: 1 1 6rem;
+  text-align: left;
+  font-size: 0.9375rem;
+  font-weight: 550;
+}
+.ft-rules > div button {
+  min-height: 2.75rem;
+  padding: 0 0.7rem;
+  margin-left: -1.5px;
+  border: 1.5px solid var(--ink);
+  font-size: 0.9375rem;
+  font-weight: 650;
+}
+.ft-rules [aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.ft-switch {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+}
+.ft-switch i {
+  width: 2.75rem;
+  height: 1.5rem;
+  flex: none;
+  padding: 0.125rem;
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+}
+.ft-switch i::before {
+  content: "";
+  display: block;
+  width: 1.0625rem;
+  height: 1.0625rem;
+  border-radius: 50%;
+  background: var(--ink);
+}
+.ft-switch[aria-checked="true"] i {
+  background: var(--ink);
+}
+.ft-switch[aria-checked="true"] i::before {
+  translate: 1.25rem;
+  background: var(--paper);
+}
+.ft-small {
+  font-size: 0.875rem;
+  line-height: 1.35;
+}
+
+/* Very low or very narrow: let the chart scroll away with the rest. */
+@media (max-height: 40em) {
+  .ft-top {
+    --stage: min(125vw, 85svh);
+  }
+  .ft-stage,
+  .ft-caption {
+    position: relative;
+    top: 0;
+  }
+}
+
+@media (max-width: 23em) {
+  .ft-caption {
+    min-height: calc(6.75em + 1rem);
+  }
+}
+
+@media (min-width: 62em) and (orientation: landscape) {
+  .ft-top {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 20.5rem;
+    align-items: start;
+    background: var(--paper);
+  }
+  .ft-view {
+    grid-area: 1 / 1;
+    position: sticky;
+    display: grid;
+    height: max(100svh, 34rem);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .ft-stage {
+    position: relative;
+    height: auto;
+  }
+  .ft-bubble > span {
+    max-width: 12rem;
+  }
+  .ft-world {
+    top: calc((100cqh - var(--h) * var(--u)) / 2);
+    left: calc(100cqw - var(--w) * var(--u));
+  }
+  /* Printed on the mainland. */
+  .ft-title {
+    grid-area: 1 / 1;
+    z-index: 6;
+    width: min(42%, 34rem);
+    padding: calc(var(--bar) + 1.25svh) 0 0 2.25rem;
+    pointer-events: none;
+  }
+  .ft-title h1 {
+    width: max-content;
+    max-width: 7.2em;
+    font-size: clamp(2.75rem, min(5.1vw, 9.2svh), 7rem);
+    text-wrap: wrap;
+  }
+  .ft-title p {
+    max-width: 21rem;
+  }
+  .ft-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.25rem 1.5rem;
+    padding: 0.6rem 1.25rem 0.6rem 2.25rem;
+  }
+  .ft-caption {
+    position: static;
+    padding: 0;
+    border: 0;
+    flex: 1 1 22rem;
+    align-content: center;
+    max-width: 44rem;
+    /* Room for the longest one, or the chart would change its size. */
+    min-height: 4.05em;
+  }
+  .ft-tools {
+    flex: 0 1 auto;
+    flex-wrap: nowrap;
+    padding: 0;
+  }
+  .ft-notes {
+    padding: calc(var(--bar) - 0.25rem) 1.25rem 1rem;
+    gap: 1rem;
+  }
+  .ft-list button {
+    min-height: 1.875rem;
+  }
+  .ft-rules > div button,
+  .ft-switch {
+    min-height: 2.125rem;
+  }
+}
+
+/* ---- Signs used on this chart ---- */
+.ft-legend {
+  padding: clamp(3rem, 7vw, 6rem) max(1.25rem, calc(50% - 32rem));
+  border-top: 1.5px solid var(--ink);
+  background: var(--paper);
+}
+.ft-legend h2 {
+  max-width: 12em;
+  font-size: clamp(2rem, 5vw, 3.75rem);
+  font-weight: 750;
+  line-height: 1;
+  letter-spacing: -0.035em;
+}
+.ft-legend-head p {
+  max-width: 38rem;
+  margin-top: 1rem;
+  font-size: 1.125rem;
+  line-height: 1.45;
+}
+.ft-legend ul {
+  margin-top: clamp(1.5rem, 4vw, 3rem);
+  border-top: 4px double var(--ink);
+}
+.ft-legend li {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr);
+  align-items: center;
+  gap: 1rem 1.25rem;
+  padding: 1.1rem 0;
+  border-bottom: 1px solid #243b5340;
+}
+.ft-legend li > svg {
+  width: 100%;
+}
+.ft-legend h3 {
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+}
+.ft-legend li p {
+  max-width: 38rem;
+  line-height: 1.45;
+}
+.ft-legend code {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.1rem;
+  font-family: var(--font-mono);
+  font-size: 0.9375rem;
+}
+@media (min-width: 48em) {
+  .ft-legend li {
+    grid-template-columns: 9rem 1fr;
+  }
+  .ft-legend li > div {
+    display: grid;
+    grid-template-columns: 17rem 1fr;
+    gap: 0 1.5rem;
+  }
+}
+
+/* ---- Movement. Without this block every state is a finished picture. ---- */
+@media (prefers-reduced-motion: no-preference) {
+  .ft-world:not([data-still]) .ft-live {
+    transition: translate 1s linear;
+  }
+  /* Each sheet of fog follows a little later than the one on top of it. */
+  .ft-fog > div {
+    transition: translate 0.6s var(--ease);
+  }
+  .ft-fog [data-sheet="1"] {
+    transition-duration: 0.4s;
+  }
+  .ft-fog [data-sheet="2"] {
+    transition-duration: 0.22s;
+  }
+  .ft-fog [data-sheet="3"] {
+    transition-duration: 0.09s;
+  }
+  .ft-fog[data-drifts] > div {
+    transition: translate 1.15s linear;
+  }
+  .ft-last {
+    animation: ft-pop 0.25s var(--ease) backwards;
+  }
+  .ft-bubble > span {
+    animation: ft-pop 0.25s var(--ease) backwards;
+  }
+  .ft-monster svg {
+    animation: ft-rise 1.2s var(--ease) backwards;
+  }
+  .ft-wind [data-blows] {
+    animation: ft-puff 0.9s var(--ease) 3;
+  }
+  .ft-wind [data-blows="in"] {
+    animation-direction: reverse;
+  }
+  .ft-switch i::before {
+    transition: translate 0.2s var(--ease);
+  }
+}
+@keyframes ft-pop {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+@keyframes ft-rise {
+  from {
+    opacity: 0;
+    translate: 0 40%;
+  }
+}
+@keyframes ft-puff {
+  30% {
+    scale: 0.94 1.06;
+  }
+  55% {
+    scale: 1.12 0.96;
+  }
+}

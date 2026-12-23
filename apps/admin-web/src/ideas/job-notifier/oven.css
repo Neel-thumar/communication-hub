@@ -1,0 +1,511 @@
+/* A dark kitchen with one lit window. The stage is --high tall and its
+   drawings are 700 units, so everything on it is placed in --u. */
+.jn {
+  --night: #26323f;
+  --flour: #f0dcc0;
+  --crust: #e2a052;
+  --ink: #1d130d;
+  --high: clamp(19rem, 100svh - 29.5rem, 30rem);
+  --u: calc(var(--high) / 700);
+  color: var(--flour);
+}
+.jn button {
+  cursor: pointer;
+}
+.jn-room {
+  position: relative;
+  overflow: clip;
+  padding: calc(var(--bar) + 0.25rem) 1.25rem 2.5rem;
+  background: #3a2a20;
+}
+.jn-room[data-place="street"] {
+  background: var(--night);
+}
+.jn-room > * {
+  position: relative;
+  z-index: 1;
+}
+.jn h1 {
+  font-size: clamp(2.5rem, 13.4vw, 7.5rem);
+  font-weight: 800;
+  line-height: 0.86;
+  letter-spacing: -0.05em;
+}
+
+/* ---- The stage ---- */
+.jn-room > .jn-stage {
+  z-index: 0;
+  height: var(--high);
+  margin: 1rem -1.25rem 0;
+}
+.jn-scene {
+  position: absolute;
+  inset: 0;
+}
+.jn-art {
+  position: absolute;
+  left: 50%;
+  width: calc(var(--u) * 1800);
+  height: var(--high);
+  overflow: visible;
+  transform: translateX(-50%);
+}
+.jn-strip {
+  position: absolute;
+  left: 50%;
+  width: calc(var(--u) * 5600);
+  max-width: none;
+  height: var(--high);
+}
+.jn-you {
+  position: absolute;
+  top: calc(var(--u) * 274);
+  left: calc(50% - var(--u) * 110);
+  width: calc(var(--u) * 270);
+}
+/* Going out: the kitchen shrinks into its own window in the street. */
+.jn-inside {
+  transform-origin: calc(50% + var(--u) * 270) 64%;
+}
+[data-place="street"] .jn-inside {
+  visibility: hidden;
+  opacity: 0;
+  transform: scale(0.14);
+}
+[data-place="street"] .jn-counter {
+  opacity: 0;
+}
+[data-place="kitchen"] .jn-outside {
+  visibility: hidden;
+}
+.jn-glass {
+  position: absolute;
+  top: calc(var(--u) * 258);
+  left: calc(50% - var(--u) * 264);
+  width: calc(var(--u) * 528);
+  height: calc(var(--u) * 372);
+  border-radius: 0.5rem;
+}
+.jn-display text {
+  font: 600 21px var(--font-mono);
+}
+.jn-display .jn-job {
+  font-weight: 700;
+}
+.jn-note {
+  font:
+    700 21px "Bricolage",
+    sans-serif;
+  fill: #3a2a20;
+}
+.jn-light {
+  fill: #fff0bd;
+}
+.jn-pupil {
+  transform: translate(var(--look-x, 0), var(--look-y, 0));
+}
+.jn-door {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+.jn-door[data-open] {
+  transform: scale(1.06, 0.17);
+}
+
+/* ---- What you can do ---- */
+.jn-do {
+  margin-top: 1rem;
+}
+.jn-caption {
+  min-height: 4.3em;
+  font-size: 1.125rem;
+  font-weight: 650;
+  line-height: 1.35;
+}
+.jn-buttons {
+  display: flex;
+  min-height: 6.5rem;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 0.5rem;
+}
+.jn-buttons button {
+  min-height: 3rem;
+  padding: 0.25rem 1.125rem;
+  border: 2px solid var(--flour);
+  border-radius: 0.75rem;
+  font-weight: 700;
+}
+.jn-buttons button:hover {
+  color: var(--ink);
+  background: var(--flour);
+}
+.jn-buttons .jn-go {
+  border-color: var(--crust);
+  color: var(--ink);
+  background: var(--crust);
+}
+.jn-buttons .jn-go:hover {
+  border-color: var(--flour);
+}
+
+/* ---- The recipe card and the phone ---- */
+.jn-card {
+  margin-top: 1.5rem;
+  padding: 1rem 1.125rem 1.25rem;
+  color: var(--ink);
+  background: #f5e8d2;
+}
+.jn-card label {
+  display: block;
+  margin-inline: -1.125rem;
+  padding: 0 1.125rem 0.625rem;
+  border-bottom: 2px solid #b5553f;
+  font-weight: 700;
+}
+.jn-card input {
+  width: 100%;
+  min-height: 2.75rem;
+  margin-top: 0.25rem;
+  border-bottom: 2px solid var(--ink);
+  font: 600 1.0625rem var(--font-mono);
+  background: none;
+}
+.jn-card p {
+  margin-top: 0.875rem;
+}
+.jn-card code {
+  display: block;
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.jn-card b {
+  color: #9a3a2a;
+}
+.jn-phone {
+  min-height: 21rem;
+  margin-top: 1.5rem;
+  padding: 1rem;
+  border: 0.5rem solid var(--ink);
+  border-radius: 1.75rem;
+  background: #3d4c5f;
+}
+.jn-time {
+  font-size: 2.75rem;
+  font-weight: 300;
+  line-height: 1.1;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.jn-quiet {
+  margin-top: 1rem;
+  line-height: 1.45;
+  text-align: center;
+}
+.jn-message {
+  margin-top: 0.625rem;
+  padding: 0.75rem 0.875rem;
+  border-radius: 0.875rem;
+  color: var(--ink);
+  background: #f5e8d2;
+}
+.jn-message h2 {
+  font-weight: 750;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.jn-message p {
+  font-weight: 600;
+}
+.jn-message ul {
+  margin-top: 0.375rem;
+  padding-top: 0.375rem;
+  border-top: 1px solid #c9b592;
+  font: 0.8125rem/1.45 var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.jn-phone ol {
+  margin-top: 0.5rem;
+  padding-inline: 0.875rem;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+/* ---- Below ---- */
+.jn-truths {
+  display: grid;
+  gap: 1.75rem;
+  padding: clamp(3.5rem, 8vw, 6rem) 1.25rem;
+  color: var(--ink);
+  background: var(--flour);
+}
+.jn-truths h2 {
+  font-size: clamp(2.25rem, 6vw, 4.5rem);
+  font-weight: 800;
+  line-height: 0.95;
+  letter-spacing: -0.045em;
+}
+.jn-truths h3 {
+  font-size: 1.375rem;
+  font-weight: 750;
+}
+.jn-truths p {
+  max-width: 34rem;
+  margin-top: 0.375rem;
+  line-height: 1.5;
+}
+/* Your phone, while you're reading further down. */
+.jn-news {
+  position: fixed;
+  z-index: 60;
+  right: 1rem;
+  bottom: 1rem;
+  left: 1rem;
+  display: flex;
+  max-width: 26rem;
+  align-items: center;
+  gap: 0.75rem;
+  margin-left: auto;
+  padding: 0.625rem 0.75rem 0.625rem 1rem;
+  border: 0.25rem solid var(--ink);
+  border-radius: 1rem;
+  color: var(--flour);
+  background: #3d4c5f;
+}
+.jn-news a {
+  flex: 1;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.jn-news a:hover {
+  text-decoration: underline;
+}
+.jn-news button {
+  min-width: 3rem;
+  min-height: 2.75rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* ---- Wide: card left, oven in the middle, phone right ---- */
+@media (min-width: 60em) and (orientation: landscape) {
+  .jn {
+    --high: clamp(21rem, 100svh - 19.5rem, 46rem);
+  }
+  .jn-room {
+    display: grid;
+    min-height: 100svh;
+    grid-template-columns: 1fr calc(var(--u) * 660) 1fr;
+    grid-template-rows: auto auto 1fr;
+    gap: 0 clamp(1.5rem, 3vw, 3.5rem);
+    padding: calc(var(--bar) - 0.5rem) max(2.5rem, calc((100% - 88rem) / 2))
+      1.5rem;
+  }
+  .jn h1 {
+    grid-column: 1 / -1;
+    font-size: clamp(3.5rem, 7.6vw, 7.5rem);
+    text-align: center;
+    white-space: nowrap;
+  }
+  .jn-room > .jn-stage {
+    grid-area: 2 / 1 / 3 / 4;
+    margin: 0.75rem 0 0;
+  }
+  .jn-do {
+    grid-area: 3 / 1 / 4 / 4;
+    margin-top: 1.125rem;
+    text-align: center;
+  }
+  .jn-caption {
+    min-height: 1.35em;
+    font-size: 1.25rem;
+  }
+  .jn-buttons {
+    min-height: 3rem;
+    justify-content: center;
+    margin-top: 0.75rem;
+  }
+  .jn-card {
+    width: min(100%, 21rem);
+    grid-area: 2 / 1;
+    align-self: start;
+    justify-self: end;
+    margin-top: calc(var(--u) * 24 + 0.75rem);
+  }
+  [data-place="street"] .jn-card {
+    visibility: hidden;
+  }
+  /* It leans on the counter. */
+  .jn-phone {
+    width: min(100%, 17.5rem);
+    height: min(calc(var(--u) * 490), 27rem);
+    min-height: 0;
+    overflow: hidden;
+    grid-area: 2 / 3;
+    align-self: end;
+    margin: 0 0 calc(var(--u) * 140);
+  }
+  .jn-message li {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .jn-truths {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 2.5rem 3rem;
+    padding-inline: max(2.5rem, calc((100% - 80rem) / 2));
+  }
+  .jn-truths h2 {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (min-width: 60em) and (max-height: 45em) {
+  .jn-time {
+    font-size: 1.375rem;
+  }
+  .jn-phone {
+    padding: 0.5rem 0.75rem;
+  }
+  .jn-phone ol {
+    display: none;
+  }
+}
+
+/* ---- Movement. Everything above is the finished picture. ---- */
+@media (prefers-reduced-motion: no-preference) {
+  .jn-inside {
+    transition:
+      transform 0.7s cubic-bezier(0.6, 0, 0.3, 1),
+      opacity 0.2s,
+      visibility 0s;
+  }
+  [data-place="street"] .jn-inside {
+    transition:
+      transform 0.7s cubic-bezier(0.6, 0, 0.3, 1),
+      opacity 0.15s 0.55s,
+      visibility 0s 0.7s;
+  }
+  .jn-counter {
+    transition: opacity 0.15s;
+  }
+  .jn-outside {
+    transition: visibility 0s 0.6s;
+  }
+  [data-place="street"] .jn-outside {
+    transition: none;
+  }
+  .jn-strip {
+    transition: transform 0.2s linear;
+  }
+  .jn-rise {
+    transition: transform 0.9s ease-out;
+  }
+  .jn-knob {
+    transition: transform 0.4s;
+  }
+  .jn-pupil {
+    transition: transform 0.12s;
+  }
+  .jn-door {
+    transition: transform 0.45s cubic-bezier(0.5, 0, 0.4, 1.2);
+  }
+  .jn-face {
+    animation: jn-start 0.3s ease-out;
+  }
+  .jn-turn {
+    transform-box: fill-box;
+    transform-origin: 50% 50%;
+    animation: jn-turn 0.35s ease-out;
+  }
+  .jn-sweat {
+    animation: jn-drop 1s ease-in;
+  }
+  .jn-curtain {
+    transform-box: fill-box;
+    transform-origin: 50% 0;
+    animation: jn-curtain 0.5s cubic-bezier(0.3, 1.3, 0.5, 1);
+  }
+  .jn-steam {
+    animation: jn-steam 1.2s ease-out;
+  }
+  .jn-message {
+    animation: jn-message 0.4s var(--ease);
+  }
+  .jn-ring {
+    animation: jn-ring 0.25s 4 alternate;
+  }
+  .jn-news {
+    animation: jn-message 0.35s var(--ease);
+  }
+  [data-walking] .jn-leg {
+    transform-origin: 0 -104px;
+    animation: jn-leg 0.32s ease-in-out infinite alternate;
+  }
+  [data-walking] .jn-other {
+    animation-name: jn-other;
+  }
+  [data-walking] .jn-torso {
+    animation: jn-bob 0.16s ease-in-out infinite alternate;
+  }
+}
+@keyframes jn-start {
+  40% {
+    transform: translateY(-9px);
+  }
+}
+@keyframes jn-turn {
+  from {
+    transform: scaleX(0.1);
+  }
+}
+@keyframes jn-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-16px);
+  }
+}
+@keyframes jn-curtain {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes jn-steam {
+  from {
+    opacity: 0;
+    transform: translateY(40px);
+  }
+}
+@keyframes jn-message {
+  from {
+    opacity: 0;
+    transform: translateY(1.5rem);
+  }
+}
+@keyframes jn-ring {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes jn-leg {
+  from {
+    transform: rotate(-22deg);
+  }
+  to {
+    transform: rotate(26deg);
+  }
+}
+@keyframes jn-other {
+  from {
+    transform: rotate(22deg);
+  }
+  to {
+    transform: rotate(-26deg);
+  }
+}
+@keyframes jn-bob {
+  to {
+    transform: translateY(-5px);
+  }
+}

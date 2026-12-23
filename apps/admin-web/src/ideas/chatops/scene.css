@@ -1,0 +1,61 @@
+/* The set at rest. The cover needs it too, without the rest of the page. */
+.ct-castle,
+.ct-flag,
+.ct-leg,
+.ct-tail,
+.ct-hat,
+.ct-lever {
+  transform-box: fill-box;
+}
+.ct-castle {
+  transform-origin: 100% 100%;
+}
+.ct-castle[data-fallen] {
+  /* Flat on its face; the man who held it is left standing. */
+  transform: scale(1.06, 0.09);
+}
+.ct-window,
+.ct-moon,
+.ct-beams {
+  opacity: 0.25;
+}
+.ct-beams {
+  opacity: 0;
+}
+.ct-dark {
+  opacity: 0.3;
+}
+[data-lamp="on"] .ct-window,
+[data-lamp="on"] .ct-moon {
+  opacity: 1;
+}
+[data-lamp="on"] .ct-moon {
+  transform: translateY(-14px);
+}
+[data-lamp="on"] .ct-beams {
+  opacity: 0.17;
+}
+[data-lamp="on"] .ct-dark {
+  opacity: 0;
+}
+[data-lamp="off"] .ct-dark {
+  opacity: 0.93;
+}
+.ct-flag {
+  transform: translateY(56px);
+  opacity: 0;
+}
+.ct-flag[data-up] {
+  transform: none;
+  opacity: 1;
+}
+.ct-front,
+.ct-back {
+  transform: translate(370px, 0);
+}
+[data-horse="halves"] .ct-front {
+  transform: translate(410px, 0);
+}
+[data-horse="halves"] .ct-back {
+  transform: translate(230px, 0) scaleX(-1);
+}

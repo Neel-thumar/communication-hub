@@ -1,208 +1,157 @@
-import { Callout, Code, H1, H3, Lead, Section, Table } from "./parts";
+import { A, Note, Section, Table } from "./parts";
 
 export function GuideDoc() {
   return (
     <>
-      <H1>User guide</H1>
-      <Lead>
-        How to use the website: the console for signed-in accounts and the
-        public Linkwell Chat pages for everyone else.
-      </Lead>
+      <h1>Using the website</h1>
+      <p className="d-lead">
+        Everything you can do without code: add a device, share a channel, read
+        along, and look after your tokens.
+      </p>
 
-      <Section id="console" title="The console">
+      <Section id="tasks" title="I want to…">
+        <h3>Add a phone, a laptop or a script</h3>
         <p>
-          Sign in with your account. Signup is by invitation only: an admin
-          creates a signup link (People page) and you open it to choose a
-          username and password. The first admin is created by the operator on
-          the server. Five failed sign-ins lock an account for 15 minutes.
-          Sessions end after 8 hours, or 30 minutes idle. Everything you create
-          is private to your account; admins also get the People, Security and
-          Operations pages but never see anyone&apos;s messages.
+          <A to="/start">Set up a device</A> does it on one page: it makes the
+          device, puts it in a channel, and gives you a code. On a phone, scan
+          the QR code. For a script,{" "}
+          <A to="/docs#step-1">copy the code instead</A>.
         </p>
+        <h3>Connect a device again</h3>
+        <p>
+          <b>Devices</b>, then <b>Connect</b> beside the device. You get a new
+          code. The device keeps its name and channels.
+        </p>
+        <h3>Give a device another channel</h3>
+        <p>
+          <b>Access</b> shows all devices and channels as a grid. Click a box:
+          it counts at once.
+        </p>
+        <h3>Keep a token alive</h3>
+        <p>
+          <b>Overview</b> shows which tokens end within 14 days. Open{" "}
+          <b>Credentials</b>, <b>Edit</b>, <b>Renew lifetime</b>. The token
+          stays the same.
+        </p>
+        <h3>Stop a token, or a whole device</h3>
+        <p>
+          <b>Credentials</b>, <b>Revoke</b> stops one token. <b>Devices</b>,{" "}
+          <b>Manage</b>, <b>Disable device</b> stops all of its tokens. Both
+          work from the next request on.
+        </p>
+        <h3>Keep more messages</h3>
+        <p>
+          <b>Channels</b>, <b>Manage</b>, <b>Messages to keep</b>: up to 1000.
+          If you choose fewer, the older ones are deleted.
+        </p>
+      </Section>
+
+      <Section id="invite" title="Invite people to a channel">
+        <ol>
+          <li>
+            Open <b>Channels</b>, then <b>Manage</b> (or <b>Members</b>, if the
+            channel isn’t yours) and the tab <b>Sharing and members</b>.
+          </li>
+          <li>
+            Choose what the link allows, and press <b>Create invitation link</b>
+            .
+          </li>
+          <li>Copy the link now. It is shown only once.</li>
+        </ol>
         <Table
-          head={["Page", "What you do there"]}
+          head={["Choice", "What it means"]}
           rows={[
             [
-              "Overview",
-              "Service health, counts, credentials expiring soon, failed sign-ins and a getting-started checklist.",
+              "Who can use the link",
+              "Only people with an account, or anyone. Guests just give a name",
+            ],
+            ["What they can do", "Read and send, or only read"],
+            [
+              "Valid for, Number of uses",
+              "7 days and one use, if you don’t change it",
             ],
             [
-              "Devices",
-              "Register a device, rename it, disable or enable it, issue or revoke its tokens (Manage).",
+              "Approval",
+              "You can decide about each person. They wait under the pending requests",
             ],
             [
-              "Credentials",
-              "See every token's permissions, channels, expiry and last use. Edit label, scopes, channels and lifetime; revoke.",
-            ],
-            [
-              "Channels",
-              "Create chat or JSON channels (type is permanent), set retention and size limit, disable, manage member devices.",
-            ],
-            [
-              "Access",
-              "A matrix of devices × channels. Click a cell to give or remove access immediately.",
-            ],
-            [
-              "Messages",
-              "Read a channel's recent messages, load older ones, optional auto-refresh while the tab is visible.",
-            ],
-            [
-              "Security",
-              "The audit trail of sign-ins and every change, filterable.",
-            ],
-            [
-              "Operations",
-              "On-demand snapshot: live connections, table sizes and retention. Refresh manually.",
+              "Older messages",
+              "New people see only what comes after they join, unless you allow more",
             ],
           ]}
         />
+        <p>
+          The owner can change roles, remove or block people and stop links.
+          Members can stop their own links, and leave. A guest who joins gets a
+          token, also shown only once. It works in the chat and in{" "}
+          <A to="/docs#step-3">a script</A>.
+        </p>
       </Section>
 
-      <Section id="tasks" title="Common tasks">
-        <H3>Connect a new device or agent</H3>
-        <ol className="list-decimal space-y-1 pl-5">
-          <li>Devices → Register, enter a name.</li>
-          <li>Channels → Create (or pick an existing one).</li>
-          <li>Access → tick the device/channel cell.</li>
-          <li>
-            Devices → Manage → Issue token. Choose permissions: read, publish,
-            or both. Copy the token before closing the dialog.
-          </li>
-        </ol>
-        <H3>Limit one token to certain channels</H3>
+      <Section id="chat" title="The chat page">
         <p>
-          When issuing or editing a token choose “only specific channels”. A
-          token can only narrow what its device already has; it can never widen
-          it.
+          <A to="/linkwell-chat">Linkwell Chat</A> is for writing and reading.
+          It needs no account: you sign in with a code, or with the name of a
+          device and its token. You see every channel of that device.
         </p>
-        <H3>Cut off a leaked token</H3>
         <p>
-          Credentials → Revoke. It applies on the very next request. To stop the
-          whole device, disable it on the Devices page.
+          Have only a token and the id of a channel?{" "}
+          <A to="/linkwell-chat/new">Open that one chat</A>.
         </p>
-        <H3>Renew a token before it expires</H3>
-        <p>
-          Credentials → Edit → set a new lifetime (up to 365 days). The same
-          token keeps working. Overview lists tokens expiring within 14 days.
-        </p>
-        <Callout tone="warn" title="Tokens are shown once">
+        <Note>
           <p>
-            Only a hash is stored, so a lost token cannot be recovered. Issue a
-            new one and revoke the old one.
+            Your token, nicknames and colours stay in your browser. On a
+            computer you share, sign out when you are done.
           </p>
-        </Callout>
+        </Note>
       </Section>
 
-      <Section id="invite" title="Invite people">
-        <p>
-          Open Channels, then Manage (owners) or Members (everyone else) on a
-          channel and pick the <b>Sharing and members</b> tab. Owners and
-          members can create an invitation link; read-only members can&apos;t.
-        </p>
-        <ul className="list-disc space-y-1 pl-5">
-          <li>
-            <b>Who can use it:</b> people with an account, or anyone (guests
-            join with just a name).
-          </li>
-          <li>
-            <b>What they can do:</b> member (read and send) or read-only.
-          </li>
-          <li>
-            <b>Valid for / number of uses:</b> up to 90 days, one use or many.
-          </li>
-          <li>
-            <b>Approval:</b> the owner can require approving each person; they
-            appear under Pending requests.
-          </li>
-          <li>
-            <b>Older messages:</b> by default new people only see messages from
-            when they join.
-          </li>
-        </ul>
-        <p>
-          The link is shown only once, so copy it. Owners can change roles,
-          remove or block people, remove guests and revoke links; members can
-          revoke their own links or leave the channel. A guest gets a token
-          shown once: use it as a bearer token with their name, or sign in on{" "}
-          <a className="text-indigo-700 underline" href="/linkwell-chat">
-            /linkwell-chat
-          </a>
-          .
-        </p>
-      </Section>
-
-      <Section id="chat" title="Linkwell Chat (public pages)">
-        <p>Two messaging-style pages that need no account:</p>
-        <ul className="list-disc space-y-1 pl-5">
-          <li>
-            <a className="text-indigo-700 underline" href="/linkwell-chat">
-              /linkwell-chat
-            </a>{" "}
-            — sign in with the <b>device name</b> and a <b>token</b>. You see
-            every channel assigned to that device and new ones appear as the its
-            owner assigns them.
-          </li>
-          <li>
-            <a className="text-indigo-700 underline" href="/linkwell-chat/new">
-              /linkwell-chat/new
-            </a>{" "}
-            — no sign-in: paste any token and a chat (channel) ID.
-          </li>
-        </ul>
-        <p>
-          Nicknames, colours and your token are stored only in your browser; the
-          server keeps just how far each device has read, which powers read
-          receipts. Chat text is shown as plain text, never HTML. Use a token
-          with <Code>channel:read</Code> to see messages and{" "}
-          <Code>channel:publish</Code> to send.
-        </p>
-      </Section>
-
-      <Section id="limits" title="Good to know">
-        <ul className="list-disc space-y-1 pl-5">
-          <li>
-            Channels keep only the newest messages (default 30, max 1000). Older
-            ones are deleted automatically — this is not an archive.
-          </li>
-          <li>
-            Chat messages are 1–2000 characters. JSON messages are limited by
-            the channel's size (max 64 KiB, 32 levels deep).
-          </li>
-          <li>
-            Disabling a channel removes device access; its owner can still read
-            it.
-          </li>
-          <li>
-            If the console says it can't reach the hub, the server may be waking
-            from sleep — retry in a few seconds.
-          </li>
-        </ul>
-      </Section>
-
-      <Section id="troubleshooting" title="Troubleshooting">
+      <Section id="console" title="What is where">
         <Table
-          head={["Symptom", "Likely cause"]}
+          head={["Page", "What it is for"]}
           rows={[
+            ["Overview", "Is everything fine? Which tokens end soon?"],
+            ["Set up a device", "The quick way to a new device or script"],
+            ["Devices", "Rename them, connect them, switch them off"],
             [
-              <Code key="1">401</Code>,
-              "Token wrong, expired, revoked, or its device is disabled. All look identical on purpose.",
+              "Channels",
+              "Make them, share them, encrypt them. Chat takes text, JSON takes data; this can’t be changed later",
+            ],
+            ["Credentials", "All tokens: what they may do and until when"],
+            ["Access", "Which device is in which channel"],
+            [
+              "Messages",
+              "Look into a channel. You can’t write here: use the chat",
+            ],
+          ]}
+        />
+        <p>
+          <b>Credentials</b>, <b>Access</b> and <b>Messages</b> are under{" "}
+          <b>Advanced</b>. You are signed out after 8 hours, or after 30 minutes
+          without use. Five wrong passwords lock the account for 15 minutes.
+        </p>
+      </Section>
+
+      <Section id="admin" title="For admins">
+        <p>
+          An admin account looks after the hub. It has no devices or channels of
+          its own and can’t see those of others, so use a second, normal account
+          for messages.
+        </p>
+        <Table
+          head={["Page", "What it is for"]}
+          rows={[
+            ["Dashboard", "How much the hub is used"],
+            [
+              "Users",
+              "Create an invitation for a new account, set limits, make a password reset link, disable or delete an account",
             ],
             [
-              <Code key="2">403</Code>,
-              "The token is valid but lacks the needed scope (e.g. publishing with a read-only token).",
+              "Settings",
+              "Switch features on and off, read-only mode, a notice for everybody",
             ],
-            [
-              <Code key="3">404</Code>,
-              "The channel doesn't exist, is disabled, or isn't assigned to this device/token. These are deliberately indistinguishable.",
-            ],
-            [
-              <Code key="4">429</Code>,
-              "Rate limited. Wait for the Retry-After header before retrying.",
-            ],
-            [
-              "Live WebSocket returns 404",
-              "Live delivery is off on this deployment. Use REST.",
-            ],
+            ["Audit trail", "Who signed in and what was changed"],
+            ["System", "Connections and database, as a snapshot"],
           ]}
         />
       </Section>

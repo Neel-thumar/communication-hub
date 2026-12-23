@@ -1,0 +1,1135 @@
+/* The Ministry of Maybe. Prefix: mm-. A desk from straight above.
+   The static css is the desk at rest; everything that moves is in the last
+   block. Hands come from above, on phones from the right (--away). */
+@font-face {
+  font-family: "mm-junior";
+  src: url("./fonts/gochi.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "mm-neat";
+  src: url("./fonts/patrick.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "mm-formal";
+  src: url("./fonts/petit.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "mm-tidy";
+  src: url("./fonts/architect.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "mm-shopper";
+  src: url("./fonts/kalam.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "mm-arty";
+  src: url("./fonts/marker.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "mm-monday";
+  src: url("./fonts/nothing.woff2") format("woff2");
+  font-display: swap;
+}
+
+.idea[data-idea="approval-inbox"] {
+  --paper: #f6f1e2;
+  --wood: #6d5735;
+  --red: #a63a32;
+  /* Same for everything that lies on the desk: the lamp is top left. */
+  --shade: #23271c38;
+}
+
+/* ---- The desk ---- */
+.mm-desk {
+  --desk: #b9bfa9;
+  position: relative;
+  overflow: clip;
+  border-bottom: 1.25rem solid var(--wood);
+  background: var(--desk);
+}
+.mm-desk[data-paint="salmon"] {
+  --desk: #d9a693;
+}
+.mm-desk[data-paint="blue"] {
+  --desk: #9bb8bd;
+}
+.mm-defs {
+  position: absolute;
+}
+.mm-paint {
+  position: absolute;
+  inset: 0;
+  background: var(--desk);
+}
+.mm-top {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  padding: calc(var(--bar) + 0.5rem) 1rem 1.5rem;
+}
+.mm-desk button {
+  cursor: pointer;
+}
+.mm-desk button:focus-visible {
+  border-radius: 0.375rem;
+}
+.mm-spots {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  overflow: clip;
+}
+.mm-mark {
+  position: absolute;
+  z-index: 3;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.mm-imprint {
+  position: absolute;
+  top: -3.9rem;
+  left: -6rem;
+  width: 12rem;
+  max-width: none;
+}
+.mm-mark-clock {
+  top: 74%;
+  left: 60%;
+}
+
+.mm-title {
+  position: relative;
+  justify-self: start;
+}
+.mm-title h1 {
+  font-size: clamp(2.25rem, 12.4vw, 4.25rem);
+  font-weight: 800;
+  line-height: 0.92;
+  letter-spacing: -0.045em;
+}
+.mm-title h1 span {
+  color: var(--red);
+}
+[data-paint="salmon"] .mm-title h1 span,
+[data-paint="blue"] .mm-title h1 span {
+  color: #7d2620;
+}
+.mm-sign {
+  position: absolute;
+  inset: 50% 0 -0.25rem;
+}
+.mm-caption {
+  position: sticky;
+  z-index: 6;
+  top: 0;
+  min-height: 6.25rem;
+  margin-inline: -1rem;
+  padding: 0.75rem 1rem;
+  background: var(--desk);
+  font-size: 1.125rem;
+  line-height: 1.35;
+  font-weight: 600;
+  text-wrap: pretty;
+}
+
+.mm-title,
+.mm-caption,
+.mm-slots,
+.mm-list,
+.mm-late,
+.mm-rack,
+.mm-tools {
+  grid-column: 1 / -1;
+}
+
+/* ---- Forms ---- */
+.mm-slots {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+.mm-slot {
+  --away: 100vw 0;
+  --lean: -1.1deg;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 19rem;
+}
+.mm-slot[data-i="1"] {
+  --lean: 0.8deg;
+}
+.mm-slot[data-i="2"] {
+  --lean: -0.6deg;
+}
+.mm-holder {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.mm-paper {
+  position: relative;
+  margin-right: 3.75rem;
+  display: flex;
+  flex-direction: column;
+  padding: 1rem 1.1rem 0.9rem;
+}
+.mm-paper > :not(.mm-sheet, .mm-mark) {
+  position: relative;
+}
+/* The paper may lie crooked, the words on it never do. */
+.mm-sheet {
+  position: absolute;
+  inset: 0;
+  rotate: var(--lean);
+}
+.mm-sheet::before,
+.mm-sheet::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.mm-sheet::before {
+  background: var(--shade);
+  translate: 5px 7px;
+}
+.mm-sheet::after {
+  z-index: 0;
+  background: var(--paper);
+}
+.mm-sheet > * {
+  position: absolute;
+  z-index: 1;
+}
+.mm-sheet > svg {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.mm-sheet > .mm-blot {
+  inset: 0.6rem 0.5rem auto auto;
+  width: 3.75rem;
+  height: auto;
+  opacity: 0.35;
+}
+/* Junior tears his out of an exercise book. */
+[data-from="junior"] .mm-sheet::after {
+  background:
+    linear-gradient(#a63a3255 0 0) 2.35rem 0 / 1.5px 100% no-repeat,
+    linear-gradient(90deg, #7fa0a04d 1px, #0000 1px) 0 0 / 1.05rem 1.05rem,
+    linear-gradient(#7fa0a04d 1px, #0000 1px) 0 0 / 1.05rem 1.05rem,
+    #f8f6ec;
+}
+[data-from="junior"] .mm-sheet::before,
+[data-from="junior"] .mm-sheet::after {
+  mask: radial-gradient(circle at 0.75rem 50%, #0000 0.24rem, #000 0.27rem) 0
+    0 / 100% 1.5rem;
+}
+[data-from="junior"] .mm-paper {
+  padding-left: 2.75rem;
+}
+/* Tidy's is laminated. */
+[data-from="tidy"] .mm-sheet::before,
+[data-from="tidy"] .mm-sheet::after {
+  border-radius: 0.9rem;
+}
+[data-from="tidy"] .mm-sheet::after {
+  border: 0.4rem solid #dde4dc;
+  background: #fcfbf5;
+}
+/* Shopper writes on till rolls. */
+[data-from="shopper"] .mm-sheet::before,
+[data-from="shopper"] .mm-sheet::after {
+  mask: conic-gradient(from -45deg at 50% 100%, #000 90deg, #0000 0) 0 0 / 1rem
+    100%;
+}
+[data-from="shopper"] .mm-sheet {
+  inset-block: 0 -0.5rem;
+}
+[data-from="arty"] .mm-sheet::after {
+  background: #f6e2d0;
+}
+/* Monday uses up the calendar. */
+[data-from="monday"] .mm-sheet::after {
+  background: linear-gradient(#4a5063 0.6rem, #0000 0) #eceee8;
+}
+[data-from="monday"] .mm-paper {
+  padding-top: 1.4rem;
+}
+.mm-crease {
+  fill: none;
+  stroke: #cdc5ac;
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+.mm-ring {
+  right: 1rem;
+  bottom: 4.5rem;
+  width: 5.5rem;
+  height: 5.5rem;
+  border: 0.35rem solid #8a6238;
+  border-radius: 50%;
+  opacity: 0.22;
+}
+
+.mm-paper header {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.mm-crest {
+  width: 3.5rem;
+  flex: none;
+}
+.mm-paper h2 {
+  font-size: 1.1875rem;
+  font-weight: 750;
+  line-height: 1.1;
+}
+.mm-paper h2 small {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+.mm-paper h2[data-party] {
+  font-family: "mm-junior", cursive;
+  font-weight: 400;
+  color: #8a2f6b;
+}
+.mm-from {
+  margin-top: 0.65rem;
+  padding-top: 0.5rem;
+  border-top: 1.5px solid #23271c55;
+  font-size: 0.9375rem;
+}
+.mm-ink {
+  margin-top: 0.25rem;
+  color: #22304e;
+  font:
+    400 1.5rem/1.25 "mm-tidy",
+    cursive;
+  text-wrap: pretty;
+}
+[data-from="junior"] .mm-ink {
+  font-family: "mm-junior", cursive;
+}
+[data-from="junior"] .mm-ink:is([data-pen="1"], [data-pen="2"]) {
+  font-family: "mm-neat", cursive;
+}
+[data-from="junior"] .mm-ink:is([data-pen="3"], [data-pen="4"]) {
+  font-family: "mm-formal", cursive;
+  -webkit-text-stroke: 0.4px;
+  font-size: 1.1875rem;
+  line-height: 1.4;
+}
+[data-from="shopper"] .mm-ink {
+  font-family: "mm-shopper", cursive;
+  color: #3a2050;
+}
+[data-from="arty"] .mm-ink {
+  font-family: "mm-arty", cursive;
+  font-size: 1.1875rem;
+  color: #23271c;
+}
+[data-from="monday"] .mm-ink {
+  font-family: "mm-monday", cursive;
+  font-size: 1.3125rem;
+  /* A very thin pen: a little more ink. */
+  -webkit-text-stroke: 0.4px;
+}
+.mm-rule {
+  margin-top: auto;
+  padding-top: 0.5rem;
+  font-size: 0.8125rem;
+  color: #4d5143;
+}
+.mm-file {
+  margin-top: auto;
+}
+.mm-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-top: 0.5rem;
+}
+.mm-glass {
+  position: relative;
+  width: 6.5rem;
+  min-width: 0;
+}
+/* Both bulbs, in percent of the drawing. */
+.mm-sand {
+  position: absolute;
+  top: 15.6%;
+  left: 12.5%;
+  width: 25%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #c98f3e;
+}
+.mm-sand + .mm-sand {
+  left: 62.5%;
+}
+@media (max-width: 24em) {
+  .mm-slot {
+    min-height: 21.5rem;
+  }
+}
+.mm-box {
+  display: grid;
+  width: 6rem;
+  flex: none;
+  height: 3.1rem;
+  place-items: center;
+  border: 2px dashed #23271c66;
+  border-radius: 0.375rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #4d5143;
+}
+[data-exit] .mm-box {
+  visibility: hidden;
+}
+.mm-press {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+}
+
+/* The applicant's arm holds the edge of the paper. */
+.mm-arm {
+  position: absolute;
+  z-index: 2;
+  top: 0.75rem;
+  right: 0.4rem;
+  width: 0;
+  height: 0;
+  rotate: 90deg;
+}
+.mm-hand {
+  position: absolute;
+  bottom: -5.2rem;
+  left: 0;
+  width: 6rem;
+  height: 7.95rem;
+  max-width: none;
+}
+.mm-ball {
+  position: absolute;
+  z-index: 3;
+  top: 32%;
+  left: 35%;
+  width: 6.5rem;
+  opacity: 0;
+}
+
+/* ---- The bench: your tools ---- */
+.mm-list {
+  position: relative;
+  align-self: start;
+  padding: 0.75rem 1rem 0.5rem;
+  background: #ece5cd;
+  box-shadow: 4px 5px 0 var(--shade);
+}
+.mm-list h2 {
+  font-weight: 750;
+}
+.mm-list p,
+.mm-list button {
+  display: flex;
+  width: 100%;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.6rem;
+  text-align: left;
+  font-weight: 550;
+}
+.mm-list p {
+  min-height: 2.25rem;
+}
+.mm-list i {
+  position: relative;
+  width: 1.375rem;
+  height: 1.375rem;
+  flex: none;
+  border: 2px solid var(--ink);
+  border-radius: 0.2rem;
+}
+.mm-list i[data-on]::after {
+  content: "";
+  position: absolute;
+  inset: -0.5rem -0.35rem 0.3rem 0.3rem;
+  border: solid var(--red);
+  border-width: 0 0.24rem 0.24rem 0;
+  rotate: 42deg;
+  scale: 0.62 1;
+}
+.mm-list button:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.mm-rack {
+  position: sticky;
+  z-index: 7;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-inline: -1rem;
+  padding: 0.4rem 1rem 0.6rem;
+  background: var(--wood);
+}
+.mm-tool {
+  display: grid;
+  justify-items: center;
+  color: var(--paper);
+  font-weight: 700;
+}
+.mm-tool svg {
+  width: 100%;
+  max-width: 7.5rem;
+}
+/* The one in your hand. On wide screens the hand itself shows it. */
+.mm-tool[aria-pressed="true"] svg {
+  border-radius: 0.6rem;
+  background: var(--paper);
+}
+.mm-rest {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.mm-reach {
+  position: absolute;
+  opacity: 0;
+}
+.mm-minister {
+  position: absolute;
+  top: -4.4rem;
+  left: -5.625rem;
+  width: 11.25rem;
+  max-width: none;
+}
+.mm-things {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+}
+.mm-thing[data-thing="mug"] {
+  width: 5.5rem;
+}
+.mm-thing[data-thing="ducks"] {
+  width: 10rem;
+}
+.mm-thing[data-thing="plant"] {
+  width: 6.25rem;
+}
+.mm-thing[data-thing="book"] {
+  width: 4.75rem;
+}
+.mm-lunch,
+.mm-late {
+  position: relative;
+  justify-self: start;
+  display: grid;
+  justify-items: center;
+  font-weight: 700;
+}
+.mm-lunch svg {
+  width: 8rem;
+  max-width: 100%;
+}
+.mm-lunch span,
+.mm-label {
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.25em;
+}
+.mm-late {
+  grid-template-columns: minmax(0, 8.5rem) minmax(0, 9rem);
+  align-items: center;
+}
+.mm-tray {
+  position: relative;
+  width: 94%;
+  height: 5.75rem;
+  border: 0.3rem solid var(--wood);
+  border-right: 0;
+  background: #23271c26;
+}
+.mm-old {
+  position: absolute;
+  inset: 0.35rem 0.5rem 0.5rem 0.45rem;
+  display: grid;
+  align-content: center;
+  overflow: clip;
+  background: var(--paper);
+  box-shadow: 0 0 0 1px #23271c40;
+  font-size: 0.8125rem;
+  line-height: 1.2;
+  font-weight: 500;
+}
+.mm-old:nth-child(2) {
+  translate: 3px 3px;
+}
+.mm-old:nth-child(3) {
+  translate: 6px 6px;
+}
+.mm-old b {
+  font-size: 0.9375rem;
+}
+.mm-going {
+  visibility: hidden;
+}
+.mm-shredder {
+  width: 100%;
+}
+.mm-label {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+.mm-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 1.25rem;
+  font-size: 0.9375rem;
+}
+.mm-tools button {
+  min-height: 2.75rem;
+  font-weight: 650;
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.25em;
+}
+
+/* A report is only a slip of paper. */
+.mm-slot[data-report] .mm-paper {
+  align-self: start;
+  min-height: 15rem;
+}
+.mm-file {
+  justify-content: flex-end;
+}
+
+/* ---- Room for three forms side by side ---- */
+@media (min-width: 46em) {
+  .mm-top {
+    padding-inline: clamp(1.25rem, 2.5vw, 2.5rem);
+  }
+  .mm-caption {
+    position: static;
+    min-height: 4.5rem;
+    margin: 0;
+    padding: 0;
+    background: none;
+  }
+  .mm-slots {
+    position: relative;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: clamp(0.75rem, 1.6vw, 1.75rem);
+    padding-top: 8.25rem;
+  }
+  .mm-slot {
+    --away: 0 -34rem;
+    min-height: 22.5rem;
+  }
+  .mm-paper {
+    margin-right: 0;
+    padding-inline: 1.25rem;
+  }
+  .mm-arm {
+    top: 0;
+    right: auto;
+    left: 56%;
+    rotate: none;
+  }
+  .mm-slot[data-i="1"] .mm-arm {
+    left: 46%;
+  }
+  /* Leaves room for the way back in the corner. */
+  .mm-slot[data-i="2"] .mm-arm {
+    left: 38%;
+  }
+  .mm-ink {
+    margin-top: 0.5rem;
+    font-size: clamp(1.625rem, 1.95vw, 2.375rem);
+  }
+  [data-from="junior"] .mm-ink:is([data-pen="3"], [data-pen="4"]),
+  [data-from="arty"] .mm-ink {
+    font-size: clamp(1.3125rem, 1.6vw, 2rem);
+  }
+  [data-from="monday"] .mm-ink {
+    font-size: clamp(1.375rem, 1.67vw, 2.0625rem);
+  }
+  .mm-slot[data-report] .mm-paper {
+    min-height: 18rem;
+  }
+  /* The blotter, with leather corners. */
+  .mm-slots::before {
+    content: "";
+    position: absolute;
+    inset: 6.25rem -1.1rem -1.25rem;
+    border-radius: 0.25rem;
+    background:
+      linear-gradient(45deg, var(--wood) 2.1rem, #0000 0) 0 100%,
+      linear-gradient(-45deg, var(--wood) 2.1rem, #0000 0) 100% 100%,
+      linear-gradient(135deg, var(--wood) 2.1rem, #0000 0) 0 0,
+      linear-gradient(-135deg, var(--wood) 2.1rem, #0000 0) 100% 0,
+      #23271c1f;
+    background-size: 50% 50%;
+    background-repeat: no-repeat;
+  }
+  .mm-hand {
+    bottom: -1.9rem;
+    left: -4.25rem;
+    width: 8.5rem;
+    height: 11.25rem;
+  }
+  .mm-paper header {
+    padding-top: 1rem;
+  }
+}
+/* A phone on its side: nothing may stick there, or there is no desk left. */
+@media (max-width: 71.99em) and (max-height: 30em) {
+  .mm-caption,
+  .mm-rack {
+    position: static;
+  }
+}
+@media (min-width: 46em) and (max-width: 71.99em) {
+  .mm-top {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  /* The arms need the upper edge, so the sign goes under the forms. */
+  .mm-slots {
+    order: -1;
+  }
+  .mm-top {
+    padding-top: 0;
+  }
+  .mm-caption {
+    min-height: 3.25rem;
+  }
+  .mm-title {
+    margin-top: 1.25rem;
+  }
+  .mm-list {
+    grid-column: span 2;
+  }
+  .mm-rack {
+    margin-inline: calc(-1 * clamp(1.25rem, 2.5vw, 2.5rem));
+  }
+  .mm-things {
+    grid-column: span 4;
+  }
+  .mm-lunch,
+  .mm-late {
+    grid-column: span 3;
+  }
+}
+@media (min-width: 72em) {
+  .mm-rack {
+    position: relative;
+    gap: 0.75rem;
+    margin: 0;
+    padding: 0;
+    background: none;
+  }
+  .mm-tool {
+    align-content: start;
+    gap: 0.35rem;
+    color: var(--ink);
+  }
+  .mm-tool svg {
+    max-width: 9rem;
+  }
+  .mm-tool[aria-pressed="true"] svg {
+    background: none;
+  }
+  .mm-tool[aria-pressed="true"] g {
+    visibility: hidden;
+  }
+  .mm-reach {
+    opacity: 1;
+  }
+  .mm-rest {
+    top: 5.2rem;
+    left: calc((100% - 1.5rem) / 6);
+  }
+  .mm-rest[data-tool="no"] {
+    left: 50%;
+  }
+  .mm-rest[data-tool="potato"] {
+    left: calc(100% - (100% - 1.5rem) / 6);
+  }
+  .mm-top {
+    min-height: calc(100svh - 1.25rem);
+    grid-template: auto auto 1fr auto auto / 18.5rem 27rem 1fr 17.5rem;
+    gap: 0 2.25rem;
+    padding-top: 0;
+    padding-bottom: 0.5rem;
+  }
+  .mm-title {
+    grid-area: 1 / 1;
+    margin-top: calc(var(--bar) + 1rem);
+  }
+  .mm-caption {
+    grid-area: 2 / 1;
+    min-height: 8rem;
+    margin-top: 1.25rem;
+    font-size: 1.1875rem;
+  }
+  .mm-slots::before {
+    bottom: -0.25rem;
+  }
+  .mm-slots {
+    grid-area: 1 / 2 / 4 / -1;
+    padding-top: 9rem;
+    padding-bottom: 1rem;
+  }
+  .mm-things {
+    grid-area: 3 / 1;
+    align-content: center;
+    min-height: 12.75rem;
+  }
+  .mm-list,
+  .mm-rack,
+  .mm-lunch,
+  .mm-late {
+    grid-row: 4;
+    align-self: end;
+  }
+  .mm-list {
+    grid-column: 1;
+    margin-bottom: 0.75rem;
+  }
+  .mm-rack {
+    grid-column: 2;
+    height: 12.25rem;
+  }
+  .mm-lunch {
+    grid-column: 3;
+    justify-self: center;
+    margin-bottom: 1.5rem;
+  }
+  .mm-late {
+    grid-column: 4;
+    margin-bottom: 1.5rem;
+  }
+  .mm-tools {
+    grid-area: 5 / 3 / 6 / -1;
+    justify-content: flex-end;
+  }
+}
+
+@media (min-width: 110em) {
+  .mm-top {
+    grid-template-columns: 25rem 27rem minmax(0, 1fr) 17.5rem;
+  }
+  .mm-title h1 {
+    font-size: 5.75rem;
+  }
+  .mm-caption {
+    font-size: 1.5rem;
+  }
+}
+
+/* ---- The open drawer ---- */
+.mm-drawer {
+  display: grid;
+  gap: 2.5rem;
+  padding: clamp(2.5rem, 6vw, 5rem) clamp(1rem, 4vw, 4rem);
+  background: #40361f;
+}
+.mm-zero,
+.mm-carbon {
+  position: relative;
+  padding: clamp(1.25rem, 3vw, 2.5rem);
+  box-shadow: 7px 9px 0 #23271c80;
+}
+.mm-zero {
+  background: var(--paper);
+}
+.mm-zero h2,
+.mm-carbon h2 {
+  font-size: clamp(1.75rem, 3.4vw, 2.75rem);
+  font-weight: 750;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+}
+.mm-zero dl {
+  margin-top: 1.5rem;
+}
+.mm-zero dl > div {
+  display: grid;
+  gap: 0.25rem 1.5rem;
+  padding-block: 0.9rem;
+  border-top: 1.5px solid #23271c55;
+}
+.mm-zero dt {
+  font-weight: 750;
+}
+.mm-zero dd {
+  max-width: 34rem;
+  line-height: 1.45;
+}
+.mm-signed {
+  text-align: right;
+  font:
+    1.75rem/1.4 "mm-formal",
+    cursive;
+  color: #22304e;
+}
+.mm-carbon {
+  align-self: start;
+  color: #eef0f7;
+  background: #37405f;
+}
+.mm-carbon > p {
+  margin-top: 0.75rem;
+  max-width: 30rem;
+}
+.mm-carbon ol {
+  margin-top: 1rem;
+}
+.mm-carbon li {
+  min-height: 5.5rem;
+  padding-block: 0.6rem;
+  border-top: 1.5px solid #eef0f744;
+  line-height: 1.35;
+}
+.mm-carbon li b {
+  margin-right: 0.6rem;
+}
+.mm-carbon code {
+  font: 0.875rem/1.4 var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.mm-carbon em {
+  display: block;
+  color: #f0c9a0;
+  font-style: normal;
+  font-weight: 600;
+}
+@media (min-width: 46em) {
+  .mm-zero dl > div {
+    grid-template-columns: 12rem 1fr;
+  }
+}
+@media (min-width: 72em) {
+  .mm-drawer {
+    grid-template-columns: 1.25fr 1fr;
+  }
+}
+
+/* ---- The prompt ---- */
+.mm-prompt > p {
+  width: min(100% - 2.5rem, 60rem);
+  margin: calc(-1 * clamp(2rem, 6vw, 4.5rem)) auto 0;
+  padding-bottom: 3rem;
+}
+.mm-prompt .idea-prompt-text {
+  border-radius: 0;
+  box-shadow: 7px 9px 0 var(--shade);
+  color: var(--ink);
+  background: var(--paper);
+}
+.mm-prompt .idea-prompt-copy {
+  border-radius: 0.375rem;
+  color: #fff;
+  background: var(--red);
+}
+
+/* ---- Everything that moves ---- */
+@media (prefers-reduced-motion: no-preference) {
+  /* The rubber needs a moment to come down (DROP in Desk.tsx). */
+  .mm-mark {
+    animation: mm-show 0.01s 0.17s both;
+  }
+  .mm-mark-clock {
+    animation: mm-slam 0.22s 0.05s cubic-bezier(0.6, 0, 1, 0.6) both;
+  }
+  .mm-paint {
+    transform-origin: 0 0;
+    animation: mm-roll 0.9s cubic-bezier(0.4, 0, 0.2, 1) both;
+  }
+  .mm-rest {
+    transition: left 0.22s var(--ease);
+  }
+  .mm-sand {
+    transition: scale 0.5s linear;
+  }
+  .mm-arm,
+  .mm-paper {
+    animation: mm-in 0.6s cubic-bezier(0.15, 0.85, 0.3, 1) both;
+    transition:
+      translate 0.48s cubic-bezier(0.6, 0, 0.9, 0.5),
+      scale 0.3s ease-in,
+      rotate 0.4s ease-in,
+      opacity 0.05s 0.24s;
+  }
+  [data-phase="leaving"] :is(.mm-arm, .mm-paper) {
+    animation: none;
+    translate: var(--away);
+  }
+  /* Too late: the hand gives up, the paper slides towards the shredder. */
+  [data-phase="leaving"][data-exit="late"] .mm-paper {
+    translate: 30vw 60rem;
+    rotate: 14deg;
+  }
+  /* A no: crumpled and taken home. */
+  [data-phase="leaving"][data-exit="no"] .mm-paper {
+    translate: 0 -2rem;
+    rotate: 24deg;
+    scale: 0.28;
+    opacity: 0;
+    transition-duration: 0.26s, 0.26s, 0.26s, 0.05s;
+  }
+  [data-phase="leaving"][data-exit="no"] .mm-arm {
+    transition-delay: 0.14s;
+  }
+  [data-phase="leaving"] .mm-ball {
+    animation: mm-throw 0.32s 0.2s ease-in both;
+  }
+  .mm-slot[data-phase="stamped"][data-exit="yes"] .mm-hand {
+    animation: mm-wave 0.22s 0.25s 4 alternate ease-in-out;
+    transform-origin: 50% 20%;
+  }
+  .mm-slot[data-phase="stamped"][data-exit="no"] .mm-hand {
+    animation: mm-bang 0.2s 0.35s 2 both;
+  }
+  /* Nearly out of sand. */
+  .mm-slot[data-low]:is([data-from="tidy"], [data-from="monday"]) .mm-finger {
+    animation: mm-drum 0.56s infinite;
+  }
+  .mm-slot[data-low] .mm-finger:nth-child(6) {
+    animation-delay: 0.07s;
+  }
+  .mm-slot[data-low] .mm-finger:nth-child(7) {
+    animation-delay: 0.14s;
+  }
+  .mm-slot[data-low] .mm-finger:nth-child(8) {
+    animation-delay: 0.21s;
+  }
+  .mm-slot[data-low]:not([data-from="tidy"], [data-from="monday"]) .mm-hand {
+    animation: mm-hope 0.7s infinite alternate ease-in-out;
+  }
+  .mm-thing {
+    animation: mm-drop 0.35s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+  }
+  .mm-going {
+    visibility: visible;
+    animation: mm-feed 0.7s 0.32s ease-in both;
+  }
+  .mm-tray {
+    clip-path: inset(-1rem 0 -1rem -1rem);
+  }
+  .mm-strips {
+    animation: mm-strips 0.8s 0.55s ease-out both;
+  }
+  .mm-shredder {
+    clip-path: inset(0);
+  }
+  @media (hover: hover) {
+    .mm-tool svg,
+    .mm-lunch svg {
+      transition: translate 0.15s var(--ease);
+    }
+    :is(.mm-tool, .mm-lunch):hover svg {
+      translate: 0 -4px;
+    }
+  }
+}
+@keyframes mm-show {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes mm-slam {
+  from {
+    opacity: 0;
+    scale: 2;
+  }
+}
+@keyframes mm-roll {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes mm-in {
+  from {
+    translate: var(--away);
+    rotate: 3deg;
+  }
+}
+@keyframes mm-throw {
+  from {
+    opacity: 1;
+  }
+  35% {
+    opacity: 1;
+    translate: 0 1rem;
+  }
+  to {
+    opacity: 1;
+    translate: var(--away);
+    rotate: 260deg;
+  }
+}
+@keyframes mm-wave {
+  from {
+    rotate: -7deg;
+  }
+  to {
+    rotate: 7deg;
+  }
+}
+@keyframes mm-bang {
+  40% {
+    translate: 0 -0.7rem;
+  }
+}
+@keyframes mm-drum {
+  30% {
+    translate: 0 -7px;
+  }
+  60% {
+    translate: 0 0;
+  }
+}
+@keyframes mm-hope {
+  to {
+    translate: 0 5px;
+  }
+}
+@keyframes mm-drop {
+  from {
+    opacity: 0;
+    scale: 1.5;
+  }
+}
+@keyframes mm-feed {
+  to {
+    translate: 9rem 0;
+  }
+}
+@keyframes mm-strips {
+  from {
+    translate: 0 -62px;
+  }
+}
