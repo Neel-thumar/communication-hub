@@ -7,33 +7,41 @@ Purpose: The public home page (`/`): one message followed down the page through 
 ## Files
 
 ### BackupAgent.tsx
+
 - Does: The one drawing of backup-agent's head and body (`BackupHead`), shared by every scene that shows it.
 - Exposes: `BackupHead` (`look`, `mood` "uneasy" | "relieved", `pupilsClassName`), `backupAgentColor`.
-- Used by: Hero, Agents, Journey, Mobile and Finale. Each scene draws its own limbs and rope around it.
+- Used by: Hero, Agents, Journey, Mobile, Finale and `src/agent/connect-room.tsx`. Each scene draws its own limbs and rope around it.
 - Careful: The owner wants it lively and focused: not panicked, sad or tired (no drooping brows, no downturned mouth). The close-up in `Agents.tsx` (`Eyes`) copies the eye shape by hand.
 
 ### HomePage.tsx
+
 - Does: Scene order, page title, the jump to `#id` after render, and the scroll position after a reload or Back (`sessionStorage` `home-scroll`).
 
 ### Scene.tsx
+
 - Exposes: `Scene` (one chapter: `id`, `theme`, `labelledBy`, `stack`), `useActiveStep(count)` (which step is on screen, from positions), `prefersReducedMotion`.
 - How: Each scene is sticky inside a taller `.slot` (a real `::after` box; padding does not work for sticky). The next slot overlaps it, so a scene holds still only while it is being covered.
 - Careful: The id is on the slot, never on the sticky scene, or `#links` and Back land wrong. `--h` lets tall scenes scroll to their end first. `data-live` marks scenes near the screen. `uncover` scrolls when keyboard focus lands under the next scene. No `overflow: hidden|auto` on a `.scene` with sticky content (use `clip`).
 
 ### HomeHeader.tsx
-- Does: Pill that hides on scroll down, returns after 160px of scrolling up (`SHOW_AFTER`) or on Tab, and takes the colours of the scene under it (`--bg`/`--ink` of `.scene` or `.uses-world`). Home only; docs and Agent connect use `../SiteShell.tsx`.
+
+- Does: Pill that hides on scroll down, returns after 160px of scrolling up (`SHOW_AFTER`) or on Tab, and takes the colours of the scene under it (`--bg`/`--ink` of `.scene` or `.uses-world`). Home only.
 
 ### ScrollLoop.tsx
+
 - Does: Makes the page endless: `HeroCopy` follows the Finale and the scroll jumps to the real hero. The End key and scrollbar still reach the footer. No copy under reduced motion.
 - Careful: `HeroCopy` must stay identical to the hero's first screen, with its entrance animations off.
 
 ### home.css
+
 - Does: Font, scene themes, type classes (`display`, `title`, `lead`), `btn`, `msg`, stacking, sleeping scenes, header.
 
 ### home.test.tsx
+
 - Does: Links and ids of the whole page, both Mobile release states, the rules of the Features toy and the Finale.
 
 ### scenes/
+
 - One `.tsx` and one `.css` per scene; classes start with the scene's prefix (`hero-`, `journey-`...). The story: backup-agent asks "About to delete 40 old backups. OK?", you answer "Keep the newest 5.", and the Finale ends with "Done. 35 deleted." Keep these words and the 40 crates (36 to 40 pale) the same in every scene.
 - Hero (`#top`): the question falls down the rope (`hero-fall` > `hero-exit` > `hero-msg`, keep the nesting). New entrance animations must also be switched off for `.hero-copy`.
 - Agents (`#agent-connect`): a comic of backup-agent and restore-agent, then your phone. "4 hours" and "24 hours" are the hub's defaults. A panel's right padding must stay at least `--cut`.
@@ -58,6 +66,7 @@ Purpose: The public home page (`/`): one message followed down the page through 
 - Works at 320px wide, with touch and keyboard; nothing needs hover.
 
 ## Decisions
+
 - 2026-12-23 The page tells one funny story with characters instead of listing features, because the owner asked for new content and ideas. No bright colour may fill the screen for long.
 - 2026-12-23 No scroll-animation fallback script for browsers without scroll timelines (Firefox before 159), because the owner doesn't want special work for one browser. They get each scene's finished, still state, so that state must always be complete.
 - 2026-12-23 Scenes without `data-live` get `animation: none` (`home.css`, all but the hero), because offscreen scroll timelines were 70% or more of the work per frame. So an entrance animation in a scene plays again each time the scene comes back.
@@ -66,4 +75,5 @@ Purpose: The public home page (`/`): one message followed down the page through 
 - 2026-12-22 Agent connect stays right after the hero (owner's call, 2026-12-15).
 
 ## Open items
+
 - Journey is the slowest scene to scroll; not tested on a real iPhone or in Safari.

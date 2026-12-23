@@ -1,10 +1,12 @@
-import type { AgentMessageDto, AgentRoomDto } from "@hub/contracts";
+import type { AgentMessageDto, AgentRoomDto, AgentSlot } from "@hub/contracts";
 import { useEffect, useState } from "react";
 import { AgentApiError, type AgentApi } from "./agentApi";
 
 export interface RoomFeed {
   room: AgentRoomDto | null;
   messages: AgentMessageDto[];
+  /** Who wrote the newest message; also known when `collect` is off. */
+  lastFrom: AgentSlot | null;
   /** The watch secret no longer works (room ended and was removed, or wrong). */
   gone: boolean;
   error: string | null;
@@ -47,6 +49,7 @@ export function useRoomFeed(
   const [feed, setFeed] = useState<RoomFeed>({
     room: null,
     messages: [],
+    lastFrom: null,
     gone: false,
     error: null,
   });
@@ -59,7 +62,13 @@ export function useRoomFeed(
     let after: string | null = null;
     let first = true;
     // Reset when the secret changes (a new room).
-    setFeed({ room: null, messages: [], gone: false, error: null });
+    setFeed({
+      room: null,
+      messages: [],
+      lastFrom: null,
+      gone: false,
+      error: null,
+    });
     void (async () => {
       while (!signal.aborted) {
         await visible();
@@ -80,6 +89,7 @@ export function useRoomFeed(
               collect && page.messages.length > 0
                 ? [...prev.messages, ...page.messages]
                 : prev.messages,
+            lastFrom: page.messages.at(-1)?.from ?? prev.lastFrom,
             gone: false,
             error: null,
           }));

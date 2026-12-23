@@ -2,7 +2,7 @@
 
 > Context note. Follows the Context Notes Protocol: read `AGENTS.md` in the project root before editing this file or the code it describes.
 
-Purpose: The shared site header/footer (docs, Agent connect) and the Android release data. The home page itself is in `home/`.
+Purpose: The logo of the agent watch and phone pages, and the Android release data. The home page itself is in `home/`.
 
 ## Files
 
@@ -13,8 +13,7 @@ Purpose: The shared site header/footer (docs, Agent connect) and the Android rel
 
 ### SiteShell.tsx
 
-- Exposes: `SiteHeader` (sticky, blur on scroll, mobile menu; nav includes Agent connect and Mobile app), `SiteFooter`, `Logo`.
-- Careful: The desktop nav shows from `lg` up (seven links don't fit beside the buttons at `md`); below that the menu button is used.
+- Exposes: `Logo`. (The old shared header and footer are gone; every public page has its own.)
 
 ## Decisions
 

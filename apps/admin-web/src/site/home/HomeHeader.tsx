@@ -12,7 +12,7 @@ const nav = [
 const SHOW_AFTER = 160;
 
 /**
- * A solid pill in the ink colour of the scene below it, so it always reads. Home only; docs and Agent connect keep SiteHeader.
+ * A solid pill in the ink colour of the scene below it, so it always reads. Home only.
  */
 export function HomeHeader() {
   const [open, setOpen] = useState(false);

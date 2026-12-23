@@ -15,8 +15,9 @@ import {
 import { AgentConnectPage } from "./AgentConnectPage";
 import { AgentWatchPage } from "./AgentWatchPage";
 
-const later = (min: number) =>
-  new Date(Date.now() + min * 60_000).toISOString();
+// Counted from one moment, so equal times are equal.
+const start = Date.now();
+const later = (min: number) => new Date(start + min * 60_000).toISOString();
 
 function slot(
   name: "a" | "b",
@@ -143,7 +144,7 @@ beforeEach(() => {
 afterEach(() => window.history.pushState({}, "", "/"));
 
 describe("AgentConnectPage", () => {
-  it("creates a room and shows only one agent's link at a time", async () => {
+  it("creates a room and has only one agent's link in the page at a time", async () => {
     const api = fakeAgentApi();
     render(<AgentConnectPage api={api} />);
     await userEvent.type(
@@ -151,33 +152,80 @@ describe("AgentConnectPage", () => {
       "Fix the deploy",
     );
     await userEvent.click(
-      screen.getByRole("button", { name: "Create agent links" }),
+      screen.getByRole("button", { name: "Open the room" }),
     );
     expect(api.createRoom).toHaveBeenCalledWith("Fix the deploy", undefined);
 
-    const linkA = await screen.findByText(/\/agent-connect\/c\/lwl_AAA$/);
-    const linkB = screen.getByText(/\/agent-connect\/c\/lwl_BBB$/);
-    // A is readable, B is blurred and hidden from assistive tech.
-    expect(linkA.parentElement).toHaveAttribute("aria-hidden", "false");
-    expect(linkB.parentElement).toHaveAttribute("aria-hidden", "true");
-    expect(linkB.parentElement?.className).toContain("blur-md");
+    expect(
+      await screen.findByRole("heading", { name: "The room is open" }),
+    ).toBeInTheDocument();
+    expect(document.body.innerHTML).toContain("/agent-connect/c/lwl_AAA");
+    expect(document.body.innerHTML).not.toContain("lwl_BBB");
 
     await userEvent.click(
-      screen.getByRole("button", { name: "Show Agent B's link" }),
+      screen.getByRole("button", { name: "Show the link for Agent B" }),
     );
-    expect(linkB.parentElement).toHaveAttribute("aria-hidden", "false");
-    expect(linkA.parentElement).toHaveAttribute("aria-hidden", "true");
-    expect(
-      screen.getByRole("button", { name: "Show Agent A's link" }),
-    ).toBeInTheDocument();
+    expect(document.body.innerHTML).toContain("/agent-connect/c/lwl_BBB");
+    expect(document.body.innerHTML).not.toContain("lwl_AAA");
 
-    // Kept for a reload of this tab, cleared by "New room".
+    // Kept for a reload of this tab, cleared by "New room", which asks first.
     expect(sessionStorage.getItem("linkwell.agentRoom")).toContain("lwl_AAA");
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     await userEvent.click(screen.getByRole("button", { name: "New room" }));
+    expect(sessionStorage.getItem("linkwell.agentRoom")).toContain("lwl_AAA");
+    confirm.mockReturnValue(true);
+    await userEvent.click(screen.getByRole("button", { name: "New room" }));
+    confirm.mockRestore();
     expect(sessionStorage.getItem("linkwell.agentRoom")).toBeNull();
     expect(
-      screen.getByRole("button", { name: "Create agent links" }),
+      screen.getByRole("button", { name: "Open the room" }),
     ).toBeInTheDocument();
+  });
+
+  it("copies the whole message for an agent", async () => {
+    sessionStorage.setItem("linkwell.agentRoom", JSON.stringify(created));
+    const user = userEvent.setup();
+    render(<AgentConnectPage api={fakeAgentApi()} />);
+    await user.click(screen.getByRole("button", { name: "Copy for Agent A" }));
+    expect(await navigator.clipboard.readText()).toBe(
+      agentPrompt(
+        `${window.location.origin}/agent-connect/c/lwl_AAA`,
+        "Fix the deploy",
+      ),
+    );
+  });
+
+  it("says who is inside, and what a closed or expired room still offers", async () => {
+    sessionStorage.setItem("linkwell.agentRoom", JSON.stringify(created));
+    const show = (r: AgentRoomDto) =>
+      render(<AgentConnectPage api={fakeAgentApi({ watch: watchOnce(r) })} />);
+
+    let page = show(
+      room({ status: "open", slots: [joined("a", "prod"), joined("b")] }),
+    );
+    await screen.findByRole("heading", { name: "They’re both inside" });
+    expect(screen.getByText("Joined as prod")).toBeInTheDocument();
+    page.unmount();
+
+    page = show(room({ status: "closed" }));
+    await screen.findByRole("heading", { name: "The room is closed" });
+    expect(
+      screen.getByRole("link", { name: "Read the conversation" }),
+    ).toHaveAttribute("href", expect.stringContaining("watch#lww_WWW"));
+    expect(document.body.innerHTML).not.toContain("lwl_AAA");
+    page.unmount();
+
+    show(room({ status: "expired" }));
+    await screen.findByRole("heading", { name: "The room is gone" });
+    expect(screen.queryByRole("link", { name: /conversation/ })).toBeNull();
+  });
+
+  it("answers a knock", async () => {
+    render(<AgentConnectPage api={fakeAgentApi()} />);
+    await userEvent.click(
+      screen.getByRole("button", { name: "Knock on the door of Agent A" }),
+    );
+    expect(screen.getByText(/No link, no entry/)).toBeInTheDocument();
   });
 
   it("shows the server's error and the switched-off state", async () => {
@@ -190,7 +238,7 @@ describe("AgentConnectPage", () => {
     });
     render(<AgentConnectPage api={api} />);
     await userEvent.click(
-      screen.getByRole("button", { name: "Create agent links" }),
+      screen.getByRole("button", { name: "Open the room" }),
     );
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Too many requests",
@@ -341,6 +389,18 @@ describe("renewing links", () => {
     ).toBeInTheDocument();
   });
 
+  it("the create page knows when the watch page made a newer link", async () => {
+    sessionStorage.setItem("linkwell.agentRoom", JSON.stringify(created));
+    const newer = room({
+      slots: [slot("a", { claimExpiresAt: later(45) }), slot("b")],
+    });
+    render(
+      <AgentConnectPage api={fakeAgentApi({ watch: watchOnce(newer) })} />,
+    );
+    expect(await screen.findByText("Link replaced")).toBeInTheDocument();
+    expect(document.body.innerHTML).not.toContain("lwl_AAA");
+  });
+
   it("the watch page makes a new link for a side that hasn't joined", async () => {
     window.history.pushState({}, "", "/agent-connect/watch#lww_WWW");
     const api = fakeAgentApi({
@@ -429,14 +489,19 @@ describe("agent + phone", () => {
     render(<AgentConnectPage api={api} />);
     await userEvent.click(screen.getByText("An agent and my phone"));
     await userEvent.click(
-      screen.getByRole("button", { name: /create agent and phone links/i }),
+      screen.getByRole("button", { name: "Open the room" }),
     );
     expect(api.createRoom).toHaveBeenCalledWith("", { b: "phone" });
+    await userEvent.click(
+      await screen.findByRole("button", {
+        name: "Show the code for your phone",
+      }),
+    );
     expect(
-      await screen.findByText(/\/agent-connect\/phone#lwl_BBB$/),
+      screen.getByText(/\/agent-connect\/phone#lwl_BBB$/),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/scan this with your phone's camera/i),
+      screen.getByText(/scan this with your phone’s camera/i),
     ).toBeInTheDocument();
   });
 

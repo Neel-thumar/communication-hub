@@ -7,7 +7,6 @@ import {
   useLocation,
 } from "react-router";
 import type { HubApi } from "./api/client";
-import { AgentConnectPage } from "./agent/AgentConnectPage";
 import { AgentWatchPage } from "./agent/AgentWatchPage";
 import { AgentPhonePage } from "./agent/AgentPhonePage";
 import { Layout } from "./components/Layout";
@@ -42,7 +41,11 @@ const ChatApp = lazy(() =>
 const DocsApp = lazy(() =>
   import("./docs/DocsApp").then((m) => ({ default: m.DocsApp })),
 );
-
+const AgentConnectPage = lazy(() =>
+  import("./agent/AgentConnectPage").then((m) => ({
+    default: m.AgentConnectPage,
+  })),
+);
 const IdeasApp = lazy(() =>
   import("./ideas/IdeasApp").then((m) => ({ default: m.IdeasApp })),
 );
