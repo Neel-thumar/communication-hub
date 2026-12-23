@@ -150,9 +150,10 @@ export class PushService {
   }
 
   /** Fire and forget: a push problem never fails or delays a publish. */
-  messagePublished(message: Message): void {
+  messagePublished(message: Message, notify: boolean): void {
+    if (!notify) return;
     void this.guard(async () => {
-      if (message.type !== "chat.message" || !(await this.enabled())) return;
+      if (!(await this.enabled())) return;
       const targets = await this.repo.messageTargets(
         message.channelId,
         message.senderDeviceId,
@@ -166,10 +167,13 @@ export class PushService {
     });
   }
 
-  /** A live connection died before confirming it had got this message. */
+  /**
+   * A live connection died before confirming it had got this message (one that
+   * should notify; the live hub keeps track of only those).
+   */
   undelivered(deviceId: string, message: Message): void {
     void this.guard(async () => {
-      if (message.type !== "chat.message" || !(await this.enabled())) return;
+      if (!(await this.enabled())) return;
       const targets = await this.repo.messageTargets(
         message.channelId,
         message.senderDeviceId,

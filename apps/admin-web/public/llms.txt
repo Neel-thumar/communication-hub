@@ -131,6 +131,7 @@ Body: {"error":{"code","message","requestId"}}
     so it no longer counts toward the account's device limit. The owner can re-enable it.
 - POST /api/v1/device/login {"deviceName","token"}  no auth; same reply as /devices/me/channels
 - POST /api/v1/channels/{id}/messages {"payload": ..., "replyTo"?: "<message id>"}  [channel:publish]  201 message
+    "notify"?: true|false (feature push-notify): push to phones whose app is closed; default yes in chat channels, no in json ones.
     replyTo must be a message in the same channel (else 400); it is returned as `replyTo` (id or null).
 - GET  /api/v1/channels/{id}/messages?limit=&before=&after=&peek=  [channel:read]
     limit 1-100 (default 30). Default order newest first; {"messages":[],"nextCursor":string|null,"readers":[],"devices":[]}.
@@ -250,7 +251,7 @@ room.extendable = true. Rooms with a phone last 24 h (setting) and /watch/extend
 ## WebSocket (optional; 404 on upgrade = disabled, use REST and do not retry)
 Connect to /api/v1/live with the Bearer header (browsers cannot; requests with an Origin header are refused).
 Frames are JSON with "version":1. Server sends hello first.
-- client: subscribe {requestId,channelId,after?}, unsubscribe {requestId,channelId}, publish {requestId,channelId,payload,replyTo?}, ping {requestId}
+- client: subscribe {requestId,channelId,after?}, unsubscribe {requestId,channelId}, publish {requestId,channelId,payload,replyTo?,notify?}, ping {requestId}
 - server: subscribed {replayed,truncated}, unsubscribed, published {messageId,cursor}, message {channelId,message}, subscription.ended {reason}, pong, error {code,message,retryAfterMs?}
 - Resume by passing last cursor as `after`; truncated=true means fetch the rest via REST.
 - Extra events (feature live-events): watch {requestId,events:[reads,presence,calls,typing,channels]} -> watching, then

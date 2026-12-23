@@ -158,12 +158,13 @@ operator commands. Optional env: `TRUST_PROXY_HOPS`, `DATABASE_CONNECT_TIMEOUT_M
 
 - 2026-12-20 Voice calls (and video calls, 2026-12-22: a `media` tag the hub only passes on) are signalling only (phase 1: hub): audio is peer to peer (WebRTC, STUN only, no TURN, owner's choice: a failed connection just fails), call state is in memory (no migration), and the set-up runs over HTTP long-polls, never a WebSocket, so Render Free can sleep once the call connects. A phone is "call-capable" when it polls `changes?calls=1`, which is how "mobile app only" is enforced without a device kind. Two-person chats only.
 - 2026-12-23 An app names its own device (`PUT /auth/app-sessions/current/device`) instead of the hub guessing it, because one app session also creates devices for scripts and other phones. Sessions of app versions that don't call it stay unlinked.
+- 2026-12-24 The sender decides if a message pushes (`notify`; default chat yes, JSON no), because the app's chats are encrypted JSON channels where the hub cannot tell a message from an edit or reaction (mobile R-13).
 - 2026-12-23 App open = WebSocket, app closed = FCM push, because polling (and the old 30 s revalidation) kept Neon awake all day. Open connections are re-checked when a request may have changed access, and only hourly for outside changes; an idle socket does no database work. Pushes carry ids only (they pass through Google; owner chose "New message" without sender). FCM is called over HTTP without the Firebase SDK, in the stable v1 `android` format.
 - 2026-12-23 Members may invite new people only when the admin sets `signup.user_invites` above 0 (default 0). The number is people in total, not open links, so it bounds how many accounts one member can bring in; a suspended member's open invites stop working.
 
 ## Open items
 
-- WebSocket events and push (released 2026-12-24) are on in production only when Render has `LIVE_WEBSOCKET_ENABLED=true` and `FCM_SERVICE_ACCOUNT`; `/capabilities` shows it. Delivery to a real phone is untested until the app registers a real token.
+- WebSocket events and push are on in production since 2026-12-24 (Render has `LIVE_WEBSOCKET_ENABLED=true` and `FCM_SERVICE_ACCOUNT`). Delivery to a real phone is untested until the app registers a real token.
 - B2's S3 DeleteObject only hides a file; the bucket's lifecycle rules (prefixes `blobs/` and `avatars/`: delete hidden files after 1 day; `blobs/` also hidden after 30 days) do the real delete. A new bucket needs the same rules.
 - Presence and changes wake-ups are per process; a second API instance would need a shared signal (e.g. Postgres LISTEN/NOTIFY).
 - A deleted device's or account's profile photo object stays in the bucket (rows are deleted, objects aren't); relayed files are always cleaned by the sweep. A lifecycle rule on `avatars/` can't tell orphans apart, so a cleanup job would list keys against `devices`.

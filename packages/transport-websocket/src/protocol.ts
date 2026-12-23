@@ -23,7 +23,15 @@ const allowedKeys = new Map<string, readonly string[]>([
   ["unsubscribe", ["version", "type", "requestId", "channelId"]],
   [
     "publish",
-    ["version", "type", "requestId", "channelId", "payload", "replyTo"],
+    [
+      "version",
+      "type",
+      "requestId",
+      "channelId",
+      "payload",
+      "replyTo",
+      "notify",
+    ],
   ],
   ["ping", ["version", "type", "requestId"]],
   ["watch", ["version", "type", "requestId", "events"]],
@@ -193,6 +201,10 @@ export function parseClientFrame(text: string): ParsedFrame {
   ) {
     return fail("bad_frame", "replyTo must be a message id.", requestId);
   }
+  const notify = frame.notify;
+  if (notify !== undefined && typeof notify !== "boolean") {
+    return fail("bad_frame", "notify must be true or false.", requestId);
+  }
   return {
     ok: true,
     frame: {
@@ -202,6 +214,7 @@ export function parseClientFrame(text: string): ParsedFrame {
       channelId,
       payload: frame.payload,
       ...(replyTo !== undefined && { replyTo }),
+      ...(notify !== undefined && { notify }),
     },
   };
 }

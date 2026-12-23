@@ -235,7 +235,11 @@ export interface ReceiptRepository {
 /** Told about every stored message so live transports can deliver it. */
 export interface MessageEvents {
   /** Must not throw or block; delivery problems are the listener's to handle. */
-  messagePublished(message: Message): void;
+  /**
+   * `notify`: phones that are not connected should get a push for it. Not
+   * stored: it only matters at the moment of publishing.
+   */
+  messagePublished(message: Message, notify: boolean): void;
   /** A device's read position moved in this channel (wakes changes waits). */
   readMoved?(channelId: string, deviceId: string, cursor: string): void;
 }
@@ -568,6 +572,11 @@ export class MessageService {
     channelId: string,
     payload: unknown,
     replyTo?: string,
+    /**
+     * Default: chat messages notify, JSON messages don't. The sender decides
+     * for JSON, since the hub can't tell an encrypted message from a reaction.
+     */
+    notify?: boolean,
   ): Promise<Message> {
     const channel = await this.authorizeChannel(
       auth,
@@ -595,7 +604,7 @@ export class MessageService {
     });
     // The message is stored; a failing listener must never fail the publish.
     try {
-      this.events?.messagePublished(message);
+      this.events?.messagePublished(message, notify ?? channel.type === "chat");
     } catch {
       // Live delivery is best effort. Clients can always read history.
     }

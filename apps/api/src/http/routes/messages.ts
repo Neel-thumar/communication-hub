@@ -15,7 +15,7 @@ export function registerMessageRoutes(ctx: HttpContext): void {
 
   server.post<{
     Params: { id: string };
-    Body: { payload: unknown; replyTo?: string };
+    Body: { payload: unknown; replyTo?: string; notify?: boolean };
   }>(
     "/api/v1/channels/:id/messages",
     {
@@ -30,6 +30,8 @@ export function registerMessageRoutes(ctx: HttpContext): void {
           properties: {
             payload: {},
             replyTo: { type: "string", format: "uuid" },
+            // Push to closed phones? Default: chat yes, JSON no.
+            notify: { type: "boolean" },
           },
         },
       },
@@ -46,6 +48,7 @@ export function registerMessageRoutes(ctx: HttpContext): void {
         request.params.id,
         request.body.payload,
         request.body.replyTo,
+        ...(request.body.notify !== undefined ? [request.body.notify] : []),
       );
       reply.header("Cache-Control", "no-store");
       return reply.code(201).send(toMessageDto(message));

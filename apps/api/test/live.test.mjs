@@ -84,9 +84,13 @@ async function start(
   };
 
   const accessChecks = { count: 0 };
+  const notified = [];
   const hubRef = {};
   const messages = new MessageService(channels, store, {
-    messagePublished: (m) => hubRef.current?.messagePublished(m),
+    messagePublished: (m, notify) => {
+      notified.push(notify);
+      hubRef.current?.messagePublished(m, notify);
+    },
   });
   const publish = new TokenBucketLimiter({
     capacity: 100,
@@ -171,6 +175,7 @@ async function start(
     api,
     hub,
     accessChecks,
+    notified,
     authenticate,
     tokens,
     rows,
@@ -568,4 +573,27 @@ test("a request that can change access re-checks open connections; messages and 
   assert.equal(response.statusCode, 204);
   assert.equal((await c.closed).code, 4401);
   assert.equal(accessChecks.count, 1);
+});
+
+test("the sender's notify choice reaches the events over REST and WebSocket", async (t) => {
+  const { url, api, notified } = await start(t);
+  const post = (extra) =>
+    api.inject({
+      method: "POST",
+      url: `/api/v1/channels/${chat}/messages`,
+      headers: { authorization: "Bearer hubt_b" },
+      payload: { payload: { text: "x" }, ...extra },
+    });
+  assert.equal((await post({})).statusCode, 201);
+  assert.equal((await post({ notify: false })).statusCode, 201);
+  assert.equal((await post({ notify: "yes" })).statusCode, 400);
+  const c = await connect(url, "hubt_a");
+  const publish = { version: 1, type: "publish", channelId: chat };
+  const text = { payload: { text: "y" } };
+  c.send({ ...publish, ...text, requestId: "p1", notify: false });
+  await c.next((f) => f.requestId === "p1" && f.type === "published");
+  c.send({ ...publish, ...text, requestId: "p2", notify: 1 });
+  assert.equal((await c.next((f) => f.requestId === "p2")).code, "bad_frame");
+  assert.deepEqual(notified, [true, false, false]);
+  c.ws.close();
 });

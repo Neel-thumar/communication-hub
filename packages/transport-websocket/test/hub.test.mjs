@@ -150,7 +150,7 @@ test("messages reach only the devices subscribed to that channel", async () => {
     truncated: false,
   });
 
-  hub.messagePublished(message(chA, 1, "for A"));
+  hub.messagePublished(message(chA, 1, "for A"), true);
   assert.equal(one.socket.frames("message").length, 1);
   assert.deepEqual(one.socket.frames("message")[0], {
     version: 1,
@@ -249,8 +249,8 @@ test("replay sends missed messages first, then goes live without gaps or repeats
   await new Promise((r) => setImmediate(r));
 
   // While the replay is being read: 6 was already stored (a duplicate), 7 is new.
-  hub.messagePublished(message(chA, 6));
-  hub.messagePublished(message(chA, 7));
+  hub.messagePublished(message(chA, 6), true);
+  hub.messagePublished(message(chA, 7), true);
   assert.equal(
     socket.frames("message").length,
     0,
@@ -269,7 +269,7 @@ test("replay sends missed messages first, then goes live without gaps or repeats
     );
   assert.deepEqual(order, ["m5", "m6", "subscribed:2", "m7"]);
 
-  hub.messagePublished(message(chA, 8));
+  hub.messagePublished(message(chA, 8), true);
   assert.equal(
     socket.frames("message").at(-1).message.cursor,
     "8",
@@ -287,7 +287,7 @@ test("without a replay, messages published during the check are not lost", async
   await new Promise((r) => setImmediate(r));
   release();
   await pending;
-  hub.messagePublished(message(chA, 1));
+  hub.messagePublished(message(chA, 1), true);
   assert.equal(socket.frames("message").length, 1);
 });
 
@@ -300,7 +300,7 @@ test("a replay failure ends the attempt cleanly and leaves no subscription", asy
   await send(subscribe(chA, "bad", { after: "zzz" }));
   assert.equal(socket.frames("error")[0].code, "bad_request");
 
-  hub.messagePublished(message(chA, 1));
+  hub.messagePublished(message(chA, 1), true);
   assert.equal(socket.frames("message").length, 0);
   state.replay = async () => ({ messages: [], truncated: true });
   await send(subscribe(chA, "retry", { after: "1" }));
@@ -318,7 +318,7 @@ test("a flood of messages during a replay closes the connection instead of growi
     );
   const pending = send(subscribe(chA, "s", { after: "0" }));
   await new Promise((r) => setImmediate(r));
-  for (let i = 1; i <= 4; i += 1) hub.messagePublished(message(chA, i));
+  for (let i = 1; i <= 4; i += 1) hub.messagePublished(message(chA, i), true);
   assert.equal(socket.closedWith.code, 1013);
   release();
   await pending;
@@ -541,7 +541,7 @@ test("unsubscribing stops delivery, and unsubscribing twice is an error", async 
     requestId: "u1",
     channelId: chA,
   });
-  hub.messagePublished(message(chA, 1));
+  hub.messagePublished(message(chA, 1), true);
   assert.equal(socket.frames("message").length, 0);
 
   await send({
@@ -560,7 +560,7 @@ test("a closed connection receives nothing and is forgotten", async () => {
   connection.closed();
   assert.equal(hub.connectionCount, 0);
   const before = socket.sent.length;
-  hub.messagePublished(message(chA, 1));
+  hub.messagePublished(message(chA, 1), true);
   assert.equal(socket.sent.length, before);
 });
 
@@ -569,7 +569,7 @@ test("a client too far behind is disconnected rather than buffered forever", asy
   const { socket, send } = connect();
   await send(subscribe(chA, "s"));
   socket.bufferedAmount = 5000;
-  hub.messagePublished(message(chA, 1));
+  hub.messagePublished(message(chA, 1), true);
   assert.deepEqual(socket.closedWith, {
     code: 1008,
     reason: "Client is too slow.",
@@ -582,7 +582,7 @@ test("a socket that throws on send is treated as closed", async () => {
   const { socket, send } = connect();
   await send(subscribe(chA, "s"));
   socket.failSend = true;
-  assert.doesNotThrow(() => hub.messagePublished(message(chA, 1)));
+  assert.doesNotThrow(() => hub.messagePublished(message(chA, 1), true));
   assert.equal(hub.connectionCount, 0);
 });
 
@@ -593,7 +593,7 @@ test("one slow or broken subscriber doesn't stop delivery to the others", async 
   await slow.send(subscribe(chA, "s"));
   await healthy.send(subscribe(chA, "s"));
   slow.socket.bufferedAmount = 99;
-  hub.messagePublished(message(chA, 1));
+  hub.messagePublished(message(chA, 1), true);
   assert.equal(healthy.socket.frames("message").length, 1);
   assert.equal(slow.socket.closedWith.code, 1008);
 });
@@ -649,8 +649,8 @@ test("disabling a channel ends its subscriptions but keeps the connections", asy
     reason: "channel_unavailable",
   });
   assert.equal(one.socket.closedWith, null);
-  hub.messagePublished(message(chA, 1));
-  hub.messagePublished(message(chB, 2));
+  hub.messagePublished(message(chA, 1), true);
+  hub.messagePublished(message(chB, 2), true);
   assert.equal(
     one.socket.frames("message").length,
     1,
@@ -705,7 +705,7 @@ test("revalidation of a healthy connection changes nothing", async () => {
   await hub.revalidate();
   assert.equal(socket.closedWith, null);
   assert.equal(socket.frames("subscription.ended").length, 0);
-  hub.messagePublished(message(chA, 1));
+  hub.messagePublished(message(chA, 1), true);
   assert.equal(socket.frames("message").length, 1);
 });
 
@@ -851,16 +851,16 @@ test("messages a dead connection never confirmed are reported; confirmed ones ar
     return c;
   };
   const a = await open("dev-2");
-  hub.messagePublished(message(chA, 1));
+  hub.messagePublished(message(chA, 1), true);
   a.connection.pinging();
-  hub.messagePublished(message(chA, 2));
+  hub.messagePublished(message(chA, 2), true);
   a.connection.ponged();
   a.connection.closed(false);
   assert.deepEqual(lost, [["dev-2", "2"]]);
 
   // All confirmed: nothing to report.
   const b = await open("dev-3");
-  hub.messagePublished(message(chA, 3));
+  hub.messagePublished(message(chA, 3), true);
   b.connection.pinging();
   b.connection.ponged();
   b.connection.closed(false);
@@ -869,13 +869,21 @@ test("messages a dead connection never confirmed are reported; confirmed ones ar
   // Another connection of the device still gets the chat.
   const c = await open("dev-4");
   await open("dev-4");
-  hub.messagePublished(message(chA, 4));
+  hub.messagePublished(message(chA, 4), true);
   c.connection.closed(false);
   assert.equal(lost.length, 1);
 
+  // Messages that don't notify are not reported and don't hide one that does.
+  const e = await open("dev-5");
+  hub.messagePublished(message(chA, 6), true);
+  hub.messagePublished(message(chA, 7), false);
+  e.connection.closed(false);
+  assert.deepEqual(lost.at(-1), ["dev-5", "6"]);
+  lost.pop();
+
   // A sender's own message is never "missed".
   const d = await open("dev-1");
-  hub.messagePublished(message(chA, 5));
+  hub.messagePublished(message(chA, 5), true);
   d.connection.closed(false);
   assert.equal(lost.length, 1);
 });

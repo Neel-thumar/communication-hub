@@ -119,10 +119,10 @@ async function main() {
     channelRepository,
     new PostgresMessageRepository(pool),
     {
-      messagePublished: (message) => {
+      messagePublished: (message, notify) => {
         changeSignal.notify(message.channelId);
-        hubRef.current?.messagePublished(message);
-        pushRef.current?.messagePublished(message);
+        hubRef.current?.messagePublished(message, notify);
+        pushRef.current?.messagePublished(message, notify);
       },
       // Someone read further: waiting apps report it (read ticks).
       readMoved: (channelId, deviceId, cursor) => {

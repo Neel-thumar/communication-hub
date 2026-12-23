@@ -87,6 +87,11 @@ export const messages: CallGroup = {
           'Chat channel: exactly {"text": "..."}, 1 to 2000 characters. JSON channel: any value except null, up to the channel’s maxPayloadBytes and 32 levels deep.',
         ),
         may("replyTo", "message id", "A message in the same channel."),
+        may(
+          "notify",
+          "true or false",
+          "Push to phones whose app is closed? Without it: yes in a chat channel, no in a JSON channel.",
+        ),
       ],
       answer: "201, the stored message",
       json: message,

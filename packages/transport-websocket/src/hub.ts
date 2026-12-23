@@ -74,7 +74,8 @@ export interface LiveHubDeps {
     seen(deviceId: string, channelIds: readonly string[]): void;
   };
   /**
-   * The connection broke before the device proved it got this message (a phone
+   * The connection broke before the device proved it got this message, which
+   * was one to notify about (a phone
    * that lost its network), so tell it another way.
    */
   undelivered?(deviceId: string, message: Message): void;
@@ -118,7 +119,8 @@ class Connection implements LiveConnection {
   private readonly frameLimiter: TokenBucketLimiter;
   private violations = 0;
   watching: ReadonlySet<LiveWatchEvent> = new Set();
-  // Newest message per channel the client has not proved it received: a pong
+  // Newest message to notify about per channel that the client has not proved
+  // it received (others would hide it, e.g. a reaction after a message): a pong
   // confirms everything sent before its ping.
   private unconfirmed = new Map<string, Unconfirmed>();
   private beforePing = new Map<string, Unconfirmed>();
@@ -361,6 +363,7 @@ class Connection implements LiveConnection {
       frame.channelId,
       frame.payload,
       frame.replyTo,
+      ...(frame.notify !== undefined ? [frame.notify] : []),
     );
     this.send({
       version: liveProtocolVersion,
@@ -445,9 +448,15 @@ class Connection implements LiveConnection {
     subscription.pending = [];
   }
 
-  deliver(message: Message): void {
+  deliver(message: Message, notify: boolean): void {
     const subscription = this.subscriptions.get(message.channelId);
     if (!subscription) return;
+    if (notify && message.senderDeviceId !== this.auth.device.id) {
+      this.unconfirmed.set(message.channelId, {
+        message,
+        sentAt: Date.now(),
+      });
+    }
     if (subscription.state === "replaying") {
       if (subscription.pending.length >= this.options.maxPendingMessages) {
         this.close(1013, "Too many messages while subscribing; try again.");
@@ -460,12 +469,6 @@ class Connection implements LiveConnection {
   }
 
   private sendMessage(message: Message): void {
-    if (message.senderDeviceId !== this.auth.device.id) {
-      this.unconfirmed.set(message.channelId, {
-        message,
-        sentAt: Date.now(),
-      });
-    }
     this.send({
       version: liveProtocolVersion,
       type: "message",
@@ -576,10 +579,11 @@ export class LiveHub implements MessageEvents {
   }
 
   /** Delivers a stored message to every device subscribed to its channel. */
-  messagePublished(message: Message): void {
+  messagePublished(message: Message, notify: boolean): void {
     const subscribers = this.byChannel.get(message.channelId);
     if (!subscribers) return;
-    for (const connection of [...subscribers]) connection.deliver(message);
+    for (const connection of [...subscribers])
+      connection.deliver(message, notify);
   }
 
   /** True when a message in this chat reaches the device over a connection. */

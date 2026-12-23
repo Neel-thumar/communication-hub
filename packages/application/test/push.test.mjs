@@ -51,7 +51,7 @@ function setup({ live = [], enabled = true, result = "sent" } = {}) {
 
 test("phones without a live connection get ids only, never the text", async () => {
   const { svc, sent } = setup({ live: ["d2"] });
-  svc.messagePublished(message(5));
+  svc.messagePublished(message(5), true);
   await sleep(10);
   assert.equal(sent.length, 1);
   assert.equal(sent[0].token, "t1");
@@ -66,7 +66,7 @@ test("phones without a live connection get ids only, never the text", async () =
 
 test("a burst is one push now and one for the newest message later", async () => {
   const { svc, sent, state } = setup({ live: ["d2"] });
-  for (const n of [1, 3, 2]) svc.messagePublished(message(n));
+  for (const n of [1, 3, 2]) svc.messagePublished(message(n), true);
   await sleep(100);
   assert.deepEqual(
     sent.map((s) => s.data.cursor),
@@ -74,8 +74,8 @@ test("a burst is one push now and one for the newest message later", async () =>
   );
   await sleep(60);
   // The app opens during the window: the later push is not needed.
-  svc.messagePublished(message(4));
-  svc.messagePublished(message(5));
+  svc.messagePublished(message(4), true);
+  svc.messagePublished(message(5), true);
   await sleep(5);
   state.live.add("d1");
   await sleep(100);
@@ -83,13 +83,21 @@ test("a burst is one push now and one for the newest message later", async () =>
   svc.stop();
 });
 
-test("off, or a JSON message: nothing is sent; failures never escape", async () => {
+test("a JSON message is pushed when its sender asked", async () => {
+  const { svc, sent } = setup({ live: ["d2"] });
+  svc.messagePublished(message(1, "json.message"), true);
+  await sleep(10);
+  assert.equal(sent.length, 1);
+  svc.stop();
+});
+
+test("off, or not to notify: nothing is sent; failures never escape", async () => {
   const off = setup({ enabled: false });
-  off.svc.messagePublished(message(1));
+  off.svc.messagePublished(message(1), true);
   const json = setup();
-  json.svc.messagePublished(message(1, "json.message"));
+  json.svc.messagePublished(message(1, "json.message"), false);
   const broken = setup({ result: "throw" });
-  broken.svc.messagePublished(message(1));
+  broken.svc.messagePublished(message(1), true);
   await sleep(10);
   assert.equal(off.sent.length, 0);
   assert.equal(json.sent.length, 0);

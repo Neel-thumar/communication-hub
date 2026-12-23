@@ -203,7 +203,7 @@ export function registerAppRoutes(ctx: HttpContext): void {
         ...(blobs?.enabled ? ["blobs"] : []),
         ...(ctx.calls && callsOn ? ["calls", "video-calls"] : []),
         ...(ctx.liveEnabled ? ["live-events"] : []),
-        ...(pushOn ? ["push"] : []),
+        ...(pushOn ? ["push", "push-notify"] : []),
         ...(pushOn && ctx.calls && callsOn ? ["push-calls"] : []),
       ],
       liveWebSocket: ctx.liveEnabled,

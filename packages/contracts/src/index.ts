@@ -676,6 +676,8 @@ export type LiveClientFrame =
       payload: unknown;
       /** Optional id of a message in the same channel being answered. */
       replyTo?: string;
+      /** Push to closed phones? Default: yes in chat channels, no in JSON. */
+      notify?: boolean;
     }
   | { version: 1; type: "ping"; requestId: string }
   /** Choose the extra events to get; replaces the last choice ([] = none). */

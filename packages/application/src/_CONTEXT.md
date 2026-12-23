@@ -88,7 +88,7 @@ Purpose: Define device, credential, and admin operations independently of Postgr
 ### push.ts
 
 - Exposes: `PushService` (`messagePublished`, `undelivered`, `ring`, `callEnded`, `callTarget`, `register`, `mute`, `test`, `stop`), ports `PushRepository` and `PushSender`, `pushLimits`.
-- How: A push is a doorbell with ids only; the message stays in the database. Chat messages only. Devices subscribed over the WebSocket are skipped (checked after the target lookup, so one that just left is not missed). Per device and chat: one push at once, then one for the newest message after 5 s.
+- How: A push is a doorbell with ids only; the message stays in the database. The publisher decides with `notify` (default: chat messages yes, JSON no, because the hub can't tell an encrypted message from an edit or reaction); it is passed along with the event, never stored. Devices subscribed over the WebSocket are skipped (checked after the target lookup, so one that just left is not missed). Per device and chat: one push at once, then one for the newest message after 5 s.
 - Careful: Fire and forget: errors are logged and never reach a publish. Held long-polls are NOT skipped (a frozen app can hold one).
 
 ### calls.ts
