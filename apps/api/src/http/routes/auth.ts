@@ -35,6 +35,7 @@ function appSessionDto(
     lastSeenAt: session.lastSeenAt.toISOString(),
     expiresAt: session.expiresAt.toISOString(),
     current: session.id === currentId,
+    deviceId: session.deviceId,
   };
 }
 
@@ -92,7 +93,7 @@ export function registerAuthRoutes(ctx: HttpContext): void {
     },
   );
 
-  // Public, but only an admin's invitation opens it. Always makes a `user`.
+  // Public, but only an invitation (an admin's or a member's) opens it. Always makes a `user`.
   // A bad invitation costs the same as a bad token: it is counted against the
   // caller's address and the reply never says why it failed.
   // An admin-issued one-time link lets a person choose a new password.
@@ -325,6 +326,41 @@ export function registerAuthRoutes(ctx: HttpContext): void {
         ...accountActor(auth),
         targetType: "session",
         targetId: request.params.id.toLowerCase(),
+      });
+      reply.header("Cache-Control", "no-store");
+      return reply.code(204).send();
+    },
+  );
+
+  // The app says which device it runs as; disabling that device then ends this
+  // session too. Explicit, because a session also makes devices for scripts
+  // and other phones.
+  server.put<{ Body: { deviceId: string } }>(
+    "/api/v1/auth/app-sessions/current/device",
+    {
+      bodyLimit: 512,
+      schema: {
+        body: {
+          type: "object",
+          required: ["deviceId"],
+          additionalProperties: false,
+          properties: { deviceId: { type: "string", maxLength: 36 } },
+        },
+      },
+    },
+    async (request, reply) => {
+      const auth = await requireAccount(request, reply, { csrf: true });
+      if (!auth) return reply;
+      const { deviceId } = request.body;
+      if (!(await accounts.linkAppSessionDevice(auth, deviceId))) {
+        return sendError(request, reply, 404, "Active device not found.");
+      }
+      await audit(request, {
+        action: "account.app_session_linked",
+        ...accountActor(auth),
+        targetType: "device",
+        targetId: deviceId.toLowerCase(),
+        details: { sessionId: auth.session.id },
       });
       reply.header("Cache-Control", "no-store");
       return reply.code(204).send();

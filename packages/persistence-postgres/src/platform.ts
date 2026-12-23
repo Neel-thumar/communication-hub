@@ -211,6 +211,11 @@ export class PostgresPlatformRepository implements PlatformRepository {
        ), del_sessions AS (
          DELETE FROM public.account_sessions
          WHERE account_id IN (SELECT id FROM acct)
+       ), orphan_signup_links AS (
+         -- Kept, not deleted: people who joined with one still point at it.
+         UPDATE public.signup_links
+         SET created_by = NULL, revoked_at = COALESCE(revoked_at, now())
+         WHERE created_by IN (SELECT id FROM acct)
        ), del_devices AS (
          DELETE FROM public.devices WHERE id IN (SELECT id FROM own_devices)
        ), del_channels AS (

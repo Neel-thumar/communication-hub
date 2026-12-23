@@ -11,6 +11,10 @@ const known: Record<string, Description> = {
   "account.login.succeeded": { title: "Signed in", tone: "green" },
   "account.login.failed": { title: "Sign-in failed", tone: "red" },
   "account.logout": { title: "Signed out", tone: "slate" },
+  "account.app_session_linked": {
+    title: "App sign-in linked to its device",
+    tone: "slate",
+  },
   "account.app_session_revoked": {
     title: "App sign-in revoked",
     tone: "amber",

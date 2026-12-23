@@ -1,4 +1,5 @@
 import {
+  defaultSignupTtlDays,
   accountIdleTimeoutMs,
   accountSessionTtlMs,
   appIdleTimeoutMs,
@@ -22,6 +23,7 @@ import type {
   ChannelChangesResponse,
 } from "@hub/contracts";
 import { deviceActor, type HttpContext } from "../context.js";
+import { memberInviteLimit } from "./member-invites.js";
 
 /** Waiting changes requests per credential; more are answered at once. */
 const maxWaitsPerCredential = 2;
@@ -152,7 +154,8 @@ export function registerAppRoutes(ctx: HttpContext): void {
     },
   );
 
-  // "Sign out" on a phone: the device stops working (every token of it) and
+  // "Sign out" on a phone: the device stops working (every token of it, and
+  // the app session linked to it) and
   // no longer counts toward the account's device limit. Its owner can turn it
   // back on from the console.
   server.post("/api/v1/devices/me/sign-out", async (request, reply) => {
@@ -176,10 +179,13 @@ export function registerAppRoutes(ctx: HttpContext): void {
     const callsOn = ctx.settings
       ? await ctx.settings.get<boolean>("calls.enabled")
       : true;
+    const inviteLimit = await memberInviteLimit(ctx);
     const body: CapabilitiesResponse = {
       apiVersion: 1,
       features: [
         "app-sessions",
+        "session-device",
+        ...(inviteLimit > 0 ? ["user-invites"] : []),
         ...(ctx.changeSignal ? ["changes-wait"] : []),
         "changes",
         "device-sign-out",
@@ -227,6 +233,10 @@ export function registerAppRoutes(ctx: HttpContext): void {
         ...(blobs?.enabled && {
           blobMaxBytes: blobs.maxBytes,
           blobTtlDays: blobs.ttlDays,
+        }),
+        ...(inviteLimit > 0 && {
+          userInvitesPerAccount: inviteLimit,
+          userInviteDays: defaultSignupTtlDays,
         }),
       },
     };

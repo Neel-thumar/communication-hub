@@ -14,6 +14,7 @@ const variables: Record<string, string> = {
   "channels/{channelId}": "CHANNEL",
   "members/{accountId}": "ACCOUNT_ID",
   "blocks/{accountId}": "ACCOUNT_ID",
+  "invites/{id}": "INVITE",
   "invites/{inviteId}": "INVITE",
   "requests/{requestId}": "REQUEST",
   "guests/{guestId}": "GUEST",

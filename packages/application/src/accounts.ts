@@ -51,6 +51,21 @@ export interface NewSignupLink {
   readonly expiresAt: Date;
 }
 
+export interface NewPersonalInvite {
+  readonly accountId: string;
+  readonly verifier: Uint8Array;
+  readonly label: string | null;
+  /** People the member may bring in: used invites plus open ones. */
+  readonly limit: number;
+  readonly at: Date;
+  readonly expiresAt: Date;
+}
+
+/** A link as an admin sees it, with who made it. */
+export interface SignupLinkView extends SignupLink {
+  readonly createdByName: string | null;
+}
+
 export interface SignupLinkRecord {
   readonly link: SignupLink;
   readonly verifier: Uint8Array;
@@ -124,16 +139,36 @@ export interface AccountRepository {
     kind: AccountSessionKind,
     at: Date,
   ): Promise<boolean>;
+  /**
+   * Says which of the account's active devices an app session runs on. False
+   * when the session or an active own device doesn't exist.
+   */
+  linkSessionDevice(
+    accountId: string,
+    sessionId: string,
+    deviceId: string,
+  ): Promise<boolean>;
   createSignupLink(input: NewSignupLink): Promise<SignupLink>;
+  /** Null when the member's limit is reached. Drops their dead unused ones. */
+  createPersonalInvite(input: NewPersonalInvite): Promise<SignupLink | null>;
+  /** The member's own invites, newest first. */
+  listPersonalInvites(accountId: string): Promise<SignupLink[]>;
+  /** False when it isn't theirs; repeats are no-ops. */
+  revokePersonalInvite(
+    accountId: string,
+    id: string,
+    at: Date,
+  ): Promise<boolean>;
   /** Newest first; never exposes verifiers. */
-  listSignupLinks(limit: number): Promise<SignupLink[]>;
+  listSignupLinks(limit: number): Promise<SignupLinkView[]>;
   findSignupLink(id: string): Promise<SignupLinkRecord | null>;
   /** False when the link doesn't exist; repeats are no-ops. */
   revokeSignupLink(id: string, at: Date): Promise<boolean>;
   /**
    * Creates a user account and uses up one signup, in one statement, so a
    * taken username never burns an invitation. The link must still be unused,
-   * unexpired and unrevoked at `at`.
+   * unexpired and unrevoked at `at`, and a member's own invitation also needs
+   * that member to be active.
    */
   signUp(input: {
     linkId: string;
@@ -225,6 +260,20 @@ const resetTokenPattern = /^hubr_([0-9a-f]{32})\.([A-Za-z0-9_-]{43})$/;
 export const resetLinkTtlHours = 24;
 const dayMs = 24 * 60 * 60 * 1000;
 
+function inviteToken(linkId: string, secret: string): string {
+  return `hubi_${linkId.replaceAll("-", "")}.${secret}`;
+}
+
+function inviteLabel(value: string | undefined): string | null {
+  const label = value?.trim() ?? "";
+  if (Array.from(label).length > 60 || /\p{Cc}/u.test(label)) {
+    throw new AccountInputError(
+      "Label must be at most 60 characters without control characters.",
+    );
+  }
+  return label === "" ? null : label;
+}
+
 function formatUuid(hex: string): string {
   return [
     hex.slice(0, 8),
@@ -237,6 +286,9 @@ function formatUuid(hex: string): string {
 
 export class AccountService {
   private dummyHash: Promise<string> | undefined;
+
+  /** Invite creation per member runs one at a time, so the limit holds. */
+  private readonly inviting = new Map<string, Promise<unknown>>();
 
   constructor(
     private readonly accounts: AccountRepository,
@@ -467,7 +519,27 @@ export class AccountService {
   }
 
   /**
-   * Self-service signup with an admin's invitation. Always a `user`. Returns
+   * An app says which device it runs as, so disabling that device also ends
+   * this session. Only one of the account's own active devices.
+   */
+  async linkAppSessionDevice(
+    auth: AuthenticatedAccount,
+    deviceId: string,
+  ): Promise<boolean> {
+    if (auth.session.kind !== "app") {
+      throw new AccountInputError("Only an app sign-in can have a device.");
+    }
+    const id = normalizeUuid(deviceId);
+    if (!id) return false;
+    return this.accounts.linkSessionDevice(
+      auth.account.id,
+      auth.session.id,
+      id,
+    );
+  }
+
+  /**
+   * Self-service signup with an invitation. Always a `user`. Returns
    * null when the invitation is unknown, expired, revoked or used up (all
    * look alike); a bad username or password is an input error. The new
    * person is signed in straight away.
@@ -611,24 +683,77 @@ export class AccountService {
         `Lifetime must be 1 to ${maxSignupTtlDays} days.`,
       );
     }
-    const label = input.label?.trim() ?? "";
-    if (Array.from(label).length > 60 || /\p{Cc}/u.test(label)) {
-      throw new AccountInputError(
-        "Label must be at most 60 characters without control characters.",
-      );
-    }
+    const label = inviteLabel(input.label);
     const secret = this.secrets.generateSecret();
     const link = await this.accounts.createSignupLink({
       verifier: this.secrets.createVerifier(secret),
-      label: label === "" ? null : label,
+      label,
       createdBy: creator,
       maxUses,
       expiresAt: new Date(this.now().getTime() + ttlDays * dayMs),
     });
-    return { link, token: `hubi_${link.id.replaceAll("-", "")}.${secret}` };
+    return { link, token: inviteToken(link.id, secret) };
   }
 
-  async listSignupLinks(): Promise<SignupLink[]> {
+  /**
+   * A member's own invitation: one use, 7 days. Null when `limit` people are
+   * already invited. The token is only available here.
+   */
+  async createPersonalInvite(
+    accountId: string,
+    limit: number,
+    input: { label?: string } = {},
+  ): Promise<{ link: SignupLink; token: string } | null> {
+    const label = inviteLabel(input.label);
+    const secret = this.secrets.generateSecret();
+    const create = () => {
+      const at = this.now();
+      return this.accounts.createPersonalInvite({
+        accountId,
+        verifier: this.secrets.createVerifier(secret),
+        label,
+        limit,
+        at,
+        expiresAt: new Date(at.getTime() + defaultSignupTtlDays * dayMs),
+      });
+    };
+    const turn = (this.inviting.get(accountId) ?? Promise.resolve()).then(
+      create,
+      create,
+    );
+    this.inviting.set(accountId, turn);
+    try {
+      const link = await turn;
+      return link && { link, token: inviteToken(link.id, secret) };
+    } finally {
+      if (this.inviting.get(accountId) === turn) {
+        this.inviting.delete(accountId);
+      }
+    }
+  }
+
+  /** The member's invites, and how many more people they may invite. */
+  async listPersonalInvites(
+    accountId: string,
+    limit: number,
+  ): Promise<{ links: SignupLink[]; remaining: number }> {
+    const links = await this.accounts.listPersonalInvites(accountId);
+    const now = this.now();
+    // Same rule as the repository: a dead invite nobody used costs nothing.
+    const spent = links.filter(
+      (l) => l.useCount > 0 || (l.revokedAt === null && l.expiresAt > now),
+    ).length;
+    return { links, remaining: Math.max(0, limit - spent) };
+  }
+
+  async revokePersonalInvite(accountId: string, id: string): Promise<boolean> {
+    const linkId = normalizeUuid(id);
+    return linkId
+      ? this.accounts.revokePersonalInvite(accountId, linkId, this.now())
+      : false;
+  }
+
+  async listSignupLinks(): Promise<SignupLinkView[]> {
     return this.accounts.listSignupLinks(signupLinkListLimit);
   }
 

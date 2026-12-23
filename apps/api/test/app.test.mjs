@@ -32,6 +32,7 @@ const session = (kind, id = sessionId) => ({
   revokedAt: null,
   kind,
   label: kind === "app" ? "Pixel" : null,
+  deviceId: null,
 });
 // hubs_browser is a cookie session; hubs_app an app session.
 const principals = {
@@ -928,4 +929,103 @@ test("capabilities advertise channel-manage, key-id and token-refresh", async (t
   const caps = (await api.inject({ url: "/api/v1/capabilities" })).json();
   for (const f of ["channel-manage", "key-id", "token-refresh"])
     assert.ok(caps.features.includes(f), f);
+});
+
+test("an app session names its device; other devices and browsers can't", async (t) => {
+  const linked = [];
+  const { api, calls } = build(t, {
+    accounts: {
+      authenticate: async (token) => principals[token] ?? null,
+      linkAppSessionDevice: async (auth, id) => {
+        linked.push([auth.session.id, id]);
+        return id === deviceId;
+      },
+    },
+  });
+  const put = (id, headers = { authorization: "Bearer hubs_app" }) =>
+    api.inject({
+      method: "PUT",
+      url: "/api/v1/auth/app-sessions/current/device",
+      headers,
+      payload: { deviceId: id },
+    });
+  assert.equal((await put(deviceId)).statusCode, 204);
+  assert.deepEqual(linked, [[sessionId, deviceId]]);
+  assert.equal(calls.audit.at(-1).action, "account.app_session_linked");
+  assert.equal((await put(channelId)).statusCode, 404);
+  assert.equal((await put(deviceId, {})).statusCode, 401);
+});
+
+test("member invites follow the admin's setting", async (t) => {
+  const values = { "signup.enabled": true, "signup.user_invites": 0 };
+  let full = false;
+  const link = {
+    id: "77777777-7777-4777-8777-777777777777",
+    label: "Sam",
+    createdBy: userId,
+    personal: true,
+    maxUses: 1,
+    useCount: 0,
+    createdAt,
+    expiresAt: new Date("2026-12-25T00:00:00Z"),
+    revokedAt: null,
+  };
+  const { api, calls } = build(t, {
+    settings: { get: async (key) => values[key] ?? false },
+    accounts: {
+      authenticate: async (token) =>
+        token === "hubs_admin"
+          ? {
+              account: { ...account, role: "admin" },
+              session: session("app"),
+            }
+          : (principals[token] ?? null),
+      createPersonalInvite: async (owner, limit, input) => {
+        assert.deepEqual([owner, limit, input], [userId, 2, { label: "Sam" }]);
+        return full ? null : { link, token: "hubi_secret" };
+      },
+      listPersonalInvites: async (_owner, limit) => ({
+        links: [link],
+        remaining: limit - 1,
+      }),
+      revokePersonalInvite: async (owner, id) =>
+        owner === userId && id === link.id,
+    },
+  });
+  const call = (method, path = "", token = "hubs_app") =>
+    api.inject({
+      method,
+      url: `/api/v1/auth/invites${path}`,
+      headers: { authorization: `Bearer ${token}` },
+      ...(method === "POST" && { payload: { label: "Sam" } }),
+    });
+  const caps = async () => (await api.inject("/api/v1/capabilities")).json();
+
+  assert.equal((await call("POST")).statusCode, 403);
+  assert.ok(!(await caps()).features.includes("user-invites"));
+
+  values["signup.user_invites"] = 2;
+  const on = await caps();
+  assert.ok(on.features.includes("user-invites"));
+  assert.equal(on.limits.userInvitesPerAccount, 2);
+  assert.equal(on.limits.userInviteDays, 7);
+  const made = await call("POST");
+  assert.equal(made.statusCode, 201);
+  assert.equal(made.json().token, "hubi_secret");
+  const event = calls.audit.at(-1);
+  assert.equal(event.action, "signup_link.created");
+  assert.ok(!JSON.stringify(event).includes("hubi_"));
+  const listed = (await call("GET")).json();
+  assert.equal(listed.remaining, 1);
+  assert.ok(!JSON.stringify(listed).includes("hubi_"));
+
+  full = true;
+  assert.equal((await call("POST")).statusCode, 409);
+  assert.equal((await call("DELETE", `/${link.id}`)).statusCode, 204);
+  assert.equal((await call("DELETE", `/${deviceId}`)).statusCode, 404);
+  assert.equal((await call("POST", "", "hubs_admin")).statusCode, 403);
+
+  values["signup.enabled"] = false;
+  assert.equal((await call("POST")).statusCode, 403);
+  assert.ok(!(await caps()).features.includes("user-invites"));
 });

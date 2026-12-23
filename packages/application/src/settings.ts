@@ -43,6 +43,17 @@ export const settingDefinitions: readonly SettingDefinition[] = [
       "When off, invitation links stop working until you turn it back on. Existing accounts are not affected.",
   },
   {
+    key: "signup.user_invites",
+    group: "access",
+    type: "integer",
+    default: 0,
+    min: 0,
+    max: 100,
+    label: "People each member may invite",
+    description:
+      "Members can make their own sign-up invitations (one use, 7 days) for up to this many people in total. An unused invitation that expires or is revoked doesn't count. 0 means only admins invite; invitations already made keep working until you revoke them on the Users page.",
+  },
+  {
     key: "guests.enabled",
     group: "access",
     type: "boolean",

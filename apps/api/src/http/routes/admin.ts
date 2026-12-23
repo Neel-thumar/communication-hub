@@ -33,7 +33,11 @@ export function registerAdminRoutes(ctx: HttpContext): void {
   server.get("/api/v1/admin/signup-links", async (request, reply) => {
     if (!(await requireAdmin(request, reply, { csrf: false }))) return reply;
     const body: SignupLinkListResponse = {
-      links: (await accounts.listSignupLinks()).map(toSignupLinkDto),
+      links: (await accounts.listSignupLinks()).map((link) => ({
+        ...toSignupLinkDto(link),
+        personal: link.personal,
+        createdByName: link.createdByName,
+      })),
     };
     reply.header("Cache-Control", "no-store");
     return body;

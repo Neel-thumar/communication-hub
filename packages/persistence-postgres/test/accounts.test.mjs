@@ -6,6 +6,8 @@ import { test } from "node:test";
 import {
   createPostgresPool,
   PostgresAccountRepository,
+  PostgresDeviceRepository,
+  PostgresPlatformRepository,
 } from "../dist/index.js";
 
 const policy = { maxAttempts: 3, lockMs: 60_000 };
@@ -425,4 +427,138 @@ test("app sessions keep their kind and label, list per account and kind, and rev
     assert.deepEqual(await accounts.listSessions(alice.id, "app", now, 10), []);
 
     await assert.rejects(make(alice.id, "robot", null), /check/i);
+  }));
+
+test("disabling a device ends only the app sessions linked to it", () =>
+  inRolledBackTransaction(async (client) => {
+    const accounts = new PostgresAccountRepository(client);
+    const devices = new PostgresDeviceRepository(client);
+    const make = () =>
+      accounts.createAccount(`it-${randomUUID().slice(0, 8)}`, "h", "user");
+    const [alice, bob] = [await make(), await make()];
+    const at = new Date();
+    const open = (accountId, kind = "app") =>
+      accounts.createSession({
+        accountId,
+        verifier: Buffer.alloc(32, 1),
+        csrfToken: "c".repeat(43),
+        createdAt: at,
+        expiresAt: new Date(at.getTime() + 86_400_000),
+        kind,
+        label: kind === "app" ? "Pixel" : null,
+      });
+    // Two phones with the same name, the case the app could not tell apart.
+    const lost = await devices.create(alice.id, "Pixel");
+    const kept = await devices.create(alice.id, "Pixel");
+    const [lostS, keptS, freeS] = [
+      await open(alice.id),
+      await open(alice.id),
+      await open(alice.id),
+    ];
+    const browser = await open(alice.id, "browser");
+    const bobs = await open(bob.id);
+    const link = (owner, s, d) => accounts.linkSessionDevice(owner, s.id, d.id);
+    assert.equal(await link(alice.id, lostS, lost), true);
+    assert.equal(await link(alice.id, keptS, kept), true);
+    assert.equal(await link(alice.id, browser, lost), false, "browser");
+    assert.equal(await link(bob.id, bobs, lost), false, "other's device");
+    assert.equal(await link(bob.id, lostS, lost), false, "other's session");
+    assert.equal(
+      (await accounts.findSession(lostS.id)).session.deviceId,
+      lost.id,
+    );
+
+    const ended = async (s) =>
+      (await accounts.findSession(s.id)).session.revokedAt !== null;
+    assert.equal(await devices.disable(bob.id, lost.id), null);
+    assert.equal(await ended(lostS), false, "not by another account");
+    await devices.update(alice.id, lost.id, { name: "Old" });
+    assert.equal(await ended(lostS), false, "a rename ends nothing");
+
+    assert.equal((await devices.disable(alice.id, lost.id)).status, "disabled");
+    assert.equal(await ended(lostS), true);
+    for (const s of [keptS, freeS, browser, bobs]) {
+      assert.equal(await ended(s), false);
+    }
+    assert.equal(await link(alice.id, freeS, lost), false, "disabled device");
+    await devices.update(alice.id, lost.id, { status: "active" });
+    assert.equal(await ended(lostS), true, "enabling does not bring it back");
+    await devices.update(alice.id, kept.id, { status: "disabled" });
+    assert.equal(await ended(keptS), true);
+  }));
+
+test("member invites keep to the limit and stop with the member", () =>
+  inRolledBackTransaction(async (client) => {
+    const accounts = new PostgresAccountRepository(client);
+    const platform = new PostgresPlatformRepository(client);
+    const name = () => `it-${randomUUID().slice(0, 8)}`;
+    const alice = await accounts.createAccount(name(), "h", "user");
+    const bob = await accounts.createAccount(name(), "h", "user");
+    const at = new Date();
+    const later = (days) => new Date(at.getTime() + days * 86_400_000);
+    const invite = (when = at, limit = 2) =>
+      accounts.createPersonalInvite({
+        accountId: alice.id,
+        verifier: Buffer.alloc(32, 2),
+        label: null,
+        limit,
+        at: when,
+        expiresAt: new Date(when.getTime() + 7 * 86_400_000),
+      });
+    const join = (link) =>
+      accounts.signUp({
+        linkId: link.id,
+        username: name(),
+        passwordHash: "h",
+        at,
+      });
+
+    assert.equal(await invite(at, 0), null);
+    const first = await invite();
+    const second = await invite();
+    assert.equal(first.personal, true);
+    assert.equal(first.maxUses, 1);
+    assert.equal(await invite(), null, "limit");
+    assert.equal(
+      await accounts.revokePersonalInvite(bob.id, first.id, at),
+      false,
+    );
+    assert.deepEqual(await accounts.listPersonalInvites(bob.id), []);
+
+    // Used invites count for good; a revoked unused one frees its place.
+    const joined = await join(first);
+    assert.equal(joined.status, "ok");
+    assert.equal((await join(first)).status, "link_invalid", "one use");
+    assert.equal(
+      await accounts.revokePersonalInvite(alice.id, second.id, at),
+      true,
+    );
+    const third = await invite();
+    assert.ok(third);
+    assert.equal(await invite(), null);
+    assert.ok(await invite(later(8)), "the expired one no longer counts");
+    assert.equal((await accounts.listPersonalInvites(alice.id)).length, 2);
+
+    const fresh = (await accounts.listPersonalInvites(alice.id)).find(
+      (l) => l.useCount === 0,
+    );
+    const seen = (await accounts.listSignupLinks(200)).find(
+      (l) => l.id === fresh.id,
+    );
+    assert.equal(seen.createdByName, alice.username);
+    await client.query(
+      "UPDATE public.accounts SET status = 'disabled' WHERE id = $1",
+      [alice.id],
+    );
+    assert.equal((await join(fresh)).status, "link_invalid", "suspended");
+
+    // Deleting the member works, keeps who joined, and closes open invites.
+    assert.ok(await platform.deleteAccount(alice.id));
+    assert.ok(await accounts.findById(joined.account.id));
+    const orphan = (await accounts.listSignupLinks(200)).find(
+      (l) => l.id === fresh.id,
+    );
+    assert.equal(orphan.createdBy, null);
+    assert.equal(orphan.createdByName, null);
+    assert.ok(orphan.revokedAt);
   }));

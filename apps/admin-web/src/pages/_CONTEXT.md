@@ -17,7 +17,7 @@ Purpose: One component per screen of the console.
 
 ### PeoplePage.tsx
 
-- Does: Admin-only. Invitations (create with label, uses, days; the link `/signup#<token>` is shown once with a copy box; list with status and Revoke after confirmation) and the accounts table.
+- Does: Admin-only. Invitations (create with label, uses, days; the link `/signup#<token>` is shown once with a copy box; list with status, "by <member>" for member-made ones, and Revoke after confirmation) and the accounts table.
 - Careful: The token is never kept after the dialog is closed; the server cannot show it again.
 
 ### SignupPage.tsx

@@ -81,15 +81,20 @@ export interface AccountSession {
   readonly kind: AccountSessionKind;
   /** The app's own name for itself ("Pixel 8"); null for browser sessions. */
   readonly label: string | null;
+  /** The device this app runs as; disabling it ends the session. */
+  readonly deviceId: string | null;
 }
 
 export type AccountSessionKind = "browser" | "app";
 
-/** An admin-issued invitation to sign up. Never carries the secret. */
+/** An invitation to sign up, from an admin or a member. Never carries the secret. */
 export interface SignupLink {
   readonly id: string;
   readonly label: string | null;
-  readonly createdBy: string;
+  /** Null once the account that made it is deleted. */
+  readonly createdBy: string | null;
+  /** Made by a member (one use, counted against their limit), not an admin. */
+  readonly personal: boolean;
   readonly maxUses: number;
   readonly useCount: number;
   readonly createdAt: Date;
@@ -206,6 +211,7 @@ export const auditActions = [
   "account.login.failed",
   "account.logout",
   "account.app_session_revoked",
+  "account.app_session_linked",
   "account.created",
   "account.signed_up",
   "account.password_changed",

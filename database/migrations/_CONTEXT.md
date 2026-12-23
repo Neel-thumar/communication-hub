@@ -110,3 +110,8 @@ Purpose: Hold the canonical ordered dbmate migrations.
 - Does: `channels.key_id` text NULL, CHECK 8 lowercase hex: the public id of the chat's current key (never the key).
 - Careful: Additive only (previous release ignores it). Down drops the column.
 
+
+### 20261223000100_user_invites_session_device.sql
+
+- Does: `signup_links.personal` (made by a member) with a partial index, `signup_links.created_by` nullable (its account can be deleted), `account_sessions.device_id` (the phone an app session runs on, SET NULL on delete) with a partial index.
+- Careful: Safe for the previous release. Down gives ownerless links to the oldest admin before restoring NOT NULL.

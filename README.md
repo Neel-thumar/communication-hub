@@ -129,6 +129,14 @@ is signed in. A bad, expired, revoked or used-up invitation all give the same
 /api/v1/admin/signup-links/{id}` revokes one, and `GET /api/v1/admin/accounts`
 lists accounts with their limits and usage.
 
+**Member invites.** Off by default. When an admin sets "People each member may
+invite" (`signup.user_invites`, 0-100) above 0, a member can make one-use, 7-day
+signup links with `POST /api/v1/auth/invites {label?}`, list them with `GET
+/api/v1/auth/invites` (`{invites, limit, remaining}`) and revoke one with `DELETE
+/api/v1/auth/invites/{id}`. Used and open invites count toward the limit; unused
+ones that expired or were revoked don't. A suspended or deleted member's open
+invites stop working. Admins see and can revoke all of them.
+
 **Pairing by code.** Instead of pasting a token, the owner calls `POST
 /api/v1/devices/{id}/pairing-code` (session, CSRF; optional `scopes`, `ttlDays`)
 and gets a one-time code such as `ABCD-EFGH` (10 minutes, at most three unused
@@ -189,7 +197,9 @@ unset) behind TLS; `.env.example` sets `false` only for plain-HTTP local use.
 cookie. Sent as `Authorization: Bearer <token>`, it works on every account
 route without a CSRF header (365 days; ends after 60 days unused, on logout or a
 password change). `GET /api/v1/auth/app-sessions` lists them and `DELETE
-/api/v1/auth/app-sessions/{id}` signs one out. With a device token, `GET
+/api/v1/auth/app-sessions/{id}` signs one out. An app names its own device with `PUT
+/api/v1/auth/app-sessions/current/device {deviceId}`; disabling that device then
+ends the app session too. With a device token, `GET
 /api/v1/devices/me/changes?after=&wait=` reports which channels have new
 messages in one request (optionally waiting up to 25 s), and `POST
 /api/v1/devices/me/sign-out` disables the device so it stops counting toward

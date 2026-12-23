@@ -157,6 +157,8 @@ operator commands. Optional env: `TRUST_PROXY_HOPS`, `DATABASE_CONNECT_TIMEOUT_M
 - 2026-12-14 Platform configuration lives in the `app_settings` table (value per key) with types, ranges and defaults in `packages/application/src/settings.ts`; admins flip flags at `/settings` with no redeploy (cached 5 s per process). A missing or invalid row means the default, so adding a flag needs no migration. Flags today: sign-up, guest links, pairing codes, welcome chat, default device/channel limits, read-only mode and a members' notice.
 
 - 2026-12-20 Voice calls (and video calls, 2026-12-22: a `media` tag the hub only passes on) are signalling only (phase 1: hub): audio is peer to peer (WebRTC, STUN only, no TURN, owner's choice: a failed connection just fails), call state is in memory (no migration), and the set-up runs over HTTP long-polls, never a WebSocket, so Render Free can sleep once the call connects. A phone is "call-capable" when it polls `changes?calls=1`, which is how "mobile app only" is enforced without a device kind. Two-person chats only.
+- 2026-12-23 An app names its own device (`PUT /auth/app-sessions/current/device`) instead of the hub guessing it, because one app session also creates devices for scripts and other phones. Sessions of app versions that don't call it stay unlinked.
+- 2026-12-23 Members may invite new people only when the admin sets `signup.user_invites` above 0 (default 0). The number is people in total, not open links, so it bounds how many accounts one member can bring in; a suspended member's open invites stop working.
 
 ## Open items
 

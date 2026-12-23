@@ -117,6 +117,11 @@ export interface AppSessionDto {
   expiresAt: string;
   /** True for the session that made this request. */
   current: boolean;
+  /**
+   * The device this app runs as, once the app has said so (`PUT
+   * /auth/app-sessions/current/device`). Disabling it ends this session.
+   */
+  deviceId: string | null;
 }
 
 /**
@@ -284,6 +289,9 @@ export interface CapabilitiesResponse {
     /** Present with the "blobs" feature (current settings). */
     blobMaxBytes?: number;
     blobTtlDays?: number;
+    /** Present with the "user-invites" feature. */
+    userInvitesPerAccount?: number;
+    userInviteDays?: number;
   };
 }
 
@@ -408,6 +416,18 @@ export interface SignupLinkDto {
   createdAt: string;
   expiresAt: string;
   revokedAt: string | null;
+  /** Admin list only: true when a member made it, and who made it. */
+  personal?: boolean;
+  createdByName?: string | null;
+}
+
+/** A member's own sign-up invites (`GET /auth/invites`). */
+export interface MemberInviteListResponse {
+  invites: SignupLinkDto[];
+  /** People a member may invite in total; 0 = members can't invite. */
+  limit: number;
+  /** How many more invites this member can make now. */
+  remaining: number;
 }
 
 /** The token is shown once; the signup page is `/signup#<token>`. */

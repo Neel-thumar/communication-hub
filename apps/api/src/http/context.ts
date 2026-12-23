@@ -101,6 +101,10 @@ export interface ServerOptions {
     | "resetPassword"
     | "listAppSessions"
     | "revokeAppSession"
+    | "linkAppSessionDevice"
+    | "createPersonalInvite"
+    | "listPersonalInvites"
+    | "revokePersonalInvite"
   >;
   pairing: Pick<PairingService, "create" | "redeem">;
   /** Agent connect rooms; without it the /agent-connect routes are absent. */

@@ -7,7 +7,7 @@ Purpose: Define shared API response shapes.
 
 ### index.ts
 
-- Also: native-app DTOs: `AppLoginResponse` (token shown once), `AppSessionDto`, `AppSessionListResponse`, `ChannelChangesResponse`/`ChannelChangeDto`, `CapabilitiesResponse` (`features` names are a contract with the mobile app: add, never rename).
+- Also: native-app DTOs: `AppLoginResponse` (token shown once), `AppSessionDto`, `AppSessionListResponse`, `MemberInviteListResponse`, `ChannelChangesResponse`/`ChannelChangeDto`, `CapabilitiesResponse` (`features` names are a contract with the mobile app: add, never rename).
 
 - Also exposes: `OperationsResponse` (per-channel rows carry `owner`, never a name) for WebSocket availability (`liveEnabled`), the process-local live snapshot, and PostgreSQL storage/retention summary.
 

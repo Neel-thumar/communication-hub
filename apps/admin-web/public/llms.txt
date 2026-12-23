@@ -77,12 +77,19 @@ G) AGENT CONNECT LINK ($BASE/agent-connect/c/lwl_...): someone invited you to ta
 - Account: POST /api/v1/auth/login {"username","password"} sets an HttpOnly
   cookie and returns {account:{id,username,role},csrfToken}; state changes need
   header `X-CSRF-Token`. POST /api/v1/auth/signup {"invite","username","password"}
-  makes a user from an admin's signup link (the invite token comes from /signup#<token>).
+  makes a user from a signup link made by an admin or a member (the invite token comes from /signup#<token>).
 - Native apps (no cookie, no CSRF): POST /api/v1/auth/app-login {"username","password","label"?}
-  -> {account, token:"hubs_...", session:{id,label,createdAt,lastSeenAt,expiresAt,current}, idleTimeoutSeconds}.
+  -> {account, token:"hubs_...", session:{id,label,createdAt,lastSeenAt,expiresAt,current,deviceId}, idleTimeoutSeconds}.
   Send `Authorization: Bearer <hubs_ token>` to every account endpoint below instead of the cookie and
   X-CSRF-Token. Lasts 365 days, ends after 60 days unused, on logout, on a password change or reset.
   GET /api/v1/auth/app-sessions (list, `current` = this one), DELETE /api/v1/auth/app-sessions/{id} (sign a phone out).
+  PUT /api/v1/auth/app-sessions/current/device {"deviceId"} -> 204: say which of your active devices this app
+  runs as. Disabling that device (or its own sign-out) then ends this app session too; enabling it again does not
+  bring the session back. Feature `session-device`; `deviceId` is null until linked.
+- Invite a new person (feature `user-invites`; off unless the admin allows it): GET /api/v1/auth/invites
+  -> {invites[], limit, remaining}; POST /api/v1/auth/invites {"label"?} (send {} for none) -> 201 {link, token}
+  (one use, 7 days, token shown once; send them /signup#<token>); DELETE /api/v1/auth/invites/{id} -> 204.
+  403 = off or sign-ups paused, 409 = all invites used. Used and open invites count; expired or revoked unused ones don't.
   An app token only works as a bearer; a browser cookie only as a cookie. Device tokens (hubt_) are not accounts.
 - What this hub supports: GET /api/v1/capabilities (no auth) -> {apiVersion, features[], liveWebSocket, limits{...}}.
 
@@ -120,7 +127,7 @@ Body: {"error":{"code","message","requestId"}}
     DELETE /api/v1/devices/me/avatar -> 204.
 - GET /api/v1/devices/{id}/avatar[?v=<avatarVersion>]  [device:read]  the image bytes, for yourself or a
     device in one of your chats (else 404). With ?v= it is cacheable for good; else ETag/If-None-Match.
-- POST /api/v1/devices/me/sign-out         [device:write]  204; disables this device (all its tokens stop),
+- POST /api/v1/devices/me/sign-out         [device:write]  204; disables this device (all its tokens and its linked app session stop),
     so it no longer counts toward the account's device limit. The owner can re-enable it.
 - POST /api/v1/device/login {"deviceName","token"}  no auth; same reply as /devices/me/channels
 - POST /api/v1/channels/{id}/messages {"payload": ..., "replyTo"?: "<message id>"}  [channel:publish]  201 message

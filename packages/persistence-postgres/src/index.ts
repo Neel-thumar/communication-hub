@@ -9,10 +9,12 @@ import type {
   LockoutPolicy,
   NewAccountSession,
   NewCredential,
+  NewPersonalInvite,
   NewSignupLink,
   ResetLinkRecord,
   SignUpResult,
   SignupLinkRecord,
+  SignupLinkView,
 } from "@hub/application";
 import {
   isAccountRole,
@@ -88,6 +90,14 @@ function toDevice(row: DeviceRow): Device {
   };
 }
 
+/** A disabled device takes the app sessions that run on it with it. */
+const endDeviceSessions = (changed: string) => `ended AS (
+         UPDATE public.account_sessions s SET revoked_at = now()
+         FROM ${changed} d
+         WHERE s.device_id = d.id AND d.status = 'disabled'
+           AND s.revoked_at IS NULL
+       )`;
+
 export class PostgresDeviceRepository implements DeviceRepository {
   constructor(private readonly client: Pick<Pool, "query">) {}
 
@@ -127,9 +137,12 @@ export class PostgresDeviceRepository implements DeviceRepository {
     const {
       rows: [row],
     } = await this.client.query<DeviceRow>(
-      `UPDATE public.devices SET status = 'disabled'
-       WHERE id = $1 AND owner_id = $2
-       RETURNING ${deviceColumns}`,
+      `WITH disabled AS (
+         UPDATE public.devices SET status = 'disabled'
+         WHERE id = $1 AND owner_id = $2
+         RETURNING ${deviceColumns}
+       ), ${endDeviceSessions("disabled")}
+       SELECT * FROM disabled`,
       [id, ownerId],
     );
     return row ? toDevice(row) : null;
@@ -143,10 +156,13 @@ export class PostgresDeviceRepository implements DeviceRepository {
     const {
       rows: [row],
     } = await this.client.query<DeviceRow>(
-      `UPDATE public.devices
-       SET name = COALESCE($3, name), status = COALESCE($4, status)
-       WHERE id = $1 AND owner_id = $2
-       RETURNING ${deviceColumns}`,
+      `WITH updated AS (
+         UPDATE public.devices
+         SET name = COALESCE($3, name), status = COALESCE($4, status)
+         WHERE id = $1 AND owner_id = $2
+         RETURNING ${deviceColumns}
+       ), ${endDeviceSessions("updated")}
+       SELECT * FROM updated`,
       [id, ownerId, patch.name ?? null, patch.status ?? null],
     );
     return row ? toDevice(row) : null;
@@ -377,6 +393,7 @@ interface AccountSessionRow {
   revoked_at: Date | null;
   kind: AccountSession["kind"];
   label: string | null;
+  device_id: string | null;
 }
 
 interface AccountSessionLookupRow extends AccountSessionRow {
@@ -390,7 +407,8 @@ interface AccountSessionLookupRow extends AccountSessionRow {
 interface SignupLinkRow {
   id: string;
   label: string | null;
-  created_by: string;
+  created_by: string | null;
+  personal: boolean;
   max_uses: number;
   use_count: number;
   created_at: Date;
@@ -400,8 +418,8 @@ interface SignupLinkRow {
 
 const accountColumns = "id, username, role, status, created_at";
 const sessionColumns = `id, account_id, csrf_token, created_at, expires_at,
-  last_seen_at, revoked_at, kind, label`;
-const signupLinkColumns = `id, label, created_by, max_uses, use_count,
+  last_seen_at, revoked_at, kind, label, device_id`;
+const signupLinkColumns = `id, label, created_by, personal, max_uses, use_count,
   created_at, expires_at, revoked_at`;
 
 // A role this build doesn't know about is treated as the least privileged.
@@ -431,6 +449,7 @@ function toAccountSession(row: AccountSessionRow): AccountSession {
     // A kind this build doesn't know is treated as the short browser kind.
     kind: row.kind === "app" ? "app" : "browser",
     label: row.label,
+    deviceId: row.device_id,
   };
 }
 
@@ -439,6 +458,7 @@ function toSignupLink(row: SignupLinkRow): SignupLink {
     id: row.id,
     label: row.label,
     createdBy: row.created_by,
+    personal: row.personal,
     maxUses: row.max_uses,
     useCount: row.use_count,
     createdAt: row.created_at,
@@ -676,7 +696,8 @@ export class PostgresAccountRepository implements AccountRepository {
       rows: [row],
     } = await this.client.query<AccountSessionLookupRow>(
       `SELECT s.id, s.account_id, s.csrf_token, s.created_at, s.expires_at,
-              s.last_seen_at, s.revoked_at, s.kind, s.label, s.token_verifier,
+              s.last_seen_at, s.revoked_at, s.kind, s.label, s.device_id,
+              s.token_verifier,
               a.username AS account_username, a.role AS account_role,
               a.status AS account_status, a.created_at AS account_created_at
        FROM public.account_sessions s
@@ -747,6 +768,81 @@ export class PostgresAccountRepository implements AccountRepository {
     return result.rowCount === 1;
   }
 
+  async linkSessionDevice(
+    accountId: string,
+    sessionId: string,
+    deviceId: string,
+  ): Promise<boolean> {
+    const result = await this.client.query(
+      `UPDATE public.account_sessions s SET device_id = d.id
+       FROM public.devices d
+       WHERE s.id = $2 AND s.account_id = $1 AND s.kind = 'app'
+         AND s.revoked_at IS NULL
+         AND d.id = $3 AND d.owner_id = $1 AND d.kind = 'device'
+         AND d.status = 'active'`,
+      [accountId, sessionId, deviceId],
+    );
+    return result.rowCount === 1;
+  }
+
+  async createPersonalInvite(
+    input: NewPersonalInvite,
+  ): Promise<SignupLink | null> {
+    const {
+      rows: [row],
+    } = await this.client.query<SignupLinkRow>(
+      `WITH dropped AS (
+         DELETE FROM public.signup_links
+         WHERE created_by = $1 AND personal AND use_count = 0
+           AND (revoked_at IS NOT NULL OR expires_at <= $4::timestamptz)
+       )
+       INSERT INTO public.signup_links
+         (token_verifier, label, created_by, personal, max_uses, created_at,
+          expires_at)
+       SELECT $2::bytea, $3::text, $1::uuid, true, 1, $4::timestamptz,
+              $5::timestamptz
+       WHERE (SELECT count(*) FROM public.signup_links
+              WHERE created_by = $1 AND personal
+                AND (use_count > 0 OR (revoked_at IS NULL
+                                       AND expires_at > $4::timestamptz))
+             ) < $6::int
+       RETURNING ${signupLinkColumns}`,
+      [
+        input.accountId,
+        Buffer.from(input.verifier),
+        input.label,
+        input.at,
+        input.expiresAt,
+        input.limit,
+      ],
+    );
+    return row ? toSignupLink(row) : null;
+  }
+
+  async listPersonalInvites(accountId: string): Promise<SignupLink[]> {
+    const { rows } = await this.client.query<SignupLinkRow>(
+      `SELECT ${signupLinkColumns} FROM public.signup_links
+       WHERE created_by = $1 AND personal
+       ORDER BY created_at DESC, id DESC`,
+      [accountId],
+    );
+    return rows.map(toSignupLink);
+  }
+
+  async revokePersonalInvite(
+    accountId: string,
+    id: string,
+    at: Date,
+  ): Promise<boolean> {
+    const result = await this.client.query(
+      `UPDATE public.signup_links
+       SET revoked_at = COALESCE(revoked_at, $3::timestamptz)
+       WHERE id = $2 AND created_by = $1 AND personal`,
+      [accountId, id, at],
+    );
+    return result.rowCount === 1;
+  }
+
   async createSignupLink(input: NewSignupLink): Promise<SignupLink> {
     const {
       rows: [row],
@@ -767,13 +863,21 @@ export class PostgresAccountRepository implements AccountRepository {
     return toSignupLink(row);
   }
 
-  async listSignupLinks(limit: number): Promise<SignupLink[]> {
-    const { rows } = await this.client.query<SignupLinkRow>(
-      `SELECT ${signupLinkColumns} FROM public.signup_links
+  async listSignupLinks(limit: number): Promise<SignupLinkView[]> {
+    const { rows } = await this.client.query<
+      SignupLinkRow & { created_by_name: string | null }
+    >(
+      `SELECT ${signupLinkColumns},
+              (SELECT a.username FROM public.accounts a
+               WHERE a.id = created_by) AS created_by_name
+       FROM public.signup_links
        ORDER BY created_at DESC, id DESC LIMIT $1`,
       [limit],
     );
-    return rows.map(toSignupLink);
+    return rows.map((row) => ({
+      ...toSignupLink(row),
+      createdByName: row.created_by_name,
+    }));
   }
 
   async findSignupLink(id: string): Promise<SignupLinkRecord | null> {
@@ -815,6 +919,9 @@ export class PostgresAccountRepository implements AccountRepository {
          WHERE id = $1 AND revoked_at IS NULL
            AND expires_at > $4::timestamptz AND use_count < max_uses
            AND NOT EXISTS (SELECT 1 FROM public.accounts WHERE username = $2)
+           AND (NOT personal OR EXISTS (
+             SELECT 1 FROM public.accounts c
+             WHERE c.id = created_by AND c.status = 'active'))
          RETURNING id
        )
        INSERT INTO public.accounts (username, password_hash, role, invited_via)

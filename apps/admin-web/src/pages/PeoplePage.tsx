@@ -219,6 +219,8 @@ export function PeoplePage() {
                         </div>
                         <div className="text-xs text-slate-500">
                           Created {formatDate(link.createdAt)}
+                          {link.personal &&
+                            ` by ${link.createdByName ?? "a deleted member"}`}
                         </div>
                       </td>
                       <td className={t.td}>

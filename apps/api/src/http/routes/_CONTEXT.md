@@ -9,7 +9,12 @@ Purpose: One module per route group; `server.ts` registers them.
 ### auth.ts
 
 - Does: `POST /auth/login`, `POST /auth/signup` (invite + username + password; makes a signed-in `user`; a bad invitation is one generic 400 that costs an auth-failure token), `GET /auth/me`, `POST /auth/logout`. Body is `{account:{id,username,role}, csrfToken}`.
-- Also: `POST /auth/app-login {username,password,label?}` (same login limiter and checks; returns `{account, token, session, idleTimeoutSeconds}`, no cookie), `GET /auth/app-sessions` (`current` marks the caller), `DELETE /auth/app-sessions/:id` (CSRF for cookies; audited `account.app_session_revoked`). All three allow admins and are not blocked by read-only mode, so a lost phone can always be signed out.
+- Also: `POST /auth/app-login {username,password,label?}` (same login limiter and checks; returns `{account, token, session, idleTimeoutSeconds}`, no cookie), `GET /auth/app-sessions` (`current` marks the caller), `DELETE /auth/app-sessions/:id` (CSRF for cookies; audited `account.app_session_revoked`). All three allow admins and are not blocked by read-only mode, so a lost phone can always be signed out. `PUT /auth/app-sessions/current/device {deviceId}` (members, app session only; audited `account.app_session_linked`) links the session to its device; disabling that device anywhere then ends the session (done in the repository).
+
+### member-invites.ts
+
+- Does: `GET|POST /auth/invites`, `DELETE /auth/invites/:id`: a member's own one-use signup links, up to the `signup.user_invites` setting (0 = off). 403 when off or sign-ups are paused, 409 at the limit. Audited as `signup_link.*`.
+- Exposes: `memberInviteLimit(ctx)`, also used by `/capabilities` (feature `user-invites`).
 
 ### app.ts
 
