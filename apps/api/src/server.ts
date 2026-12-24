@@ -16,6 +16,7 @@ import { registerCallRoutes } from "./http/routes/calls.js";
 import { registerPushRoutes } from "./http/routes/push.js";
 import { registerFileRoutes } from "./http/routes/files.js";
 import { registerAuthRoutes } from "./http/routes/auth.js";
+import { registerGoogleRoutes } from "./http/routes/google.js";
 import { registerMemberInviteRoutes } from "./http/routes/member-invites.js";
 import { registerAuditRoutes } from "./http/routes/audit.js";
 import { registerChannelRoutes } from "./http/routes/channels.js";
@@ -123,6 +124,7 @@ export function buildServer(options: ServerOptions) {
   registerCallRoutes(ctx);
   registerPushRoutes(ctx);
   registerAuthRoutes(ctx);
+  registerGoogleRoutes(ctx);
   registerMemberInviteRoutes(ctx);
   registerAdminRoutes(ctx);
   registerSettingsRoutes(ctx);

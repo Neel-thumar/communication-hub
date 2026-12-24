@@ -562,3 +562,77 @@ test("member invites keep to the limit and stop with the member", () =>
     assert.equal(orphan.createdByName, null);
     assert.ok(orphan.revokedAt);
   }));
+
+test("a Google identity makes one account, and goes when the account is deleted", () =>
+  inRolledBackTransaction(async (client) => {
+    const accounts = new PostgresAccountRepository(client);
+    const subject = `it-${randomUUID()}`;
+    const name = `it-${randomUUID().slice(0, 8)}`;
+    const signUp = (sub, username) =>
+      accounts.signUpWithIdentity({
+        provider: "google",
+        subject: sub,
+        username,
+        passwordHash: "hash",
+      });
+
+    assert.equal(await accounts.findByIdentity("google", subject), null);
+    const made = await signUp(subject, name);
+    assert.equal(made.status, "ok");
+    assert.equal(made.account.role, "user");
+    assert.deepEqual(
+      await accounts.findByIdentity("google", subject),
+      made.account,
+    );
+    assert.deepEqual(await signUp(subject, `${name}-2`), {
+      status: "identity_taken",
+    });
+    assert.equal(await accounts.findByUsername(`${name}-2`), null);
+    assert.deepEqual(await signUp(`${subject}-other`, name), {
+      status: "username_taken",
+    });
+    assert.equal(
+      await accounts.findByIdentity("google", `${subject}-other`),
+      null,
+    );
+
+    const platform = new PostgresPlatformRepository(client);
+    assert.ok(await platform.deleteAccount(made.account.id));
+    assert.equal(await accounts.findByIdentity("google", subject), null);
+    assert.equal((await signUp(subject, name)).status, "ok", "may come back");
+  }));
+
+test("two sign-ups racing for one Google identity make one account", async () => {
+  const pool = createPostgresPool(process.env.DATABASE_URL);
+  const subject = `it-${randomUUID()}`;
+  const name = `it-${randomUUID().slice(0, 8)}`;
+  try {
+    const accounts = new PostgresAccountRepository(pool);
+    const results = await Promise.all(
+      ["a", "b", "c", "d"].map((end) =>
+        accounts.signUpWithIdentity({
+          provider: "google",
+          subject,
+          username: `${name}-${end}`,
+          passwordHash: "hash",
+        }),
+      ),
+    );
+    assert.deepEqual(results.map((r) => r.status).sort(), [
+      "identity_taken",
+      "identity_taken",
+      "identity_taken",
+      "ok",
+    ]);
+    const { rows } = await pool.query(
+      "SELECT count(*)::int AS n FROM accounts WHERE username LIKE $1",
+      [`${name}-%`],
+    );
+    assert.equal(rows[0].n, 1, "the losers left no account behind");
+  } finally {
+    await pool.query("DELETE FROM accounts WHERE username LIKE $1", [
+      `${name}-%`,
+    ]);
+    await pool.end();
+  }
+});

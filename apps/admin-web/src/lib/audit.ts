@@ -21,7 +21,7 @@ const known: Record<string, Description> = {
   },
   "account.created": { title: "Account created", tone: "indigo" },
   "account.signed_up": {
-    title: "Signed up with an invitation",
+    title: "Signed up",
     tone: "indigo",
   },
   "account.password_changed": { title: "Password changed", tone: "amber" },

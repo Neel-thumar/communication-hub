@@ -29,6 +29,7 @@ import { hasScope, type CredentialScope } from "@hub/domain";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { Buffer } from "node:buffer";
 import { timingSafeEqual } from "node:crypto";
+import type { GoogleSignIn } from "../google.js";
 import { clientAddress } from "./client-address.js";
 
 /** Public STUN servers; no TURN on purpose (calls are peer to peer only). */
@@ -94,6 +95,9 @@ export interface ServerOptions {
     | "authenticate"
     | "logout"
     | "signUp"
+    | "signInWithGoogle"
+    | "readGoogleTicket"
+    | "signUpWithGoogle"
     | "list"
     | "createSignupLink"
     | "listSignupLinks"
@@ -149,6 +153,8 @@ export interface ServerOptions {
   cookieSecure: boolean;
   /** Without it nothing is audited and the audit list is empty. */
   audit?: Pick<AuditService, "record" | "list">;
+  /** Google sign-in; without it the /auth/google routes are absent. */
+  google?: GoogleSignIn;
   /** Told about changes that must cut live connections immediately. */
   live?: LiveNotifier;
   /** Without limiters nothing is rate limited (used by most unit tests). */
@@ -280,6 +286,8 @@ export interface HttpContext {
   callStunServers: string[];
   blobs: ServerOptions["blobs"];
   avatars: ServerOptions["avatars"];
+  google: ServerOptions["google"];
+  cookieSecure: boolean;
   auditLog: ServerOptions["audit"];
   changeSignal: ServerOptions["changeSignal"];
   liveEnabled: boolean;
@@ -622,6 +630,8 @@ export function createHttpContext(
     callStunServers: options.callStunServers ?? defaultCallStunServers,
     blobs: options.blobs,
     avatars: options.avatars,
+    google: options.google,
+    cookieSecure,
     auditLog: options.audit,
     changeSignal: options.changeSignal,
     liveEnabled: options.liveEnabled ?? false,

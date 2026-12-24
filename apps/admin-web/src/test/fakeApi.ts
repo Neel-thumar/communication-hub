@@ -17,6 +17,8 @@ export function fakeApi(overrides: Partial<HubApi> = {}): HubApi & {
     }),
     login: unexpected("login"),
     signup: unexpected("signup"),
+    googleSignupInfo: unexpected("googleSignupInfo"),
+    googleSignup: unexpected("googleSignup"),
     me: unexpected("me"),
     logout: vi.fn(() => Promise.resolve()),
     status: vi.fn(() => Promise.resolve({ live: true, ready: true })),
@@ -33,7 +35,13 @@ export function fakeApi(overrides: Partial<HubApi> = {}): HubApi & {
     createResetLink: unexpected("createResetLink"),
     platformStats: unexpected("platformStats"),
     publicConfig: vi.fn(() =>
-      Promise.resolve({ signupEnabled: true, readOnly: false, notice: "" }),
+      Promise.resolve({
+        signupEnabled: true,
+        readOnly: false,
+        notice: "",
+        googleSignIn: false,
+        googleSignup: false,
+      }),
     ),
     listSettings: vi.fn(() => Promise.resolve([])),
     updateSettings: unexpected("updateSettings"),

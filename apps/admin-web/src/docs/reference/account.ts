@@ -470,6 +470,53 @@ export const signIn: CallGroup = {
       ],
     },
     {
+      id: "google-start",
+      method: "GET",
+      path: "/auth/google/start",
+      does: "Sign in or sign up with Google",
+      who: "anyone",
+      query: [may("next", "join", "Return to the channel invitation.")],
+      answer: "302, to Google",
+      notes: [
+        "For a browser: open it as a page. Only there when the hub has Google set up (googleSignIn in /public-config).",
+      ],
+    },
+    {
+      id: "google-callback",
+      method: "GET",
+      path: "/auth/google/callback",
+      does: "Where Google sends the browser back",
+      who: "anyone",
+      answer:
+        "302: signed in, or to /signup/google to pick a username, or to /login with the reason",
+    },
+    {
+      id: "google-signup-info",
+      method: "GET",
+      path: "/auth/google/signup",
+      does: "The username the hub suggests to a new person",
+      who: "anyone",
+      answer: "200: suggestedUsername",
+      errors: [[400, "This Google sign-up has expired. Please start again."]],
+    },
+    {
+      id: "google-signup",
+      method: "POST",
+      path: "/auth/google/signup",
+      does: "Make the account after Google",
+      who: "anyone",
+      body: [need("username", "3 to 32 characters")],
+      answer: "201, signed in like /auth/login",
+      notes: [
+        "Needs the cookie from the callback; it lasts 15 minutes. The account has no password.",
+      ],
+      errors: [
+        [400, "This Google sign-up has expired. Please start again."],
+        [400, "Username is already taken."],
+        [403, "Sign-ups are paused right now. Ask an admin."],
+      ],
+    },
+    {
       id: "reset",
       method: "POST",
       path: "/auth/reset",

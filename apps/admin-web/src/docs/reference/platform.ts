@@ -257,7 +257,10 @@ export const hub: CallGroup = {
       does: "Sign-up open? Read-only? Any notice?",
       who: "anyone",
       answer: "200",
-      json: `{ "signupEnabled": true, "readOnly": false, "notice": "" }`,
+      notes: [
+        "googleSignup true: anybody can make an account with Google, no invitation.",
+      ],
+      json: `{ "signupEnabled": true, "readOnly": false, "notice": "", "googleSignIn": true, "googleSignup": true }`,
     },
   ],
 };

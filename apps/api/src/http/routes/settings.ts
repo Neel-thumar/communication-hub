@@ -13,7 +13,14 @@ export function registerSettingsRoutes(ctx: HttpContext): void {
   if (!settings) return;
 
   server.get("/api/v1/public-config", async (_request, reply) => {
-    const body: PublicConfigResponse = await settings.publicConfig();
+    const body: PublicConfigResponse = {
+      ...(await settings.publicConfig()),
+      googleSignIn: ctx.google !== undefined,
+      googleSignup:
+        ctx.google !== undefined &&
+        (await settings.get<boolean>("signup.enabled")) &&
+        (await settings.get<boolean>("signup.google")),
+    };
     reply.header("Cache-Control", "no-store");
     return body;
   });

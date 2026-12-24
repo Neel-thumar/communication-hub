@@ -54,6 +54,15 @@ export const settingDefinitions: readonly SettingDefinition[] = [
       "Members can make their own sign-up invitations (one use, 7 days) for up to this many people in total. An unused invitation that expires or is revoked doesn't count. 0 means only admins invite; invitations already made keep working until you revoke them on the Users page.",
   },
   {
+    key: "signup.google",
+    group: "access",
+    type: "boolean",
+    default: true,
+    label: "Allow sign-up with Google",
+    description:
+      "Anyone with a Google account can make an account without an invitation. Off means new people need an invitation again; members who already use Google can still sign in. Only matters when Google sign-in is configured on the server.",
+  },
+  {
     key: "guests.enabled",
     group: "access",
     type: "boolean",

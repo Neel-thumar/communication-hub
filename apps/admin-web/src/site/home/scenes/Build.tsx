@@ -334,7 +334,7 @@ export function BuildScene() {
         <h3>Or do it by hand</h3>
         <p className="lead">
           Four parts make one line your code can talk through. This way needs an
-          account, and accounts are by invitation.
+          account.
         </p>
       </div>
 

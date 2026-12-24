@@ -10,6 +10,11 @@ Purpose: One component per screen of the console.
 
 - Does: Public `/reset#<token>`: new password form for an admin-issued one-time link; reads and clears the fragment; does not sign in.
 
+### GoogleSignupPage.tsx
+
+- Does: Public `/signup/google`: a new person back from Google picks a username (suggested by the server; the ticket is an HttpOnly cookie), then goes to `/overview`, or `/join` with `?next=join`. An expired ticket shows "Start again".
+- Also: The Google button is on `LoginPage`, `SignupPage` (only when new people are allowed) and `JoinPage`. `LoginPage` explains `?google=<reason>` once and removes it from the address. `JoinPage` keeps its invitation in sessionStorage (`linkwell.joinInvite`) only while the person is at Google, because the hash is lost on the way.
+
 ### JoinPage.tsx
 
 - Does: Public `/join`. Reads the token from `location.hash` and clears it, previews the channel (name, who invited, role, approval, history), then: signed in -> Join (joined/pending/already member); signed out with an account link -> inline sign-in; signed out with an `anyone` link -> guest name form, token shown once (use as a bearer token, or sign in at `/linkwell-chat`), polling `guestStatus` every 5 s while approval is pending.

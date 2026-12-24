@@ -22,7 +22,26 @@ test("defaults to a loopback address with secure cookies and rejects invalid bin
     androidAppFingerprints: [],
     objectStore: null,
     fcm: null,
+    google: null,
   });
+  const google = {
+    GOOGLE_CLIENT_ID: "1.apps.googleusercontent.com",
+    GOOGLE_CLIENT_SECRET: "shh",
+  };
+  assert.deepEqual(loadConfig({ ...base, ...google }).google, {
+    clientId: "1.apps.googleusercontent.com",
+    clientSecret: "shh",
+  });
+  for (const bad of [
+    { GOOGLE_CLIENT_ID: google.GOOGLE_CLIENT_ID },
+    { GOOGLE_CLIENT_SECRET: "shh" },
+    { ...google, GOOGLE_CLIENT_ID: "typo" },
+  ]) {
+    assert.throws(
+      () => loadConfig({ ...base, ...bad }),
+      (err) => /GOOGLE_CLIENT_ID/.test(err.message) && !/shh/.test(err.message),
+    );
+  }
   assert.throws(
     () => loadConfig({ ...base, OBJECT_STORE_BUCKET: "files" }),
     /all of OBJECT_STORE_ENDPOINT/,

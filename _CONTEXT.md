@@ -6,7 +6,7 @@ Purpose: Map the implementation and point to its source notes.
 ## Project
 
 Private, API-first hub for trusted devices and scripts. The current slice
-provides health probes, invite-only accounts (one login; role `user` or
+provides health probes, accounts by invitation or Google sign-up (one login; role `user` or
 `admin`; cookie session plus CSRF), per-account device registries, scoped device
 credentials and channels (each account sees only its own; admins are operators only: they cannot own devices or chats, and get a dashboard, users, DB-backed settings flags, audit and system pages but never see messages),
 chat/JSON channels where devices publish and read
@@ -31,7 +31,7 @@ then `pnpm db:up` and `pnpm db:migrate` with a local `.env` (needs
 Use `pnpm dev` for the API, `pnpm web:dev` for the console (port 5173), and
 `pnpm --silent devices|credentials|accounts --help` after `pnpm build` for
 operator commands. Optional env: `TRUST_PROXY_HOPS`, `DATABASE_CONNECT_TIMEOUT_MS`,
-`LIVE_WEBSOCKET_ENABLED`, `AUDIT_RETENTION_DAYS`, `OBJECT_STORE_*` (S3-compatible: Backblaze B2 in production, R2 works too; `pnpm files:up` starts a local S3-compatible store and its bucket), `ANDROID_APP_CERT_SHA256`, `FCM_SERVICE_ACCOUNT` or `FCM_SERVICE_ACCOUNT_FILE` (push). `pnpm test`, `pnpm test:integration`, `pnpm web:test`, and
+`LIVE_WEBSOCKET_ENABLED`, `AUDIT_RETENTION_DAYS`, `OBJECT_STORE_*` (S3-compatible: Backblaze B2 in production, R2 works too; `pnpm files:up` starts a local S3-compatible store and its bucket), `ANDROID_APP_CERT_SHA256`, `FCM_SERVICE_ACCOUNT` or `FCM_SERVICE_ACCOUNT_FILE` (push), `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET` (sign in with Google). `pnpm test`, `pnpm test:integration`, `pnpm web:test`, and
 `pnpm web:build` run the checks.
 
 ## Folder map
@@ -70,7 +70,7 @@ operator commands. Optional env: `TRUST_PROXY_HOPS`, `DATABASE_CONNECT_TIMEOUT_M
 - Tenancy: devices and channels have an owner; every repository management method takes `ownerId` and another owner's row is "not found". Admin pages return aggregates and account/invitation data only, never devices, channels or messages of others. Add a cross-tenant test for every new owner-scoped method.
 - Membership: `channel_members` is the source of truth for who is in a channel; a device reaches a channel only if it is attached AND its owner is a member (read-only members' devices can't publish). Owner-only actions (edit, disable, roles, removals) check the owner role or `channels.owner_id`.
 - Channel access = the device's assignments (`device_channels`) narrowed by the token's optional `allowedChannelIds` (empty = no narrowing). Deny by default: a device with no assignments reaches nothing. `CredentialService.authenticate` computes this, so `credential.allowedChannelIds` on a principal is the *effective* list.
-- Every state-changing route must call `requireAccount` (or `requireAdmin` under `/admin/*`) with `csrf: true`, pass `auth.account.id` as the owner to the service (never an id from the request), and then record an audit event; audit details must never hold secrets. Exception: deliberately public routes (`POST /pair`, invite joining, agent connect) have no account; they take a rate-limit token, run bad secrets through a failed-secret limiter (agent connect has its own, `agentFailures`), and audit as actor `anonymous`.
+- Every state-changing route must call `requireAccount` (or `requireAdmin` under `/admin/*`) with `csrf: true`, pass `auth.account.id` as the owner to the service (never an id from the request), and then record an audit event; audit details must never hold secrets. Exception: deliberately public routes (`POST /pair`, invite joining, Google sign-in, agent connect) have no account; they take a rate-limit token, run bad secrets through a failed-secret limiter (agent connect has its own, `agentFailures`), and audit as actor `anonymous`.
 - New audit actions go in `auditActions` (`@hub/domain`) and `lib/audit.ts` in the console. New live frames go in `@hub/contracts` and `parseClientFrame`.
 - The console never imports backend packages (only `@hub/contracts` types) and renders message content as text, never HTML. New `HubApi` methods need a default in `apps/admin-web/src/test/fakeApi.ts`.
 - Run tool steps that write the same file one after another; parallel edits and appends can lose changes.
@@ -156,6 +156,7 @@ operator commands. Optional env: `TRUST_PROXY_HOPS`, `DATABASE_CONNECT_TIMEOUT_M
 - 2026-12-18 The Android APK is published as a GitHub release asset of this (public) repo, not served by the API: Render Free bandwidth and the API's file allowlist stay untouched, and each version keeps a permanent URL. The home page reads `apps/admin-web/src/site/mobileApp.ts`.
 - 2026-12-14 Platform configuration lives in the `app_settings` table (value per key) with types, ranges and defaults in `packages/application/src/settings.ts`; admins flip flags at `/settings` with no redeploy (cached 5 s per process). A missing or invalid row means the default, so adding a flag needs no migration. Flags today: sign-up, guest links, pairing codes, welcome chat, default device/channel limits, read-only mode and a members' notice.
 
+- 2026-12-24 Google sign-up opens account creation to anyone (owner's request), so it has its own switch (`signup.google`) beside `signup.enabled`. Server-side redirect flow, no Google script or SDK, so the console's strict CSP stays. Only Google's subject id is stored, never the email. New accounts get the hash of a random secret as password, which keeps `password_hash` NOT NULL and the previous release working. Google never matches an existing password account (accounts have no email), so linking one is not built.
 - 2026-12-20 Voice calls (and video calls, 2026-12-22: a `media` tag the hub only passes on) are signalling only (phase 1: hub): audio is peer to peer (WebRTC, STUN only, no TURN, owner's choice: a failed connection just fails), call state is in memory (no migration), and the set-up runs over HTTP long-polls, never a WebSocket, so Render Free can sleep once the call connects. A phone is "call-capable" when it polls `changes?calls=1`, which is how "mobile app only" is enforced without a device kind. Two-person chats only.
 - 2026-12-23 An app names its own device (`PUT /auth/app-sessions/current/device`) instead of the hub guessing it, because one app session also creates devices for scripts and other phones. Sessions of app versions that don't call it stay unlinked.
 - 2026-12-24 The sender decides if a message pushes (`notify`; default chat yes, JSON no), because the app's chats are encrypted JSON channels where the hub cannot tell a message from an edit or reaction (mobile R-13).

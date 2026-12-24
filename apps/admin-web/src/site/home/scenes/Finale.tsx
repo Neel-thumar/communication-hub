@@ -265,7 +265,7 @@ export function FinaleScene() {
           <li>
             <a href="/login">
               <b>Sign in</b>
-              <span>For your own devices and channels. By invitation.</span>
+              <span>For your own devices and channels.</span>
             </a>
           </li>
         </ul>

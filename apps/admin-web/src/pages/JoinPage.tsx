@@ -11,6 +11,7 @@ import {
   type GuestJoinResponse,
   type InvitePreviewResponse,
 } from "../api/client";
+import { GoogleButton, OrLine, useGoogle } from "../components/GoogleButton";
 import { errorMessage } from "../components/dialogs";
 import { OneTimeBox } from "../components/OneTimeBox";
 import { Badge, Button, ErrorBanner, Field, TextInput } from "../components/ui";
@@ -20,19 +21,21 @@ import { useToast } from "../lib/toast";
 
 // The request token of a waiting guest survives a reload of this tab only.
 const requestKey = "linkwell.guestRequest";
+// The invitation, while the person is away signing in with Google.
+const inviteKey = "linkwell.joinInvite";
 const pollMs = 5000;
 
-function readStored(): string | null {
+function readStored(key = requestKey): string | null {
   try {
-    return window.sessionStorage.getItem(requestKey);
+    return window.sessionStorage.getItem(key);
   } catch {
     return null;
   }
 }
-function store(value: string | null) {
+function store(value: string | null, key = requestKey) {
   try {
-    if (value) window.sessionStorage.setItem(requestKey, value);
-    else window.sessionStorage.removeItem(requestKey);
+    if (value) window.sessionStorage.setItem(key, value);
+    else window.sessionStorage.removeItem(key);
   } catch {
     // Storage may be blocked; polling still works from memory.
   }
@@ -82,8 +85,9 @@ function Message({
   );
 }
 
-function InlineSignIn() {
+function InlineSignIn({ token }: { token: string }) {
   const { login } = useAuth();
+  const google = useGoogle();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -138,8 +142,16 @@ function InlineSignIn() {
       <Button type="submit" variant="primary" loading={busy} className="w-full">
         Sign in
       </Button>
+      {google.signIn && (
+        <>
+          <OrLine />
+          <GoogleButton next="join" onLeave={() => store(token, inviteKey)} />
+        </>
+      )}
       <p className="text-xs text-slate-500">
-        Need an account? Ask an admin for a signup link.
+        {google.signup
+          ? "New here? Continue with Google makes an account, then brings you back to this invitation."
+          : "Need an account? Ask an admin for a signup link."}
       </p>
     </form>
   );
@@ -315,7 +327,10 @@ export function JoinPage() {
   const notify = useToast();
   // The token sits in the hash so it never reaches server logs; read it once
   // and remove it from the address bar.
-  const [token] = useState(() => window.location.hash.replace(/^#/, ""));
+  // Back from Google there is no hash; the invitation waited in this tab.
+  const [token] = useState(
+    () => window.location.hash.replace(/^#/, "") || readStored(inviteKey) || "",
+  );
   const [preview, setPreview] = useState<InvitePreviewResponse | null>(null);
   const [problem, setProblem] = useState<"invalid" | string | null>(null);
   const [fetched, setFetched] = useState(false);
@@ -328,6 +343,7 @@ export function JoinPage() {
   const resuming = !token && readStored() !== null;
 
   useEffect(() => {
+    store(null, inviteKey);
     if (window.location.hash) {
       window.history.replaceState(
         null,
@@ -480,7 +496,9 @@ export function JoinPage() {
         </Message>
       )}
 
-      {!signedIn && preview.audience === "account" && <InlineSignIn />}
+      {!signedIn && preview.audience === "account" && (
+        <InlineSignIn token={token} />
+      )}
       {!signedIn && preview.audience === "anyone" && (
         <div className="space-y-5">
           <GuestJoin token={token} preview={preview} />

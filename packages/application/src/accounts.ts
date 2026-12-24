@@ -76,6 +76,24 @@ export type SignUpResult =
   | { readonly status: "link_invalid" }
   | { readonly status: "username_taken" };
 
+/** Who Google says signed in; `subject` is its stable id for the person. */
+export interface GoogleIdentityInput {
+  readonly subject: string;
+  readonly email: string | null;
+}
+
+export type IdentitySignUpResult =
+  | { readonly status: "ok"; readonly account: Account }
+  | { readonly status: "identity_taken" }
+  | { readonly status: "username_taken" };
+
+export type GoogleSignInResult =
+  | { readonly status: "ok"; readonly login: AccountLogin }
+  /** Nobody has this Google account yet: sign up with the ticket. */
+  | { readonly status: "new"; readonly ticket: string }
+  /** The account is suspended. */
+  | { readonly status: "refused" };
+
 export interface AccountRepository {
   /** Returns null when the username is taken. */
   createAccount(
@@ -176,6 +194,14 @@ export interface AccountRepository {
     passwordHash: string;
     at: Date;
   }): Promise<SignUpResult>;
+  findByIdentity(provider: "google", subject: string): Promise<Account | null>;
+  /** Creates a user account with its identity, both or neither. */
+  signUpWithIdentity(input: {
+    provider: "google";
+    subject: string;
+    username: string;
+    passwordHash: string;
+  }): Promise<IdentitySignUpResult>;
 }
 
 export interface ResetLinkRecord {
@@ -272,6 +298,20 @@ function inviteLabel(value: string | undefined): string | null {
     );
   }
   return label === "" ? null : label;
+}
+
+export const googleTicketTtlMs = 15 * 60 * 1000;
+const googleTicketPattern = /^([A-Za-z0-9_-]{1,1000})\.([A-Za-z0-9_-]{43})$/;
+
+/** A username to start from: the email's name part, made to fit the rules. */
+function suggestUsername(email: string | null): string {
+  const name = (email?.split("@")[0] ?? "")
+    .toLowerCase()
+    .replace(/\+.*$/, "")
+    .replace(/[^a-z0-9._-]/g, "")
+    .replace(/^[._-]+/, "")
+    .slice(0, 32);
+  return normalizeUsername(name) ?? "";
 }
 
 function formatUuid(hex: string): string {
@@ -584,6 +624,127 @@ export class AccountService {
       ip: context.ip ?? null,
     });
     return this.openSession(result.account, now);
+  }
+
+  /**
+   * Signs in the account that belongs to this Google identity. For a new
+   * person it makes a signed, short-lived ticket instead (nothing is stored)
+   * that `signUpWithGoogle` accepts. A password lockout doesn't apply: no
+   * password is involved.
+   */
+  async signInWithGoogle(
+    identity: GoogleIdentityInput,
+    context: { ip?: string } = {},
+  ): Promise<GoogleSignInResult> {
+    const account = await this.accounts.findByIdentity(
+      "google",
+      identity.subject,
+    );
+    const now = this.now();
+    if (!account) {
+      const payload = Buffer.from(
+        JSON.stringify({
+          sub: identity.subject,
+          name: suggestUsername(identity.email),
+          exp: now.getTime() + googleTicketTtlMs,
+        }),
+      ).toString("base64url");
+      const mac = Buffer.from(this.googleTicketMac(payload));
+      return {
+        status: "new",
+        ticket: `${payload}.${mac.toString("base64url")}`,
+      };
+    }
+    if (account.status !== "active") {
+      await this.auditFailure("account_disabled", context.ip, account);
+      return { status: "refused" };
+    }
+    const login = await this.openSession(account, now);
+    await this.audit?.record({
+      action: "account.login.succeeded",
+      actorType: "account",
+      actorId: account.id,
+      actorLabel: account.username,
+      ip: context.ip ?? null,
+      details: { method: "google" },
+    });
+    return { status: "ok", login };
+  }
+
+  /** Null when the ticket is forged, damaged or expired. */
+  readGoogleTicket(
+    ticket: string,
+  ): { subject: string; suggestedUsername: string } | null {
+    const match = googleTicketPattern.exec(ticket);
+    if (
+      !match?.[1] ||
+      !match[2] ||
+      !this.secrets.verify(
+        `google-signup:${match[1]}`,
+        Buffer.from(match[2], "base64url"),
+      )
+    ) {
+      return null;
+    }
+    // Signed by us, so the shape is known.
+    const { sub, name, exp } = JSON.parse(
+      Buffer.from(match[1], "base64url").toString(),
+    ) as { sub: string; name: string; exp: number };
+    return exp > this.now().getTime()
+      ? { subject: sub, suggestedUsername: name }
+      : null;
+  }
+
+  /**
+   * Finishes a Google sign-up. Always a `user`. Null for a bad ticket; a bad
+   * or taken username is an input error and the ticket stays usable. Sent
+   * twice, the second one just signs in (`created` false).
+   */
+  async signUpWithGoogle(
+    ticket: string,
+    username: string,
+    context: { ip?: string } = {},
+  ): Promise<{ login: AccountLogin; created: boolean } | null> {
+    const found = this.readGoogleTicket(ticket);
+    if (!found) return null;
+    const name = this.validateUsername(username);
+    const result = await this.accounts.signUpWithIdentity({
+      provider: "google",
+      subject: found.subject,
+      username: name,
+      // No password: the hash of a secret nobody has. Password sign-in then
+      // fails like any wrong password, and a reset link can set a real one.
+      passwordHash: await this.hasher.hash(this.secrets.generateSecret()),
+    });
+    if (result.status === "username_taken") {
+      throw new AccountInputError("Username is already taken.");
+    }
+    if (result.status === "identity_taken") {
+      const again = await this.signInWithGoogle(
+        { subject: found.subject, email: null },
+        context,
+      );
+      return again.status === "ok"
+        ? { login: again.login, created: false }
+        : null;
+    }
+    await this.audit?.record({
+      action: "account.signed_up",
+      actorType: "account",
+      actorId: result.account.id,
+      actorLabel: result.account.username,
+      ip: context.ip ?? null,
+      details: { method: "google" },
+    });
+    return {
+      login: await this.openSession(result.account, this.now()),
+      created: true,
+    };
+  }
+
+  // The prefix keeps a ticket's MAC apart from every other verifier.
+  private googleTicketMac(payload: string): Uint8Array {
+    return this.secrets.createVerifier(`google-signup:${payload}`);
   }
 
   /**

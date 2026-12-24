@@ -6,6 +6,10 @@ Purpose: Reusable UI building blocks and the app shell.
 
 ## Files
 
+### GoogleButton.tsx
+
+- Exposes: `GoogleButton({next?, onLeave?})` (a plain link to `/api/v1/auth/google/start`, so no Google script and no CSP change), `useGoogle()` (`signIn`, `signup` from `publicConfig`; both false until answered or on failure), `OrLine`.
+
 ### ui.tsx
 
 - Exposes: `Button` (variants, loading), `Badge`, `Card`, `PageHeader`, `ErrorBanner`, `LoadingRows`, `EmptyState`, `Field` with `TextInput` and `Select`, `StatusDot`, and `tableClasses`.

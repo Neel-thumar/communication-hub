@@ -3,6 +3,7 @@ import { minPepperLength } from "@hub/auth";
 import { readFileSync } from "node:fs";
 import { isIP } from "node:net";
 import type { FcmConfig } from "./fcm.js";
+import type { GoogleConfig } from "./google.js";
 import { StartupError } from "./startup-error.js";
 
 function readBoolean(
@@ -116,6 +117,24 @@ function loadFcm(env: NodeJS.ProcessEnv): FcmConfig | null {
     clientEmail: client_email,
     privateKey: private_key,
   };
+}
+
+/** Sign in with Google: both values of the OAuth client, or none (off). */
+function loadGoogle(env: NodeJS.ProcessEnv): GoogleConfig | null {
+  const clientId = env.GOOGLE_CLIENT_ID?.trim();
+  const clientSecret = env.GOOGLE_CLIENT_SECRET?.trim();
+  if (!clientId && !clientSecret) return null;
+  if (!clientId || !clientSecret) {
+    throw new StartupError(
+      "Google sign-in needs both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET (or none)",
+    );
+  }
+  if (!clientId.endsWith(".apps.googleusercontent.com")) {
+    throw new StartupError(
+      "GOOGLE_CLIENT_ID must end in .apps.googleusercontent.com",
+    );
+  }
+  return { clientId, clientSecret };
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv) {
@@ -238,6 +257,7 @@ export function loadConfig(env: NodeJS.ProcessEnv) {
     androidAppFingerprints,
     objectStore,
     fcm: loadFcm(env),
+    google: loadGoogle(env),
     credentialPepper: loadCredentialPepper(env),
     host,
     port,

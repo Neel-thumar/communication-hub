@@ -95,7 +95,8 @@ Revocation applies on the next request; no restart is needed.
 
 ## Accounts and sign-in
 
-There is one login for everyone. Signup is **invite-only**: the first admin is
+There is one login for everyone. Signup needs an invitation, or Google when that
+is set up (below). The first admin is
 created locally, and from then on admins create signup links in the console
 (People page) or over HTTP. The password is read from a hidden prompt, or from
 the first line of stdin when piped, so it never appears in the process list or
@@ -128,6 +129,20 @@ is signed in. A bad, expired, revoked or used-up invitation all give the same
 /api/v1/admin/signup-links` lists them (never the secret), `DELETE
 /api/v1/admin/signup-links/{id}` revokes one, and `GET /api/v1/admin/accounts`
 lists accounts with their limits and usage.
+
+**Sign in with Google.** Off until both `GOOGLE_CLIENT_ID` and
+`GOOGLE_CLIENT_SECRET` are set. Make an OAuth client of type "Web application" in
+the [Google Cloud console](https://console.cloud.google.com/apis/credentials) with
+the authorized redirect URI `<site>/api/v1/auth/google/callback` (locally also
+`http://127.0.0.1:5173/api/v1/auth/google/callback`), and publish the consent
+screen so people other than test users can use it. "Continue with Google" then
+appears on the sign-in, signup and join pages. **Anyone with a Google account can
+then make a `user` account without an invitation**: they pick a username and are
+in. The admin setting "Allow sign-up with Google" (`signup.google`) closes that
+again, and existing members can still sign in. Only Google's id for the person is
+stored, not the email address. Such an account has no password; an admin's reset
+link can give it one (the phone app's sign-in needs a password). Existing password
+accounts can't be linked to Google yet.
 
 **Member invites.** Off by default. When an admin sets "People each member may
 invite" (`signup.user_invites`, 0-100) above 0, a member can make one-use, 7-day
@@ -177,6 +192,7 @@ curl -sS -b jar -H "X-CSRF-Token: $CSRF" -H 'Content-Type: application/json' \
 | ------------------------------------------ | ------------- | ---------------------------------------------------------------------------------- |
 | `POST /api/v1/auth/login`                  | -             | Start a session                                                                    |
 | `POST /api/v1/auth/signup`                 | invitation    | Create a user from a signup link and sign in (201)                                 |
+| `GET /api/v1/auth/google/start`            | -             | Browser only: sign in or up with Google                                            |
 | `GET /api/v1/auth/me`                      | session       | Current account (with role) and CSRF token                                         |
 | `POST /api/v1/auth/logout`                 | session, CSRF | End the session                                                                    |
 | `GET /api/v1/devices?limit=`               | session       | List devices, newest first (default 50, maximum 100)                               |

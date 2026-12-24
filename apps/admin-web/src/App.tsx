@@ -26,6 +26,7 @@ import { PeoplePage } from "./pages/PeoplePage";
 import { JoinPage } from "./pages/JoinPage";
 import { StartPage } from "./pages/StartPage";
 import { ResetPage } from "./pages/ResetPage";
+import { GoogleSignupPage } from "./pages/GoogleSignupPage";
 import { SignupPage } from "./pages/SignupPage";
 import { OperationsPage } from "./pages/OperationsPage";
 import { SecurityPage } from "./pages/SecurityPage";
@@ -144,6 +145,8 @@ function Root({ api }: { api: HubApi }) {
         {/* Signup is public but signs the person in, so it shares the provider. */}
         {chatPath === "/signup" ? (
           <SignupPage />
+        ) : chatPath === "/signup/google" ? (
+          <GoogleSignupPage />
         ) : chatPath === "/join" ? (
           <JoinPage />
         ) : chatPath === "/reset" ? (

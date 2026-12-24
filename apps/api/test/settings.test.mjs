@@ -226,6 +226,8 @@ test("settings: admin only, validated, audited, and public config is minimal", a
     signupEnabled: false,
     readOnly: false,
     notice: "",
+    googleSignIn: false,
+    googleSignup: false,
   });
 });
 

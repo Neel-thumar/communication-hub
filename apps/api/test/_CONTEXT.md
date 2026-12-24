@@ -7,6 +7,10 @@ Purpose: Verify API behavior without a database.
 
 - Production checks cover secure configuration, SPA deep links/headers, non-public paths, log omission, admin-only Operations, and REST-only mode.
 
+### google.test.mjs
+
+- Does: Google sign-in end to end with the real `AccountService`, an in-memory repository and a pretend Google (`fetch`): new and returning people, PKCE, cookies, bad state, ID tokens for someone else, switches, suspended accounts, forged tickets, not configured.
+
 ### config.test.mjs, server.test.mjs
 
 - Does: Exercise config validation (pepper, cookie flag) and the HTTP surface with Fastify injection and fake services: probes, `devices/me`, admin login cookie and strict body validation, cookie parsing, CSRF on every state-changing route, device list bounds, credential list, issue and revoke, logout, channel management, error mapping (400/403/404), device publish and read, the bearer-versus-cookie rule for reading messages, the `after`/`peek` query options, admin edit routes (CSRF, audit), assignments, device login (uniform failure), device self-rename, and credential labels.

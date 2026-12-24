@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
+import { GoogleButton, OrLine, useGoogle } from "../components/GoogleButton";
 import { Button, ErrorBanner, Field, TextInput } from "../components/ui";
 import { errorMessage } from "../components/dialogs";
 import { useAuth } from "../lib/auth";
@@ -25,6 +26,7 @@ export function checkSignup(
 export function SignupPage() {
   const { signup } = useAuth();
   const navigate = useNavigate();
+  const google = useGoogle();
   // The token lives in the hash so it never reaches server logs; read it once
   // and remove it from the address bar.
   const [invite] = useState(() => window.location.hash.replace(/^#/, ""));
@@ -89,6 +91,12 @@ export function SignupPage() {
             <p className="mt-2">
               Ask the person who invited you for a new link, then open it again.
             </p>
+            {google.signup && (
+              <div className="mt-4 space-y-3">
+                <p>Or make an account without one:</p>
+                <GoogleButton />
+              </div>
+            )}
             <p className="mt-4">
               Already have an account?{" "}
               <a className="text-indigo-700 underline" href="/overview">
@@ -154,6 +162,12 @@ export function SignupPage() {
             >
               Create account
             </Button>
+            {google.signup && (
+              <>
+                <OrLine />
+                <GoogleButton />
+              </>
+            )}
           </form>
         )}
       </div>

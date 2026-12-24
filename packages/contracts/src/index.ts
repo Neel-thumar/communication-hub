@@ -398,6 +398,16 @@ export interface PublicConfigResponse {
   signupEnabled: boolean;
   readOnly: boolean;
   notice: string;
+  /** Google sign-in is configured: `GET /auth/google/start` exists. */
+  googleSignIn: boolean;
+  /** New people may make an account with Google, without an invitation. */
+  googleSignup: boolean;
+}
+
+/** A new person came back from Google and still has to pick a username. */
+export interface GoogleSignupResponse {
+  /** Taken from the email address; empty when nothing fits the rules. */
+  suggestedUsername: string;
 }
 
 /** Metadata only: never the channel's name, members' words or messages. */

@@ -30,7 +30,7 @@ A) USERNAME + PASSWORD (account with role "user") = you can do everything below 
    6. Hand a human a ready chat: POST /devices/{id}/pairing-code -> open /linkwell-chat#pair=CODE (10 min, once).
    Role "admin" has no devices or channels (403 on those calls); it has /admin/* instead: signup links (POST /admin/signup-links), accounts, reset links, stats, reports, operations, audit.
    It still never exposes other accounts' devices, channels or messages.
-   You cannot: sign up without an invite, read another account's data, change a channel's type, bypass limits (403 with the limit).
+   You cannot: sign up without an invite (a human can, with Google, if /public-config says googleSignup), read another account's data, change a channel's type, bypass limits (403 with the limit).
    Do not stop at the first 4xx: 403 limit -> reuse an existing device/channel; 429 -> wait Retry-After.
 
 B) BEARER TOKEN (+ device name) = you are one device. Learn your powers first, do not guess:
@@ -68,7 +68,7 @@ G) AGENT CONNECT LINK ($BASE/agent-connect/c/lwl_...): someone invited you to ta
   non-null JSON up to maxPayloadBytes, max 65536 bytes, depth 32). Only the
   newest retentionCount messages are kept (default 30, max 1000).
 - Account: a person (role "user" or "admin"); owns devices, channels and tokens and
-  sees only its own. Signup is invite-only (admins create signup links). Admin accounts only run the platform (dashboard, users, settings): they cannot own or use devices or chats.
+  sees only its own. Signup needs an invite (admins create signup links) or, when /public-config has googleSignup true, a Google account. Admin accounts only run the platform (dashboard, users, settings): they cannot own or use devices or chats.
 - Assignment: an account grants one of its devices one of its channels. A token reaches only its
   device's channels, optionally narrowed by allowedChannelIds (empty = all).
 
@@ -78,6 +78,10 @@ G) AGENT CONNECT LINK ($BASE/agent-connect/c/lwl_...): someone invited you to ta
   cookie and returns {account:{id,username,role},csrfToken}; state changes need
   header `X-CSRF-Token`. POST /api/v1/auth/signup {"invite","username","password"}
   makes a user from a signup link made by an admin or a member (the invite token comes from /signup#<token>).
+- Google (a human in a browser only, when /public-config has googleSignIn true): open /login and press "Continue with Google"
+  (GET /api/v1/auth/google/start -> Google -> /auth/google/callback). A new person then picks a username
+  (GET|POST /api/v1/auth/google/signup {"username"}, needs the callback's cookie). Such an account has no password until an
+  admin's reset link sets one, so /auth/login and /auth/app-login don't work for it before that.
 - Native apps (no cookie, no CSRF): POST /api/v1/auth/app-login {"username","password","label"?}
   -> {account, token:"hubs_...", session:{id,label,createdAt,lastSeenAt,expiresAt,current,deviceId}, idleTimeoutSeconds}.
   Send `Authorization: Bearer <hubs_ token>` to every account endpoint below instead of the cookie and

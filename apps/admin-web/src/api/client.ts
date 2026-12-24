@@ -5,6 +5,7 @@ import type {
   CreateSignupLinkResponse,
   PairingCodeResponse,
   PlatformStatsResponse,
+  GoogleSignupResponse,
   PublicConfigResponse,
   SettingDto,
   SettingsResponse,
@@ -181,6 +182,10 @@ export interface HubApi {
     username: string,
     password: string,
   ): Promise<AccountSessionResponse>;
+  /** Public: a new person is back from Google; 400 when that has expired. */
+  googleSignupInfo(): Promise<GoogleSignupResponse>;
+  /** Public: makes the account of that person and signs them in. */
+  googleSignup(username: string): Promise<AccountSessionResponse>;
   /** Public: an admin-issued one-time link lets a person choose a password. */
   resetPassword(token: string, password: string): Promise<void>;
   me(): Promise<AccountSessionResponse>;
@@ -387,6 +392,20 @@ export function createHttpApi(
         "POST",
         "/api/v1/auth/signup",
         { invite, username, password },
+        { session: false },
+      ),
+    googleSignupInfo: () =>
+      request<GoogleSignupResponse>(
+        "GET",
+        "/api/v1/auth/google/signup",
+        undefined,
+        { session: false },
+      ),
+    googleSignup: (username) =>
+      request<AccountSessionResponse>(
+        "POST",
+        "/api/v1/auth/google/signup",
+        { username },
         { session: false },
       ),
     me: () =>

@@ -49,6 +49,7 @@ import { LiveHub } from "@hub/transport-websocket";
 import { fileURLToPath } from "node:url";
 import { loadConfig } from "./config.js";
 import { createFcmSender } from "./fcm.js";
+import { createGoogleSignIn } from "./google.js";
 import { createObjectStore } from "./object-store.js";
 import { errorDiagnostic } from "./http/logging.js";
 import { buildServer } from "./server.js";
@@ -70,6 +71,7 @@ async function main() {
     androidAppFingerprints,
     objectStore: objectStoreConfig,
     fcm,
+    google,
   } = loadConfig(process.env);
   const pool = createPostgresPool(databaseUrl, databaseConnectTimeoutMs);
   const secrets = new HmacCredentialSecrets(credentialPepper);
@@ -281,6 +283,7 @@ async function main() {
     peers,
     calls,
     ...(push && { push }),
+    ...(google && { google: createGoogleSignIn(google) }),
     ...(callStun && { callStunServers: callStun }),
     ...(blobs && { blobs }),
     ...(avatars && { avatars }),

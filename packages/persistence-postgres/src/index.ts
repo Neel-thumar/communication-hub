@@ -13,6 +13,7 @@ import type {
   NewSignupLink,
   ResetLinkRecord,
   SignUpResult,
+  IdentitySignUpResult,
   SignupLinkRecord,
   SignupLinkView,
 } from "@hub/application";
@@ -935,5 +936,61 @@ export class PostgresAccountRepository implements AccountRepository {
     // Nothing was created: say whether the name or the invitation was at fault.
     const taken = await this.findByUsername(input.username);
     return { status: taken ? "username_taken" : "link_invalid" };
+  }
+
+  async findByIdentity(
+    provider: "google",
+    subject: string,
+  ): Promise<Account | null> {
+    const {
+      rows: [row],
+    } = await this.client.query<AccountRow>(
+      `SELECT ${accountColumns} FROM public.accounts
+       WHERE id = (SELECT account_id FROM public.account_identities
+                   WHERE provider = $1 AND subject = $2)`,
+      [provider, subject],
+    );
+    return row ? toAccount(row) : null;
+  }
+
+  async signUpWithIdentity(input: {
+    provider: "google";
+    subject: string;
+    username: string;
+    passwordHash: string;
+  }): Promise<IdentitySignUpResult> {
+    // One statement: no account without its identity. Two requests racing for
+    // the same new identity: the loser waits on the username or fails on the
+    // identity's primary key, and its account is rolled back with it.
+    try {
+      const {
+        rows: [row],
+      } = await this.client.query<AccountRow>(
+        `WITH account AS (
+           INSERT INTO public.accounts (username, password_hash, role)
+           SELECT $3, $4, 'user'
+           WHERE NOT EXISTS (SELECT 1 FROM public.account_identities
+                             WHERE provider = $1 AND subject = $2)
+           ON CONFLICT (username) DO NOTHING
+           RETURNING ${accountColumns}
+         ), identity AS (
+           INSERT INTO public.account_identities (provider, subject, account_id)
+           SELECT $1, $2, id FROM account
+         )
+         SELECT * FROM account`,
+        [input.provider, input.subject, input.username, input.passwordHash],
+      );
+      if (row) return { status: "ok", account: toAccount(row) };
+    } catch (err) {
+      if (
+        (err as { constraint?: string }).constraint !==
+        "account_identities_pkey"
+      ) {
+        throw err;
+      }
+      return { status: "identity_taken" };
+    }
+    const known = await this.findByIdentity(input.provider, input.subject);
+    return { status: known ? "identity_taken" : "username_taken" };
   }
 }

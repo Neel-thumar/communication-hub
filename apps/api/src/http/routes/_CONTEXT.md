@@ -11,6 +11,12 @@ Purpose: One module per route group; `server.ts` registers them.
 - Does: `POST /auth/login`, `POST /auth/signup` (invite + username + password; makes a signed-in `user`; a bad invitation is one generic 400 that costs an auth-failure token), `GET /auth/me`, `POST /auth/logout`. Body is `{account:{id,username,role}, csrfToken}`.
 - Also: `POST /auth/app-login {username,password,label?}` (same login limiter and checks; returns `{account, token, session, idleTimeoutSeconds}`, no cookie), `GET /auth/app-sessions` (`current` marks the caller), `DELETE /auth/app-sessions/:id` (CSRF for cookies; audited `account.app_session_revoked`). All three allow admins and are not blocked by read-only mode, so a lost phone can always be signed out. `PUT /auth/app-sessions/current/device {deviceId}` (members, app session only; audited `account.app_session_linked`) links the session to its device; disabling that device anywhere then ends the session (done in the repository).
 
+### google.ts
+
+- Does: Sign in / sign up with Google, registered only with `ServerOptions.google`: `GET /auth/google/start?next=join` (302 to Google), `GET /auth/google/callback` (always redirects: a session and `/overview` or `/join`, a new person to `/signup/google`, trouble to `/login?google=cancelled|expired|busy|closed|failed`), `GET|POST /auth/google/signup` (suggested username; make the account).
+- How: Two cookies under `/api/v1/auth/google`: `hub_google_flow` (state, nonce, PKCE verifier; Lax because Google's return is cross-site) and `hub_google_signup` (signed ticket, Strict, 15 min). Nothing is stored before the username is chosen. The redirect URI comes from `originOf(request)`; Google only accepts registered ones, so a forged Host gets nowhere.
+- Careful: `next` is an enum, never a URL (no open redirect). `signup.enabled` and `signup.google` block new people only and are checked in both the callback and the POST. Shares `createWelcomeChat` and `sessionBody` with `auth.ts`.
+
 ### member-invites.ts
 
 - Does: `GET|POST /auth/invites`, `DELETE /auth/invites/:id`: a member's own one-use signup links, up to the `signup.user_invites` setting (0 = off). 403 when off or sign-ups are paused, 409 at the limit. Audited as `signup_link.*`.
@@ -96,6 +102,6 @@ Purpose: One module per route group; `server.ts` registers them.
 
 ### settings.ts
 
-- Does: `GET /api/v1/public-config` (public: `signupEnabled`, `readOnly`, `notice` only), admin-only `GET /api/v1/admin/settings` and `PATCH /api/v1/admin/settings {changes:{key:value}}` (CSRF, all-or-nothing, audited as `settings.changed` with `{key, from, to}` only when something really changed).
+- Does: `GET /api/v1/public-config` (public: `signupEnabled`, `readOnly`, `notice`, `googleSignIn` (configured), `googleSignup` (open to new people) only), admin-only `GET /api/v1/admin/settings` and `PATCH /api/v1/admin/settings {changes:{key:value}}` (CSRF, all-or-nothing, audited as `settings.changed` with `{key, from, to}` only when something really changed).
 - Careful: Flags are read in place by their routes: `signup.enabled` (`auth.ts` signup, 403), `welcome_chat.enabled` (`auth.ts`), `guests.enabled` (`invites.ts` guest join), `pairing.enabled` (`pairing.ts`, both the code creation and `POST /pair`), `agent_connect.*` (read through `AgentConnectService`'s config in `main.ts`), `limits.default_*` (`PlatformService.defaults`), `maintenance.*` (`context.ts`). A new flag = add a definition in `packages/application/src/settings.ts` and read it where it matters.
 - Careful: Admins are blocked from every owner-scoped route (devices, channels, credentials, access, invites, view-as-device, pairing, messages by cookie) by `requireAccount`'s default; only `/auth/*` and `/admin/*` accept them.

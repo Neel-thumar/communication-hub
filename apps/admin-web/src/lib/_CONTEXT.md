@@ -12,7 +12,7 @@ Purpose: Shared state and helpers used by pages and components.
 
 ### auth.tsx
 
-- Exposes: `AuthProvider({ api })`, `useAuth()` (holds `account {id, username, role}`; `login`, `signup`, `logout`), `useApi()`.
+- Exposes: `AuthProvider({ api })`, `useAuth()` (holds `account {id, username, role}`; `login`, `signup`, `googleSignup`, `logout`), `useApi()`.
 - How: States are loading, unavailable (server unreachable), anonymous (with an optional notice), and authenticated. Restores the session with `api.me()`, keeps the CSRF token inside the api object, and subscribes to `onUnauthorized` to return to sign-in with a notice.
 - Careful: `logout` clears local state even if the server call fails.
 

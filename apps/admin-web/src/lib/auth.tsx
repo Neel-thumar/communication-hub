@@ -26,6 +26,8 @@ interface AuthValue {
   state: AuthState;
   login(username: string, password: string): Promise<void>;
   signup(invite: string, username: string, password: string): Promise<void>;
+  /** Finishes a Google sign-up with the chosen username. */
+  googleSignup(username: string): Promise<void>;
   logout(): Promise<void>;
   retry(): void;
 }
@@ -96,6 +98,15 @@ export function AuthProvider({
     [api],
   );
 
+  const googleSignup = useCallback(
+    async (username: string) => {
+      const session = await api.googleSignup(username);
+      api.setCsrfToken(session.csrfToken);
+      setState({ status: "authenticated", account: session.account });
+    },
+    [api],
+  );
+
   const logout = useCallback(async () => {
     try {
       await api.logout();
@@ -112,8 +123,8 @@ export function AuthProvider({
   }, []);
 
   const value = useMemo(
-    () => ({ api, state, login, signup, logout, retry }),
-    [api, state, login, signup, logout, retry],
+    () => ({ api, state, login, signup, googleSignup, logout, retry }),
+    [api, state, login, signup, googleSignup, logout, retry],
   );
   return <AuthContext value={value}>{children}</AuthContext>;
 }

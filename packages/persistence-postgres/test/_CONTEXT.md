@@ -15,6 +15,7 @@ Purpose: Verify PostgreSQL behavior against the migrated schema.
 
 ### accounts.test.mjs
 
+- Also: Google identities (one account each, gone with the account) and a real race of four sign-ups on committed rows, cleaned up afterwards.
 - Does: Rolled-back transactions covering unique usernames, roles, lockout start, no extension during a lock, counter reset, session create, lookup, throttled touch, first-wins revoke, bulk revoke on `setPassword` (app sessions too), app sessions (kind/label stored, listed per account and kind, newest first, expired left out, revoked only by their own account), and signup links (verifier hidden, revoke, atomic `signUp`: uses, expiry, revoked, a taken username never burns a use).
 
 ### invites.test.mjs

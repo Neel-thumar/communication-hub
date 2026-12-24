@@ -42,10 +42,15 @@ Purpose: Wire the HTTP/WebSocket server and trusted local operator commands to i
 - Does: `createFcmSender(config)`: the `PushSender` port over FCM HTTP v1 with a self-signed service-account JWT (no Firebase SDK); access token cached, one retry on 401/500/503. Data-only `android` messages at HIGH priority.
 - Careful: `gone` = `UNREGISTERED`, `SENDER_ID_MISMATCH` or a field violation on `message.token`. Never log Google's error message (it can hold the token). `android_v2` was a preview on 2026-12-23. `validate_only: true` checks a body without delivering.
 
+### google.ts
+
+- Does: `createGoogleSignIn(config)`: Google's OpenID Connect code flow with PKCE (`authorizeUrl`, `identify`), no SDK.
+- Careful: The ID token's signature is not checked because it comes straight from Google over TLS; `iss`, `aud`, `nonce`, `exp` are. Never feed it a token from a browser or app. Errors never hold Google's reply.
+
 ### config.ts
 
 - Exposes: `loadDatabaseUrl`, `loadCredentialPepper`, `loadConfig`. `NODE_ENV=production` requires secure cookies and verified TLS for remote PostgreSQL. `DATABASE_CONNECT_TIMEOUT_MS` controls pool acquisition/connection, not query time.
-- Needs: `LIVE_WEBSOCKET_ENABLED` is an optional strict boolean; default false in production, true elsewhere. `OBJECT_STORE_ENDPOINT`, `_BUCKET`, `_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY` (all or none; `_REGION` from a B2 endpoint, else `auto`; https required in production) become `objectStore`. `ANDROID_APP_CERT_SHA256` (optional, comma-separated `AB:CD:...` SHA-256 fingerprints of the LinkWell app's signing cert) becomes `androidAppFingerprints`. `FCM_SERVICE_ACCOUNT` (JSON or base64 of it) or `FCM_SERVICE_ACCOUNT_FILE` (path) becomes `fcm`; neither = push off.
+- Needs: `LIVE_WEBSOCKET_ENABLED` is an optional strict boolean; default false in production, true elsewhere. `OBJECT_STORE_ENDPOINT`, `_BUCKET`, `_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY` (all or none; `_REGION` from a B2 endpoint, else `auto`; https required in production) become `objectStore`. `ANDROID_APP_CERT_SHA256` (optional, comma-separated `AB:CD:...` SHA-256 fingerprints of the LinkWell app's signing cert) becomes `androidAppFingerprints`. `FCM_SERVICE_ACCOUNT` (JSON or base64 of it) or `FCM_SERVICE_ACCOUNT_FILE` (path) becomes `fcm`; neither = push off. `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET` (both or none) become `google`; none = no Google sign-in.
 - Careful: Positive `TRUST_PROXY_HOPS` requires a verified fixed proxy path and inaccessible direct origin. `TRUST_PROXY=true` is a legacy alias for one hop.
 
 ### startup-error.ts

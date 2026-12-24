@@ -72,6 +72,7 @@ export async function registerConsole(
     "/people",
     "/login",
     "/signup",
+    "/signup/google",
     "/join",
     "/reset",
     "/start",

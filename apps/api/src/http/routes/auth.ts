@@ -7,6 +7,7 @@ import type {
   AppSessionListResponse,
 } from "@hub/contracts";
 import type { AccountSession } from "@hub/domain";
+import type { FastifyRequest } from "fastify";
 import {
   accountActor,
   idParams,
@@ -14,7 +15,7 @@ import {
 } from "../context.js";
 import type { HttpContext } from "../context.js";
 
-function sessionBody(
+export function sessionBody(
   account: AccountLogin["account"],
   csrfToken: string,
 ): AccountSessionResponse {
@@ -22,6 +23,41 @@ function sessionBody(
     account: { id: account.id, username: account.username, role: account.role },
     csrfToken,
   };
+}
+
+/**
+ * A fresh account starts with one chat so there is something to join in with.
+ * Best effort: a failure here must never fail the signup.
+ */
+export async function createWelcomeChat(
+  ctx: HttpContext,
+  request: FastifyRequest,
+  account: AccountLogin["account"],
+): Promise<void> {
+  try {
+    if (
+      ctx.settings &&
+      !(await ctx.settings.get<boolean>("welcome_chat.enabled"))
+    ) {
+      return;
+    }
+    const welcome = await ctx.channels.create(account.id, {
+      type: "chat",
+      name: "General",
+    });
+    await ctx.audit(request, {
+      action: "channel.created",
+      actorType: "account",
+      actorId: account.id,
+      actorLabel: account.username,
+      targetType: "channel",
+      targetId: welcome.id,
+      targetLabel: welcome.name,
+      details: { type: welcome.type, welcome: true },
+    });
+  } catch (error) {
+    request.log.warn({ err: error }, "Could not create the welcome chat");
+  }
 }
 
 function appSessionDto(
@@ -51,7 +87,6 @@ export function registerAuthRoutes(ctx: HttpContext): void {
     limits,
     rateLimited,
     clientIp,
-    channels,
   } = ctx;
 
   server.post<{ Body: { username: string; password: string } }>(
@@ -193,33 +228,7 @@ export function registerAuthRoutes(ctx: HttpContext): void {
           "This invitation is not valid. Ask for a new one.",
         );
       }
-      // A fresh account starts with one chat so there is something to join in
-      // with. Best effort: a failure here must never fail the signup.
-      try {
-        const welcomeOn =
-          !ctx.settings ||
-          (await ctx.settings.get<boolean>("welcome_chat.enabled"));
-        const welcome = !welcomeOn
-          ? null
-          : await channels.create(login.account.id, {
-              type: "chat",
-              name: "General",
-            });
-        if (welcome) {
-          await audit(request, {
-            action: "channel.created",
-            actorType: "account",
-            actorId: login.account.id,
-            actorLabel: login.account.username,
-            targetType: "channel",
-            targetId: welcome.id,
-            targetLabel: welcome.name,
-            details: { type: welcome.type, welcome: true },
-          });
-        }
-      } catch (error) {
-        request.log.warn({ err: error }, "Could not create the welcome chat");
-      }
+      await createWelcomeChat(ctx, request, login.account);
       reply.header("Cache-Control", "no-store");
       reply.header(
         "Set-Cookie",

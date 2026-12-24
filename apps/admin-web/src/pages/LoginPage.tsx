@@ -1,15 +1,41 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { GoogleButton, OrLine, useGoogle } from "../components/GoogleButton";
 import { ShieldIcon } from "../components/icons";
 import { Button, ErrorBanner, Field, TextInput } from "../components/ui";
 import { ApiError } from "../api/client";
 import { useAuth } from "../lib/auth";
+
+/** Why the server sent somebody back from Google (`/login?google=...`). */
+const googleProblems: Record<string, string> = {
+  cancelled: "Google sign-in was cancelled.",
+  expired: "Google sign-in took too long. Please try again.",
+  busy: "Too many attempts. Wait a minute, then try again.",
+  closed:
+    "New accounts can't be made with Google right now. Ask an admin for an invitation.",
+  failed: "Google sign-in didn't work. Please try again.",
+};
+
+function googleProblem(): string | null {
+  const reason = new URLSearchParams(window.location.search).get("google");
+  return reason === null
+    ? null
+    : (googleProblems[reason] ?? googleProblems.failed!);
+}
 
 export function LoginPage({ notice }: { notice?: string | undefined }) {
   const { login } = useAuth();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(googleProblem);
+  const google = useGoogle();
+
+  // Said once: a reload or a bookmark shouldn't repeat it.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).has("google")) {
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+  }, []);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -96,6 +122,12 @@ export function LoginPage({ notice }: { notice?: string | undefined }) {
           >
             Sign in
           </Button>
+          {google.signIn && (
+            <>
+              <OrLine />
+              <GoogleButton />
+            </>
+          )}
         </form>
 
         <div className="mt-4 space-y-2 rounded-2xl bg-white p-4 text-sm shadow-sm ring-1 ring-slate-200">
@@ -122,7 +154,9 @@ export function LoginPage({ notice }: { notice?: string | undefined }) {
           </a>
         </div>
         <p className="mt-4 text-center text-xs text-slate-500">
-          Have an invitation? Open the link you were given.
+          {google.signup
+            ? "New here? Continue with Google to make an account, or open the invitation you were given."
+            : "Have an invitation? Open the link you were given."}
         </p>
         <p className="mt-6 flex items-center justify-center gap-1.5 text-xs text-slate-500">
           <ShieldIcon className="size-4" />
