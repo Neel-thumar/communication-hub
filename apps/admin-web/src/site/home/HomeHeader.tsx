@@ -4,6 +4,7 @@ const nav = [
   ["Agent connect", "/#agent-connect"],
   ["How it works", "/#how"],
   ["Mobile app", "/#mobile-app"],
+  ["Terminal", "/terminal"],
   ["Security", "/#security"],
   ["Docs", "/docs"],
 ] as const;

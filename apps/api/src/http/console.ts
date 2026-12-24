@@ -91,6 +91,7 @@ export async function registerConsole(
     "/ideas",
     // One page per project idea; the console sends unknown ones to /ideas.
     "/ideas/:id(^[a-z0-9-]{1,40}$)",
+    "/terminal",
     "/agent-connect",
     "/agent-connect/watch",
     "/agent-connect/phone",

@@ -13,6 +13,7 @@ import { errorDiagnostic } from "./http/logging.js";
 import { registerAdminRoutes } from "./http/routes/admin.js";
 import { registerAppRoutes } from "./http/routes/app.js";
 import { registerCallRoutes } from "./http/routes/calls.js";
+import { registerTerminalRoutes } from "./http/routes/terminal.js";
 import { registerPushRoutes } from "./http/routes/push.js";
 import { registerFileRoutes } from "./http/routes/files.js";
 import { registerAuthRoutes } from "./http/routes/auth.js";
@@ -48,7 +49,7 @@ const androidAppPackage = "com.linkwell.app";
  * default. Those requests just used the database, so this never wakes it.
  */
 const keepsAccess =
-  /^\/api\/v1\/(agent-connect\/|calls\/|blobs\/|devices\/me\/(avatar|push|channels\/)|auth\/(login|app-login|google\/app-login|logout)$)|\/(messages|blobs|calls|report)$/;
+  /^\/api\/v1\/(agent-connect\/|terminal\/|calls\/|blobs\/|devices\/me\/(avatar|push|channels\/)|auth\/(login|app-login|google\/app-login|logout)$)|\/(messages|blobs|calls|report)$/;
 
 export function buildServer(options: ServerOptions) {
   const server = Fastify({
@@ -122,6 +123,7 @@ export function buildServer(options: ServerOptions) {
   registerAppRoutes(ctx);
   registerFileRoutes(ctx);
   registerCallRoutes(ctx);
+  registerTerminalRoutes(ctx);
   registerPushRoutes(ctx);
   registerAuthRoutes(ctx);
   registerGoogleRoutes(ctx);

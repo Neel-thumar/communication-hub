@@ -181,9 +181,14 @@ export const groups: readonly DocGroup[] = [
         path: "/docs/guide",
         menu: "Using the website",
         title: "Using the website",
-        about: "Devices, channels, invitations and tokens without code",
+        about: "Accounts, devices, channels and the Android app, without code",
         words: "console dashboard ui",
         sections: [
+          [
+            "account",
+            "Get an account",
+            "google sign up signup register login invitation password",
+          ],
           ["tasks", "I want to…", "how to add connect disable retention"],
           [
             "invite",
@@ -191,6 +196,11 @@ export const groups: readonly DocGroup[] = [
             "share invitation link guest member approve block",
           ],
           ["chat", "The chat page", "linkwell-chat sign in"],
+          [
+            "app",
+            "The Android app",
+            "mobile phone call video notification push notify apk silent",
+          ],
           ["console", "What is where", "overview credentials access messages"],
           ["admin", "For admins", "users settings audit operator"],
         ],

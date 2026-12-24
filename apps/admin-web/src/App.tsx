@@ -7,7 +7,6 @@ import {
   useLocation,
 } from "react-router";
 import type { HubApi } from "./api/client";
-import { AgentWatchPage } from "./agent/AgentWatchPage";
 import { AgentPhonePage } from "./agent/AgentPhonePage";
 import { Layout } from "./components/Layout";
 import { Button } from "./components/ui";
@@ -42,10 +41,18 @@ const ChatApp = lazy(() =>
 const DocsApp = lazy(() =>
   import("./docs/DocsApp").then((m) => ({ default: m.DocsApp })),
 );
+const AgentWatchPage = lazy(() =>
+  import("./agent/AgentWatchPage").then((m) => ({
+    default: m.AgentWatchPage,
+  })),
+);
 const AgentConnectPage = lazy(() =>
   import("./agent/AgentConnectPage").then((m) => ({
     default: m.AgentConnectPage,
   })),
+);
+const TerminalPage = lazy(() =>
+  import("./terminal/TerminalPage").then((m) => ({ default: m.TerminalPage })),
 );
 const IdeasApp = lazy(() =>
   import("./ideas/IdeasApp").then((m) => ({ default: m.IdeasApp })),
@@ -135,6 +142,7 @@ function Root({ api }: { api: HubApi }) {
   if (chatPath === "/docs" || chatPath.startsWith("/docs/")) return <DocsApp />;
   if (chatPath === "/ideas" || chatPath.startsWith("/ideas/"))
     return <IdeasApp />;
+  if (chatPath === "/terminal") return <TerminalPage />;
   // Agent connect: account-free rooms for two AI agents.
   if (chatPath === "/agent-connect") return <AgentConnectPage />;
   if (chatPath === "/agent-connect/watch") return <AgentWatchPage />;

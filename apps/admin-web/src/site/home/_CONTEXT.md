@@ -2,7 +2,7 @@
 
 > Context note. Follows the Context Notes Protocol: read `AGENTS.md` in the project root before editing this file or the code it describes.
 
-Purpose: The public home page (`/`): one message followed down the page through nine scenes, each with its own colours.
+Purpose: The public home page (`/`): one message followed down the page through ten scenes, each with its own colours.
 
 ## Files
 
@@ -47,7 +47,8 @@ Purpose: The public home page (`/`): one message followed down the page through 
 - Agents (`#agent-connect`): a comic of backup-agent and restore-agent, then your phone. "4 hours" and "24 hours" are the hub's defaults. A panel's right padding must stay at least `--cut`.
 - Journey (`#journey`): six beats set by `data-step`; eyes follow the question from its resting points `--x0..--y5`. Must not reveal the answer. The slowest scene: 40 faces.
 - Uses (`#uses`): on large screens a 464vw track moves sideways. `useWholePixels` makes it move in whole screen pixels. `World.line` and the `uses-ride*` keyframes hold the same heights: change both.
-- Mobile (`#mobile-app`), `mobile-world.tsx`: the typed letters (`typed`) and the turning world (`cover ...svh` ranges) share one clock: change both. Release data comes from `../mobileApp.ts`.
+- Mobile (`#mobile-app`), `mobile-world.tsx`: the typed letters (`typed`) and the turning world (`cover ...svh` ranges) share one clock: change both. Release data comes from `../mobileApp.ts`. The tales below (`.mobile-rest`) state only what the released app does: a push carries ids only, calls are peer to peer without TURN.
+- Terminal (`#terminal`): your computer's terminal on your phone. Each command you tap changes the room at home (dog = the cat jumps, tin opener = it returns, brightness = you see the mess). `run` holds the outcomes; `ls backups` must stay 40 here. Says "coming soon" until `../terminalApp.ts` has an install command. Don't promise a direct phone-to-computer path: it goes through the hub, encrypted.
 - Build (`#how`, `#agents`), `build-drawing.tsx`: the prompt relies on the "with phone" start in `llms.txt`; the Finale repeats it, so change both.
 - Security (`#security`): the door. `--slope` must match `--lean`. A stranger's bubble is never lime.
 - Features (`#features`), `features-state.ts` (pure reducer), `features-cast.tsx`: the toy; it never calls the API. Its rules must match the hub (404 unassigned, 401 disabled, retention, cursor). The owner loves it: don't change the idea or look.

@@ -1,0 +1,449 @@
+/* The page `/terminal` only (prefix tm-). A room at home in daylight: the desk
+   follows the shell on the phone. */
+@font-face {
+  font-family: "Bricolage";
+  src: url("../site/home/fonts/bricolage-grotesque.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+.tm {
+  --ink: #1c2420;
+  --muted: #3f4d46;
+  --night: #19211e;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  min-height: 100svh;
+  overflow-x: clip;
+  font-family: "Bricolage", var(--font-sans);
+  font-optical-sizing: auto;
+  font-size: 1.0625rem;
+  line-height: 1.5;
+  overflow-wrap: break-word;
+  color: var(--ink);
+  background: #bccabb;
+}
+.tm :focus-visible {
+  outline: 3px solid currentcolor;
+  outline-offset: 3px;
+}
+.tm button {
+  cursor: pointer;
+}
+.tm button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.tm code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+.tm-bar {
+  display: flex;
+  justify-content: space-between;
+  max-width: 82rem;
+  margin-inline: auto;
+  padding: 0.5rem clamp(1rem, 4vw, 3rem);
+}
+.tm-bar a {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  font-weight: 650;
+}
+.tm-bar a:first-child {
+  font-size: 1.2rem;
+  font-weight: 750;
+  letter-spacing: -0.03em;
+}
+.tm-bar a:hover,
+.tm-get a {
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+.tm-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+  max-width: 82rem;
+  margin-inline: auto;
+  padding: 0.5rem clamp(1rem, 4vw, 3rem) 3rem;
+}
+.tm h1 {
+  max-width: 17ch;
+  font-size: clamp(2.125rem, 1.2rem + 3vw, 3.75rem);
+  font-weight: 750;
+  line-height: 0.98;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+.tm-head p {
+  max-width: 34rem;
+  margin-top: 0.8rem;
+  font-size: 1.125rem;
+  color: var(--muted);
+}
+
+/* ---- The desk ---- */
+.tm-home {
+  min-width: 0;
+}
+.tm-scene {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.tm-floor {
+  fill: #93a592;
+}
+.tm-screen-text text {
+  font-size: 21px;
+  font-weight: 650;
+}
+.tm-loud text {
+  font-size: 32px;
+  font-weight: 750;
+}
+.tm-loud {
+  transform-origin: 470px 104px;
+  animation: tm-pop 0.3s var(--ease) backwards;
+}
+@keyframes tm-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+}
+.tm-cat {
+  transition: transform 0.7s var(--ease);
+}
+.tm-cat-sill {
+  transform: translate(126px, 198px);
+}
+.tm-cat-laptop {
+  transform: translate(468px, 278px);
+}
+.tm-cat-bowl {
+  transform: translate(186px, 394px);
+}
+.tm-tray {
+  transition: transform 0.25s ease-out;
+}
+.tm-tray[data-out] {
+  transform: translateX(58px);
+}
+.tm-mug {
+  transform-origin: 652px 282px;
+}
+.tm-mug[data-off] {
+  transform: translate(68px, 100px) rotate(98deg);
+  animation: tm-fall 0.7s 0.1s backwards;
+}
+@keyframes tm-fall {
+  0% {
+    transform: none;
+  }
+  30% {
+    transform: translate(48px, 0);
+    animation-timing-function: ease-in;
+  }
+  85% {
+    transform: translate(66px, 100px) rotate(86deg);
+  }
+  92% {
+    transform: translate(68px, 88px) rotate(110deg);
+  }
+}
+.tm-fan {
+  animation: tm-blow 0.35s infinite alternate;
+}
+@keyframes tm-blow {
+  to {
+    transform: translateX(-7px);
+  }
+}
+/* The global rule would make an endless animation flicker; here it stops. */
+@media (prefers-reduced-motion: reduce) {
+  .tm-fan {
+    animation: none;
+  }
+}
+
+/* ---- The phone ---- */
+.tm-phone {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 25rem;
+  height: 32rem;
+  margin-inline: auto;
+  padding: 0.75rem;
+  border-radius: 1.75rem;
+  color: #eef1e6;
+  background: var(--night);
+}
+.tm-phone > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 0.5rem;
+}
+.tm-phone h2 {
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+.tm-phone button {
+  min-height: 2.75rem;
+  font-weight: 650;
+}
+.tm-phone > header button {
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+.tm-out {
+  flex: 1;
+  min-height: 0;
+  padding: 0.6rem 0.7rem;
+  overflow-y: auto;
+  border-radius: 0.6rem;
+  background: #0f1513;
+}
+.tm-out pre {
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.tm-out pre::after {
+  content: "";
+  display: inline-block;
+  width: 0.55em;
+  height: 1.05em;
+  vertical-align: text-bottom;
+  background: #eef1e6;
+}
+.tm-ready,
+.tm-keys {
+  display: flex;
+  gap: 0.4rem;
+}
+.tm-ready {
+  flex-wrap: wrap;
+  margin-top: 0.6rem;
+}
+.tm-ready button,
+.tm-keys button {
+  padding: 0 0.7rem;
+  border-radius: 0.5rem;
+  background: #34413b;
+}
+.tm-ready button {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+.tm-keys button {
+  flex: 1;
+}
+.tm-keys button[aria-pressed="true"] {
+  color: var(--night);
+  background: #eef1e6;
+}
+.tm-phone form {
+  display: flex;
+  gap: 0.4rem;
+  margin: 0.6rem 0 0.4rem;
+}
+.tm-phone input {
+  flex: 1;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0 0.7rem;
+  border-radius: 0.5rem;
+  font-family: var(--font-mono);
+  font-size: 1rem;
+  background: #0f1513;
+}
+.tm-phone input::placeholder {
+  font-size: 0.875rem;
+  color: #a9b5ac;
+}
+.tm-phone form button {
+  padding: 0 0.9rem;
+  border-radius: 0.5rem;
+  color: var(--night);
+  background: #eef1e6;
+}
+.tm-demo {
+  padding-top: 0.6rem;
+  font-size: 0.875rem;
+  text-align: center;
+  color: #b8c4bb;
+}
+.tm-locked {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-evenly;
+  padding: 1rem;
+  font-size: 1.1875rem;
+  text-align: center;
+}
+.tm-finger {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  padding: 1rem;
+}
+.tm-finger svg {
+  width: 5rem;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+/* ---- Release ---- */
+.tm-get {
+  display: grid;
+  align-content: start;
+  gap: 0.6rem;
+  justify-items: start;
+  max-width: 38rem;
+}
+.tm-soon {
+  font-size: 1.625rem;
+  font-weight: 750;
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+}
+.tm-command {
+  width: 100%;
+  padding: 0.8rem 0.9rem;
+  border-radius: 0.5rem;
+  font-family: var(--font-mono);
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+  color: #eef1e6;
+  background: var(--night);
+}
+.tm-btn {
+  min-height: 3rem;
+  padding: 0 1.4rem;
+  border-radius: 0.6rem;
+  font-weight: 700;
+  color: #eef1e6;
+  background: var(--ink);
+}
+.tm-sha {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+/* ---- What to know ---- */
+.tm-about {
+  color: #eef1e6;
+  background: #2a3731;
+}
+.tm-about > section {
+  max-width: 82rem;
+  margin-inline: auto;
+  padding: clamp(2.5rem, 6vw, 4.5rem) clamp(1rem, 4vw, 3rem) 0;
+}
+.tm-about > section:last-child {
+  padding-bottom: clamp(3rem, 7vw, 6rem);
+}
+.tm-about h2 {
+  max-width: 20ch;
+  margin-bottom: 1.25rem;
+  font-size: clamp(1.75rem, 1.3rem + 1.8vw, 2.75rem);
+  font-weight: 750;
+  line-height: 1.02;
+  letter-spacing: -0.035em;
+}
+.tm-steps,
+.tm-list {
+  display: grid;
+  gap: 1.25rem 3rem;
+}
+.tm-steps {
+  counter-reset: step;
+}
+.tm-steps li {
+  position: relative;
+  padding-left: 2.75rem;
+  counter-increment: step;
+}
+.tm-steps li::before {
+  content: counter(step);
+  position: absolute;
+  top: -0.35rem;
+  left: 0;
+  font-size: 2rem;
+  font-weight: 750;
+  line-height: 1.2;
+  color: #e0a468;
+}
+.tm-list b {
+  display: block;
+}
+.tm-sees {
+  display: grid;
+  gap: 0.6rem;
+  margin-bottom: 1.25rem;
+}
+.tm-sees p {
+  padding: 0.9rem 1rem;
+  border-radius: 0.6rem;
+  background: var(--night);
+}
+.tm-sees span {
+  display: block;
+  font-size: 0.95rem;
+  color: #c3cec5;
+}
+.tm-sealed {
+  color: #e0a468;
+}
+.tm-wire > p {
+  max-width: 40rem;
+}
+
+@media (min-width: 46em) {
+  .tm-sees {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .tm-list {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (min-width: 62em) {
+  .tm-steps {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .tm-top {
+    grid-template:
+      "head phone" auto
+      "home phone" auto
+      "get phone" 1fr / minmax(0, 1fr) 23rem;
+    gap: 1.25rem clamp(2rem, 5vw, 5rem);
+  }
+  .tm-head {
+    grid-area: head;
+  }
+  .tm-home {
+    grid-area: home;
+    max-width: 44rem;
+  }
+  .tm-get {
+    grid-area: get;
+  }
+  .tm-phone {
+    grid-area: phone;
+    align-self: start;
+    height: min(39rem, 100svh - 6rem);
+    min-height: 31rem;
+  }
+}

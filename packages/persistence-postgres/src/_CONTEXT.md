@@ -54,7 +54,7 @@ Purpose: Isolate PostgreSQL details from application operations.
 
 ### audit.ts
 
-- Exposes: `PostgresAuditRepository` (`record`, `list`, `deleteOlderThan`), re-exported from `index.ts`.
+- Exposes: `PostgresAuditRepository` (`record`, `list`, `deleteOlderThan`, `terminalBytesSince` for the monthly terminal limit), re-exported from `index.ts`.
 - How: `list` filters by exact action or action prefix (`LIKE` with escaped wildcards) and pages by the `seq` identity value; `deleteOlderThan` deletes at most `batchSize` rows through a `seq IN (subselect)`.
 - Careful: Details are sent as `JSON.stringify(...)::jsonb`. Inside one transaction `now()` is constant, so order by `seq`, never by time.
 

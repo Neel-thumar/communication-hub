@@ -54,6 +54,7 @@ import { createObjectStore } from "./object-store.js";
 import { errorDiagnostic } from "./http/logging.js";
 import { buildServer } from "./server.js";
 import { StartupError } from "./startup-error.js";
+import { TerminalRelay } from "./terminal.js";
 import { attachLiveServer } from "./websocket.js";
 
 async function main() {
@@ -81,6 +82,8 @@ async function main() {
     secrets,
   );
 
+  const auditRepository = new PostgresAuditRepository(pool);
+
   // Rates are per process; with several replicas each keeps its own counts.
   const limits = {
     login: new TokenBucketLimiter({ capacity: 10, refillPerSecond: 1 / 6 }),
@@ -95,6 +98,11 @@ async function main() {
     agentRooms: new TokenBucketLimiter({
       capacity: 20,
       refillPerSecond: 1 / 30,
+    }),
+    // Terminal pairing codes per address: 10 at once, then one a minute.
+    terminalLinks: new TokenBucketLimiter({
+      capacity: 10,
+      refillPerSecond: 1 / 60,
     }),
     // Agent reads per room side: long-polls are cheap, tight loops are not.
     agentReads: new TokenBucketLimiter({ capacity: 30, refillPerSecond: 1 }),
@@ -149,7 +157,7 @@ async function main() {
 
   // The audit service needs a logger before the server exists, so it logs
   // through the server once that has been created.
-  const audit = new AuditService(new PostgresAuditRepository(pool), logger);
+  const audit = new AuditService(auditRepository, logger);
 
   const settings = new SettingsService(new PostgresSettingsRepository(pool));
   const platform = new PlatformService(
@@ -277,7 +285,40 @@ async function main() {
       )
     : undefined;
 
+  const devices = new DeviceRegistry(
+    new PostgresDeviceRepository(pool),
+    platform,
+  );
+  const terminal = liveWebSocketEnabled
+    ? new TerminalRelay({
+        authenticate: (token) => credentials.authenticate(token),
+        findDevice: (ownerId, id) => devices.get(ownerId, id),
+        settings: async () => {
+          const [enabled, monthlyMb] = await Promise.all([
+            settings.get<boolean>("terminal.enabled"),
+            settings.get<number>("terminal.monthly_mb"),
+          ]);
+          return { enabled, monthlyBytes: monthlyMb * 1024 * 1024 };
+        },
+        usedSince: (ownerId, since) =>
+          auditRepository.terminalBytesSince(ownerId, since),
+        record: ({ action, phone, computer, ip, details }) =>
+          audit.record({
+            action,
+            actorType: "device",
+            actorId: phone.id,
+            actorLabel: phone.name,
+            targetType: "device",
+            targetId: computer.id,
+            targetLabel: computer.name,
+            ip,
+            details,
+          }),
+      })
+    : undefined;
+
   const server = buildServer({
+    ...(terminal && { terminal }),
     agentConnect,
     presence,
     peers,
@@ -289,7 +330,7 @@ async function main() {
     ...(avatars && { avatars }),
     checkReadiness: () => checkPostgres(pool),
     credentials,
-    devices: new DeviceRegistry(new PostgresDeviceRepository(pool), platform),
+    devices,
     channels: new ChannelService(channelRepository, platform),
     platform,
     settings,
@@ -338,13 +379,21 @@ async function main() {
     }),
     limits,
     live: {
-      credentialRevoked: (id) => liveHub.closeCredential(id),
-      deviceDisabled: (id) => liveHub.closeDevice(id),
+      credentialRevoked: (id) => {
+        liveHub.closeCredential(id);
+        terminal?.credentialRevoked(id);
+      },
+      deviceDisabled: (id) => {
+        liveHub.closeDevice(id);
+        terminal?.deviceDisabled(id);
+      },
       channelDisabled: (id) => liveHub.channelUnavailable(id),
       accessChanged: () => {
-        liveHub.revalidate().catch((err: unknown) => {
-          logger.warn({ err }, "Live revalidation failed");
-        });
+        Promise.all([liveHub.revalidate(), terminal?.revalidate()]).catch(
+          (err: unknown) => {
+            logger.warn({ err }, "Live revalidation failed");
+          },
+        );
       },
       takesCalls: (id) => liveHub.isWatching(id, "calls"),
     },
@@ -353,6 +402,7 @@ async function main() {
   attachLiveServer(server, {
     enabled: liveWebSocketEnabled,
     hub: liveHub,
+    ...(terminal && { terminal }),
     authenticate: (token) => credentials.authenticate(token),
     authFailures: limits.authFailures,
     trustedProxyHops,

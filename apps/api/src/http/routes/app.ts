@@ -23,6 +23,7 @@ import type {
   ChannelChangesResponse,
 } from "@hub/contracts";
 import { deviceActor, type HttpContext } from "../context.js";
+import { terminalLimits } from "../../terminal.js";
 import { googleSignupOpen } from "./google.js";
 import { memberInviteLimit } from "./member-invites.js";
 
@@ -180,6 +181,7 @@ export function registerAppRoutes(ctx: HttpContext): void {
     const callsOn = ctx.settings
       ? await ctx.settings.get<boolean>("calls.enabled")
       : true;
+    const terminal = await ctx.terminal?.settings();
     const pushOn = (await ctx.push?.isEnabled()) ?? false;
     const inviteLimit = await memberInviteLimit(ctx);
     const body: CapabilitiesResponse = {
@@ -204,6 +206,7 @@ export function registerAppRoutes(ctx: HttpContext): void {
         ...(ctx.avatars ? ["avatars"] : []),
         ...(blobs?.enabled ? ["blobs"] : []),
         ...(ctx.calls && callsOn ? ["calls", "video-calls"] : []),
+        ...(terminal?.enabled ? ["terminal"] : []),
         ...(ctx.liveEnabled ? ["live-events"] : []),
         ...(pushOn ? ["push", "push-notify"] : []),
         ...(pushOn && ctx.calls && callsOn ? ["push-calls"] : []),
@@ -225,6 +228,13 @@ export function registerAppRoutes(ctx: HttpContext): void {
             ...(pushOn && { pushedRingSeconds: callLimits.pushedRingSeconds }),
           },
         }),
+      ...(terminal?.enabled && {
+        terminal: {
+          streamsPerAccount: terminalLimits.streamsPerAccount,
+          maxFrameBytes: terminalLimits.maxFrameBytes,
+          monthlyBytes: terminal.monthlyBytes,
+        },
+      }),
       limits: {
         minPollIntervalSeconds,
         changesMaxWaitSeconds: ctx.changeSignal ? maxChangesWaitSeconds : 0,

@@ -294,6 +294,12 @@ export interface CapabilitiesResponse {
     /** Present with the "push" feature: ring time of a phone woken by a push. */
     pushedRingSeconds?: number;
   };
+  /** Present with the `terminal` feature: a computer's shell on the phone. */
+  terminal?: {
+    streamsPerAccount: number;
+    maxFrameBytes: number;
+    monthlyBytes: number;
+  };
   limits: {
     minPollIntervalSeconds: number;
     changesMaxWaitSeconds: number;
@@ -322,6 +328,17 @@ export interface CapabilitiesResponse {
     userInviteDays?: number;
   };
 }
+
+/** `POST /terminal/links`: a meeting point for a computer and a phone. */
+export interface TerminalLinkCreatedResponse {
+  id: string;
+  /** For the computer alone; shown once. */
+  secret: string;
+  expiresInSeconds: number;
+}
+
+export type TerminalLinkResponse =
+  { status: "waiting" } | { status: "ready"; payload: string };
 
 /** An account with its limits (null = platform default) and usage counts. */
 export interface AdminAccountDto extends AccountDto {

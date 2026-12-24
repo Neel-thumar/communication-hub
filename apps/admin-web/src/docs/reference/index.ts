@@ -1,5 +1,5 @@
 import { channels, devices, members, signIn } from "./account";
-import { calls, files, me, messages } from "./device";
+import { calls, files, me, messages, terminal } from "./device";
 import { admin, agentConnect, hub } from "./platform";
 import type { CallGroup } from "./types";
 
@@ -14,6 +14,7 @@ export const callGroups: readonly CallGroup[] = [
   signIn,
   agentConnect,
   calls,
+  terminal,
   hub,
   admin,
 ];

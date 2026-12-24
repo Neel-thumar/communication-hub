@@ -10,6 +10,7 @@ import {
 } from "./scenes/features-state";
 import { start as story, tell } from "./scenes/finale-state";
 import { MobileScene } from "./scenes/Mobile";
+import { TerminalScene } from "./scenes/Terminal";
 
 describe("home page", () => {
   it("says what it is and links to sign-in, the docs and llms.txt", () => {
@@ -32,7 +33,13 @@ describe("home page", () => {
     // Old links to these places are out there, and the page links to itself.
     const ids = [...container.querySelectorAll("[id]")].map((el) => el.id);
     expect(new Set(ids).size).toBe(ids.length);
-    for (const id of ["agent-connect", "how", "mobile-app", "security"])
+    for (const id of [
+      "agent-connect",
+      "how",
+      "mobile-app",
+      "terminal",
+      "security",
+    ])
       expect(ids).toContain(id);
     for (const a of container.querySelectorAll('a[href^="#"], a[href^="/#"]'))
       expect(ids).toContain(a.getAttribute("href")!.split("#")[1]);
@@ -89,6 +96,46 @@ describe("mobile scene", () => {
       screen.getByRole("img", { name: "QR code to download the app" }),
     ).toBeTruthy();
     expect(screen.queryByText("Coming soon")).toBeNull();
+  });
+});
+
+describe("terminal scene", () => {
+  it("is coming soon until the program is published", () => {
+    render(<TerminalScene />);
+    expect(screen.getByText("Coming soon")).toBeTruthy();
+    expect(
+      screen
+        .getByRole("link", { name: "See how it will work" })
+        .getAttribute("href"),
+    ).toBe("/terminal");
+  });
+
+  it("offers the program once it is there", () => {
+    render(
+      <TerminalScene
+        release={{
+          installCommand: "curl example.test | sh",
+          version: "1.0.0",
+          sizeMb: 9,
+          sha256: null,
+          sourceUrl: null,
+          systems: ["Linux"],
+          minAppVersion: "1.6.0",
+        }}
+      />,
+    );
+    expect(screen.queryByText("Coming soon")).toBeNull();
+    expect(screen.getByRole("link", { name: "Get the terminal" })).toBeTruthy();
+  });
+
+  it("moves the cat, and lets it come back", () => {
+    render(<TerminalScene />);
+    fireEvent.click(screen.getByRole("button", { name: "play dog.mp3" }));
+    expect(screen.getByText("The keyboard is free.")).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "play tin-opener.mp3" }),
+    );
+    expect(screen.getByRole("button", { name: "play dog.mp3" })).toBeTruthy();
   });
 });
 

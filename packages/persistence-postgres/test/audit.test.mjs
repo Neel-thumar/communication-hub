@@ -93,3 +93,20 @@ test("old audit events are deleted in batches and recent ones are kept", () =>
     const [kept] = await audit.list({}, 1);
     assert.equal(kept?.action, "account.logout");
   }));
+
+test("terminal bytes are added up per account and since a moment", () =>
+  inRolledBackTransaction(async (client) => {
+    const audit = new PostgresAuditRepository(client);
+    const closed = (account, bytes) =>
+      audit.record(
+        record("terminal.closed", { details: { account, bytes, seconds: 1 } }),
+      );
+    const past = new Date(Date.now() - 60_000);
+    assert.equal(await audit.terminalBytesSince("acc-1", past), 0);
+    await closed("acc-1", 1000);
+    await closed("acc-1", 3_000_000_000);
+    await closed("acc-2", 5);
+    assert.equal(await audit.terminalBytesSince("acc-1", past), 3_000_001_000);
+    const future = new Date(Date.now() + 60_000);
+    assert.equal(await audit.terminalBytesSince("acc-1", future), 0);
+  }));

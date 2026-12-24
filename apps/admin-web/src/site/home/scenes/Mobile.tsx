@@ -301,6 +301,56 @@ export function MobileScene({
             hub is set differently.
           </p>
         </div>
+        <div className="mobile-tale">
+          <div className="mobile-ring" aria-hidden="true">
+            <svg viewBox="0 0 150 100">
+              <path d="M22 24q-14 26 0 52M34 34q-8 16 0 32M128 24q14 26 0 52M116 34q8 16 0 32" />
+              <rect x="50" y="4" width="50" height="92" rx="10" />
+              <circle className="mobile-ring-no" cx="64" cy="76" r="7" />
+              <circle className="mobile-ring-yes" cx="86" cy="76" r="7" />
+              <text x="75" y="36" textAnchor="middle">
+                Mum
+              </text>
+            </svg>
+          </div>
+          <h3>It rings, even with the app closed</h3>
+          <p>
+            Voice and video calls go straight from phone to phone. The hub only
+            helps the two find each other.
+          </p>
+          <p className="mobile-small">
+            Some networks don&apos;t let two phones connect directly. Then the
+            app says so, and you can still write.
+          </p>
+        </div>
+        <div className="mobile-tale">
+          <div className="mobile-note" aria-hidden="true">
+            <p>
+              <b>LinkWell</b>
+              New message
+            </p>
+          </div>
+          <h3>Google knows it came. Not what it says.</h3>
+          <p>
+            A closed app is woken through Google. That push carries no text and
+            no names, only which chat to look in.
+          </p>
+          <p className="mobile-small">
+            The note on your screen gives nothing away either. Too many? Mute
+            that chat.
+          </p>
+        </div>
+        <div className="mobile-tale">
+          <div className="mobile-name" aria-hidden="true">
+            <span>Continue with Google</span>
+            <i>Password</i>
+          </div>
+          <h3>One password less to forget</h3>
+          <p>
+            Continue with Google, pick a username, and you&apos;re in. The hub
+            doesn&apos;t keep your email address.
+          </p>
+        </div>
         {available && (
           <div className="mobile-install">
             <div className="mobile-apk">

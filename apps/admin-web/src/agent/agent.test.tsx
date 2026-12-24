@@ -310,7 +310,10 @@ describe("AgentWatchPage", () => {
       screen.getByRole("button", { name: "Show less" }),
     ).toBeInTheDocument();
 
+    // Ending asks first.
     await userEvent.click(screen.getByRole("button", { name: "End room" }));
+    expect(api.close).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Yes, end it" }));
     await waitFor(() => expect(api.close).toHaveBeenCalledWith("lww_WWW"));
   });
 
@@ -344,8 +347,89 @@ describe("AgentWatchPage", () => {
     });
     render(<AgentWatchPage api={api} />);
     expect(
-      await screen.findByText("This room isn't available"),
+      await screen.findByText("There’s no room behind this link"),
     ).toBeInTheDocument();
+  });
+});
+
+describe("watching", () => {
+  const talk = [
+    {
+      id: "1",
+      cursor: "1",
+      from: "a" as const,
+      text: "hi",
+      sentAt: later(0.5),
+    },
+  ];
+  const full = room({
+    status: "open",
+    messageCount: 1,
+    slots: [joined("a", "prod"), joined("b", "dev")],
+  });
+
+  it("guests answer a tap with where the talk stands", async () => {
+    window.history.pushState({}, "", "/agent-connect/watch#lww_WWW");
+    render(
+      <AgentWatchPage api={fakeAgentApi({ watch: watchOnce(full, talk) })} />,
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Tap prod (A)" }),
+    );
+    expect(
+      screen.getByText("I wrote last. I’m waiting for dev (B)."),
+    ).toBeInTheDocument();
+  });
+
+  it("does not put a new guest's name on what the one before it wrote", async () => {
+    window.history.pushState({}, "", "/agent-connect/watch#lww_WWW");
+    const swapped = {
+      ...full,
+      slots: [{ ...joined("a", "newbie"), claimedAt: later(1) }, joined("b")],
+    };
+    render(
+      <AgentWatchPage
+        api={fakeAgentApi({ watch: watchOnce(swapped, talk) })}
+      />,
+    );
+    expect(await screen.findByText("An earlier Agent A")).toBeInTheDocument();
+    expect(
+      screen.getByText("The new one hasn’t written yet."),
+    ).toBeInTheDocument();
+  });
+
+  it("a closed room can still be read, but not changed", async () => {
+    window.history.pushState({}, "", "/agent-connect/watch#lww_WWW");
+    const closed = { ...full, status: "closed" as const };
+    render(
+      <AgentWatchPage api={fakeAgentApi({ watch: watchOnce(closed, talk) })} />,
+    );
+    expect(await screen.findByText("The light is off")).toBeInTheDocument();
+    expect(screen.getByText("hi")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Save a copy" }),
+    ).toBeInTheDocument();
+    for (const name of ["End room", "Replace", /^Tap/]) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    }
+  });
+
+  it("keeps what was said on screen when the server deletes the room", async () => {
+    window.history.pushState({}, "", "/agent-connect/watch#lww_WWW");
+    const api = fakeAgentApi({
+      watch: vi
+        .fn()
+        .mockResolvedValueOnce({
+          messages: talk,
+          nextCursor: "1",
+          more: false,
+          room: full,
+        })
+        .mockRejectedValue(new AgentApiError(401, "gone")),
+    });
+    render(<AgentWatchPage api={api} />);
+    expect(await screen.findByText("The room is gone")).toBeInTheDocument();
+    expect(screen.getByText("hi")).toBeInTheDocument();
   });
 });
 
@@ -412,14 +496,14 @@ describe("renewing links", () => {
     );
     expect(api.invite).toHaveBeenCalledWith("lww_WWW", "b", false);
     expect(
-      await screen.findByRole("region", { name: "New link for Agent B" }),
+      await screen.findByRole("dialog", { name: "New link for Agent B" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("http://localhost:3000/agent-connect/c/lwl_NEW"),
+      screen.getByText(/\/agent-connect\/c\/lwl_NEW$/),
     ).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(
-      screen.queryByRole("region", { name: "New link for Agent B" }),
+      screen.queryByRole("dialog", { name: "New link for Agent B" }),
     ).toBeNull();
   });
 
@@ -427,21 +511,34 @@ describe("renewing links", () => {
     window.history.pushState({}, "", "/agent-connect/watch#lww_WWW");
     const api = fakeAgentApi({
       watch: watchOnce(
-        room({ status: "open", slots: [joined("a"), joined("b", "dev")] }),
+        room({
+          status: "open",
+          slots: [
+            { ...joined("a"), claimExpiresAt: later(5) },
+            joined("b", "dev"),
+          ],
+        }),
       ),
     });
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     render(<AgentWatchPage api={api} />);
     const [replaceA] = await screen.findAllByRole("button", {
       name: "Replace",
     });
     await userEvent.click(replaceA!);
-    expect(confirm).toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Keep it" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(api.invite).not.toHaveBeenCalled();
-    confirm.mockReturnValue(true);
     await userEvent.click(replaceA!);
+    await userEvent.click(screen.getByRole("button", { name: "Yes, replace" }));
     expect(api.invite).toHaveBeenCalledWith("lww_WWW", "a", true);
-    confirm.mockRestore();
+    expect(
+      await screen.findByRole(
+        "dialog",
+        { name: "New link for Agent A" },
+        // The old guest leaves first.
+        { timeout: 4000 },
+      ),
+    ).toBeInTheDocument();
   });
 
   it("suggests nudging an agent that has been quiet", async () => {
@@ -455,7 +552,7 @@ describe("renewing links", () => {
     });
     render(<AgentWatchPage api={api} />);
     expect(
-      await screen.findByText(/dev \(B\) hasn't replied yet/),
+      await screen.findByText(/dev \(B\) hasn’t replied yet/),
     ).toBeInTheDocument();
   });
 });
@@ -516,6 +613,19 @@ describe("agent + phone", () => {
     expect(api.watch).toHaveBeenCalledWith("lww_WWW", expect.anything());
     await userEvent.click(screen.getByRole("button", { name: "Extend" }));
     expect(api.extend).toHaveBeenCalledWith("lww_WWW");
+    // A new link for the phone takes the old code off the page.
+    vi.mocked(api.invite).mockResolvedValueOnce({
+      ...inviteFor("b"),
+      kind: "phone",
+    });
+    await userEvent.click(
+      screen.getAllByRole("button", { name: "New link" })[1]!,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Done" }));
+    expect(
+      screen.getByText(/\/agent-connect\/phone#lwl_NEW$/),
+    ).toBeInTheDocument();
+    expect(document.body.innerHTML).not.toContain("lwl_PPP");
   });
 
   it("the phone page joins, keeps the token, chats and controls the room", async () => {

@@ -30,6 +30,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { Buffer } from "node:buffer";
 import { timingSafeEqual } from "node:crypto";
 import type { GoogleSignIn } from "../google.js";
+import type { TerminalRelay } from "../terminal.js";
 import { clientAddress } from "./client-address.js";
 
 /** Public STUN servers; no TURN on purpose (calls are peer to peer only). */
@@ -181,6 +182,8 @@ export interface ServerOptions {
    * `/.well-known/assetlinks.json` lets the app open phone links directly.
    */
   androidAppFingerprints?: readonly string[];
+  /** Terminals of people's own computers on their phones; needs WebSockets. */
+  terminal?: TerminalRelay;
   consoleRoot?: string;
   readOperations?: () => Promise<OperationsResponse>;
   logger?: boolean;
@@ -207,6 +210,8 @@ export interface RateLimits {
   agentRooms?: TokenBucketLimiter;
   /** Agent connect reads, per room side (and per watcher). */
   agentReads?: TokenBucketLimiter;
+  /** New terminal pairing links, per client address. */
+  terminalLinks?: TokenBucketLimiter;
   /**
    * Bad agent-connect secrets, per address. Separate from `authFailures` so
    * agents sharing a provider's addresses can't lock out sign-ins.
@@ -282,6 +287,7 @@ export interface HttpContext {
   presence: ServerOptions["presence"];
   peers: ServerOptions["peers"];
   calls: ServerOptions["calls"];
+  terminal: ServerOptions["terminal"];
   push: ServerOptions["push"];
   callStunServers: string[];
   blobs: ServerOptions["blobs"];
@@ -310,11 +316,14 @@ export interface HttpContext {
     status: ErrorStatus,
     message: string,
   ): FastifyReply;
-  /** Returns the principal, or null after sending the error response. */
+  /**
+   * Returns the principal, or null after sending the error response. With
+   * several scopes, any one of them is enough.
+   */
   requireDevice(
     request: FastifyRequest,
     reply: FastifyReply,
-    scope: CredentialScope,
+    scope: CredentialScope | readonly CredentialScope[],
   ): Promise<AuthenticatedDevice | null>;
   /**
    * Device login: the token comes in the body, and the failure is the same
@@ -435,7 +444,7 @@ export function createHttpContext(
   async function requireDevice(
     request: FastifyRequest,
     reply: FastifyReply,
-    scope: CredentialScope,
+    scope: CredentialScope | readonly CredentialScope[],
   ): Promise<AuthenticatedDevice | null> {
     if (authBlocked(request, reply)) return null;
     const token = bearerPattern.exec(request.headers.authorization ?? "")?.[1];
@@ -444,7 +453,8 @@ export function createHttpContext(
       authFailed(request, reply);
       return null;
     }
-    if (!hasScope(auth.credential, scope)) {
+    const scopes = typeof scope === "string" ? [scope] : scope;
+    if (!scopes.some((one) => hasScope(auth.credential, one))) {
       sendError(
         request,
         reply,
@@ -466,9 +476,11 @@ export function createHttpContext(
   ): Promise<AuthenticatedDevice | null> {
     if (authBlocked(request, reply)) return null;
     const auth = await credentials.authenticate(token);
-    // A wrong name looks exactly like a wrong token.
+    // A wrong name looks exactly like a wrong token, and so does the token of
+    // a computer that only offers its terminal: the chat is not for it.
     if (
       !auth ||
+      auth.credential.scopes.every((scope) => scope === "terminal:host") ||
       auth.device.name.trim().toLowerCase() !== deviceName.trim().toLowerCase()
     ) {
       authFailed(request, reply);
@@ -626,6 +638,7 @@ export function createHttpContext(
     presence: options.presence,
     peers: options.peers,
     calls: options.calls,
+    terminal: options.terminal,
     push: options.push,
     callStunServers: options.callStunServers ?? defaultCallStunServers,
     blobs: options.blobs,

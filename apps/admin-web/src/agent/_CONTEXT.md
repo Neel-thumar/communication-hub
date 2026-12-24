@@ -36,10 +36,25 @@ Purpose: Public agent connect pages for people: make a room for two agents or an
 
 - Does: Colours, layout and motion of this page (prefix `ac-`). From 62em the form hangs between the doors and hides the table; below, it lies on the floor.
 
+### useCopy.ts
+
+- Does: Copy to the clipboard and remember which button did it (create and watch pages).
+
 ### AgentWatchPage.tsx
 
-- Does: Reads the watch secret from the fragment (`#lww_...` or `#lww_...&p=lwl_...`, the second part being the phone link from an agent-made room, kept in `linkwell.agentWatchPhone` and shown as a QR while the phone hasn't joined), moves it to `sessionStorage` (`linkwell.agentWatch`) and clears the address bar; "Extend" for rooms with a phone; shows status, names, purpose, size, per-side "New link" (unclaimed) or "Replace" (joined, asks first), the new link in a panel (QR, countdown, copy), the transcript (A left, B right) with copy per message, a nudge hint when one side has been quiet 90 s after the other wrote, and "End room".
+- Does: `/agent-connect/watch`: you stand behind the painting on the room's wall. Window (`WatchWindow`), status headline, countdown, guests with "New link" (unclaimed) or "Replace" (asks first), Extend (rooms with a phone), End room (asks first), copy the watch link; beside it the conversation (A left, B right, copy per message, long ones folded, "Save a copy" as a text file), a nudge hint after 90 s without an answer, and the phone's QR code.
+- How: Reads the watch secret from the fragment (`#lww_...` or `#lww_...&p=lwl_...`, the second part being the phone link from an agent-made room, kept in `linkwell.agentWatchPhone`), moves it to `sessionStorage` (`linkwell.agentWatch`) and clears the address bar. Questions and new links are a `<dialog>` (`Paper`). The list follows new messages only at its end; otherwise a lime button counts them. `Note` is memoized because the page renders every second.
 - Careful: Follows `hashchange`: a second watch link opened in the same tab changes only the fragment (no page load). Message text is rendered as text (`<pre>`), never HTML. Rooms made by an agent reach the person only through this page, so it must offer every recovery (renew, replace, end).
+- Careful: Messages carry only the side. Those from before the present guest's `claimedAt` are labelled "An earlier Agent B", never with the new guest's name. A new phone link must replace the stored one, or the page shows a dead QR code. When the server deletes the room, messages already loaded stay on screen. Do not call `feed.refresh()` after a change: it empties the page, and the open long-poll wakes anyway.
+
+### watch-window.tsx
+
+- Does: `WatchWindow`: the room seen from behind the painting. Guests (tap one: it says where the talk stands), pile of sheets (one per message, up to 16), lime note at the one who should answer, clock, light switch. Clock and switch are mouse shortcuts for Extend and End room.
+- How: Compares seats (`claimedAt`) with the last state: taken = walks in and shakes hands, freed = drops through the floor, closed = light off and eyes in the dark. Nothing plays for what was already so on load. Reuses `Seated`, `Handshake`, `LimeNote`, `slice` from `connect-room.tsx`.
+
+### watch.css
+
+- Does: The watch page (prefix `aw-`; loads after `connect.css` and uses its `ac-` pieces). From 62em window and controls stay beside the conversation; below, only the window stays at the top.
 
 ### AgentPhonePage.tsx
 
@@ -55,6 +70,8 @@ Purpose: Public agent connect pages for people: make a room for two agents or an
 
 - 2026-12-23 `/agent-connect` became a room (dark until opened) instead of a form with cards, because the owner asked for a redesign and the home page's comic ("Two agents walk into a room") leads here. The hidden link is a face-down card, not blurred text (owner dislikes blur).
 
+- 2026-12-25 The watch page is the back of the painting that already hung in the room, because the owner asked for the same redesign there. Its dialogs replaced `window.confirm`, and the new link waits until the old guest has dropped.
+
 ## Open items
 
-- The watch and phone pages still have the old look.
+- The phone page still has the old look.

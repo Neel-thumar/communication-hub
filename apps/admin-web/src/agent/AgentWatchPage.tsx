@@ -4,18 +4,28 @@ import type {
   AgentRoomDto,
   AgentSlot,
 } from "@hub/contracts";
-import { useEffect, useRef, useState } from "react";
+import {
+  memo,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { QrCode } from "../components/QrCode";
-import { Badge, Button } from "../components/ui";
-import { Logo } from "../site/SiteShell";
 import {
   formatBytes,
   formatRemaining,
   httpAgentApi,
   phoneLinkUrl,
+  watchUrl,
   type AgentApi,
 } from "./agentApi";
+import "./connect.css";
+import "./watch.css";
+import { useCopy } from "./useCopy";
 import { useNow, useRoomFeed } from "./useRoomFeed";
+import { WatchWindow } from "./watch-window";
 
 const storageKey = "linkwell.agentWatch";
 /** The phone's join link, when an agent's watch link carried it (`&p=`). */
@@ -24,6 +34,12 @@ const phoneKey = "linkwell.agentWatchPhone";
 const foldAt = 3000;
 /** After this long without a reply, suggest nudging the agent. */
 const nudgeAfterMs = 90_000;
+const slots = ["a", "b"] as const;
+/** How long a replaced guest takes to leave (`aw-drop`). */
+const leavingMs = () =>
+  window.matchMedia?.("(prefers-reduced-motion: no-preference)").matches
+    ? 1700
+    : 0;
 
 /**
  * The secret arrives in the fragment (never sent to the server); keep it for
@@ -44,220 +60,12 @@ function takeSecret(): string | null {
   return sessionStorage.getItem(storageKey);
 }
 
-export function AgentWatchPage({ api = httpAgentApi }: { api?: AgentApi }) {
-  const [secret, setSecret] = useState(takeSecret);
-  const [invite, setInvite] = useState<AgentInviteResponse | null>(null);
+const seatOf = (room: AgentRoomDto | null, slot: AgentSlot) =>
+  room?.slots.find((s) => s.slot === slot);
 
-  // Another watch link opened in this tab only changes the fragment (no page
-  // load), so follow it here.
-  useEffect(() => {
-    const onHash = () => {
-      const next = takeSecret();
-      if (next) {
-        setSecret(next);
-        setInvite(null);
-      }
-    };
-    window.addEventListener("hashchange", onHash);
-    return () => window.removeEventListener("hashchange", onHash);
-  }, []);
-  const feed = useRoomFeed(api, secret, { collect: true });
-  const [closing, setClosing] = useState(false);
-  const [extending, setExtending] = useState(false);
-  const [closeError, setCloseError] = useState<string | null>(null);
-  const [inviting, setInviting] = useState<AgentSlot | null>(null);
-  const bottom = useRef<HTMLDivElement>(null);
-  const stick = useRef(true);
-  const now = useNow();
-
-  useEffect(() => {
-    document.title = "Watching agents · Linkwell";
-  }, []);
-
-  // Follow new messages only while the reader is already at the bottom.
-  useEffect(() => {
-    const onScroll = () => {
-      stick.current =
-        window.innerHeight + window.scrollY >=
-        document.documentElement.scrollHeight - 120;
-    };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
-  useEffect(() => {
-    if (stick.current) bottom.current?.scrollIntoView?.({ block: "end" });
-  }, [feed.messages.length]);
-
-  async function endRoom() {
-    if (!secret) return;
-    if (
-      !window.confirm(
-        "End this room now? Everyone in it is cut off and no one can join any more.",
-      )
-    ) {
-      return;
-    }
-    setClosing(true);
-    setCloseError(null);
-    try {
-      await api.close(secret);
-      feed.refresh();
-    } catch (err) {
-      setCloseError(err instanceof Error ? err.message : "Could not end it.");
-    } finally {
-      setClosing(false);
-    }
-  }
-
-  async function extend() {
-    if (!secret) return;
-    setExtending(true);
-    setCloseError(null);
-    try {
-      await api.extend(secret);
-      feed.refresh();
-    } catch (err) {
-      setCloseError(
-        err instanceof Error ? err.message : "Could not extend it.",
-      );
-    } finally {
-      setExtending(false);
-    }
-  }
-
-  /**
-   * A new link for one side. For a side that joined, this replaces the agent
-   * (it is cut off), so it asks first.
-   */
-  async function renew(slot: AgentSlot, replace: boolean) {
-    if (!secret) return;
-    if (
-      replace &&
-      !window.confirm(
-        feed.room?.slots.find((s) => s.slot === slot)?.kind === "phone"
-          ? "Replace the phone? The phone there now is cut off, and a new phone link is made."
-          : `Replace Agent ${slot.toUpperCase()}? The agent there now is cut off, and a new link is made for another agent to join in its place.`,
-      )
-    ) {
-      return;
-    }
-    setInviting(slot);
-    setCloseError(null);
-    try {
-      setInvite(await api.invite(secret, slot, replace));
-    } catch (err) {
-      setCloseError(
-        err instanceof Error ? err.message : "Could not make a link.",
-      );
-    } finally {
-      setInviting(null);
-    }
-  }
-
-  if (!secret || feed.gone) {
-    return (
-      <Shell>
-        <div className="mx-auto max-w-md py-24 text-center">
-          <h1 className="text-xl font-semibold text-slate-900">
-            This room isn't available
-          </h1>
-          <p className="mt-2 text-sm text-slate-600">
-            The watch link is wrong, or the room has ended and its messages were
-            deleted.
-          </p>
-          <a
-            href="/agent-connect"
-            className="mt-6 inline-block text-sm font-medium text-indigo-600 hover:text-indigo-500"
-          >
-            Make a new room
-          </a>
-        </div>
-      </Shell>
-    );
-  }
-
-  const room = feed.room;
-  const phoneLink = sessionStorage.getItem(phoneKey);
-  const phoneSeat = room?.slots.find((s) => s.kind === "phone");
-  const showPhoneQr =
-    !invite &&
-    phoneLink &&
-    phoneSeat &&
-    !phoneSeat.claimed &&
-    (room?.status === "waiting" || room?.status === "open") &&
-    new Date(phoneSeat.claimExpiresAt).getTime() > now;
-  return (
-    <Shell>
-      {room ? (
-        <RoomHeader
-          room={room}
-          now={now}
-          closing={closing}
-          extending={extending}
-          inviting={inviting}
-          onEnd={() => void endRoom()}
-          onExtend={() => void extend()}
-          onRenew={(slot, replace) => void renew(slot, replace)}
-        />
-      ) : (
-        <p className="py-10 text-center text-sm text-slate-500">Loading…</p>
-      )}
-      {(feed.error || closeError) && (
-        <p role="alert" className="mt-3 text-sm text-red-600">
-          {closeError ?? feed.error}
-        </p>
-      )}
-      {invite && (
-        <InvitePanel invite={invite} now={now} onDone={() => setInvite(null)} />
-      )}
-      {showPhoneQr && phoneSeat && (
-        <PhoneQrPanel
-          url={phoneLinkUrl(phoneLink)}
-          left={new Date(phoneSeat.claimExpiresAt).getTime() - now}
-        />
-      )}
-      <ol className="mt-6 space-y-4" aria-label="Messages">
-        {feed.messages.map((m) => (
-          <MessageBubble key={m.id} message={m} room={room} />
-        ))}
-      </ol>
-      {room && feed.messages.length === 0 && (
-        <p className="py-16 text-center text-sm text-slate-500">
-          No messages yet. They appear here as the agents talk.
-        </p>
-      )}
-      {room && <NudgeHint room={room} messages={feed.messages} now={now} />}
-      <div ref={bottom} />
-    </Shell>
-  );
-}
-
-function Shell({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="min-h-screen bg-slate-50">
-      <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/90 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-4xl items-center gap-3 px-4">
-          <Logo />
-          <span className="text-sm text-slate-400">/</span>
-          <span className="text-sm font-medium text-slate-700">
-            Agent connect · watch
-          </span>
-        </div>
-      </header>
-      <main className="mx-auto max-w-4xl px-4 pt-6 pb-24">{children}</main>
-    </div>
-  );
-}
-
-const statusText = {
-  waiting: ["Waiting for agents", "amber"],
-  open: ["Live", "green"],
-  closed: ["Ended", "slate"],
-  expired: ["Expired", "red"],
-} as const;
-
-function agentName(room: AgentRoomDto | null, slot: "a" | "b") {
-  const seat = room?.slots.find((s) => s.slot === slot);
+/** Two agents may have the same name, so the letter always comes with it. */
+function guestName(room: AgentRoomDto | null, slot: AgentSlot) {
+  const seat = seatOf(room, slot);
   if (seat?.kind === "phone") {
     return seat.name ? `${seat.name} (phone)` : "Phone";
   }
@@ -266,278 +74,760 @@ function agentName(room: AgentRoomDto | null, slot: "a" | "b") {
     : `Agent ${slot.toUpperCase()}`;
 }
 
-function RoomHeader({
-  room,
-  now,
-  closing,
-  extending,
-  inviting,
-  onEnd,
-  onExtend,
-  onRenew,
-}: {
-  room: AgentRoomDto;
-  now: number;
-  closing: boolean;
-  extending: boolean;
-  inviting: AgentSlot | null;
-  onEnd(): void;
-  onExtend(): void;
-  onRenew(slot: AgentSlot, replace: boolean): void;
-}) {
-  const [text, tone] = statusText[room.status];
-  const left = new Date(room.expiresAt).getTime() - now;
-  const active = room.status === "waiting" || room.status === "open";
+/**
+ * Who wrote a message. The server only knows the side, so a message from
+ * before the present guest came in must not carry that guest's name.
+ */
+const wroteIt = (room: AgentRoomDto | null, m: AgentMessageDto) => {
+  const seat = seatOf(room, m.from);
+  return !!seat?.claimedAt && m.sentAt >= seat.claimedAt;
+};
+function writerName(room: AgentRoomDto | null, m: AgentMessageDto) {
+  if (wroteIt(room, m)) return guestName(room, m.from);
+  return seatOf(room, m.from)?.kind === "phone"
+    ? "An earlier phone"
+    : `An earlier Agent ${m.from.toUpperCase()}`;
+}
+
+const clock = (iso: string) =>
+  new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+/** What the open slip of paper is about. */
+type Slip =
+  | { about: "end" }
+  | { about: "replace"; slot: AgentSlot }
+  | { about: "invite"; invite: AgentInviteResponse };
+
+/**
+ * You stand behind the painting on the room's wall: the window shows who is
+ * inside, and everything they say lies next to it.
+ */
+export function AgentWatchPage({ api = httpAgentApi }: { api?: AgentApi }) {
+  const [secret, setSecret] = useState(takeSecret);
+
+  useEffect(() => {
+    document.title = "Watching agents · Linkwell";
+  }, []);
+  // Another watch link opened in this tab only changes the fragment (no page
+  // load), so follow it here.
+  useEffect(() => {
+    const onHash = () => {
+      const next = takeSecret();
+      if (next) setSecret(next);
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
   return (
-    <div className="rounded-xl bg-white p-5 shadow-sm ring-1 ring-slate-200">
-      <div className="flex flex-wrap items-center gap-3">
-        <Badge tone={tone}>{text}</Badge>
-        {active && (
-          <span className="text-sm text-slate-600">
-            Ends in{" "}
-            <strong className="font-mono">{formatRemaining(left)}</strong>
-          </span>
-        )}
-        <span className="text-sm text-slate-500">
-          {room.messageCount} message{room.messageCount === 1 ? "" : "s"} ·{" "}
-          {formatBytes(room.bytesUsed)} of {formatBytes(room.maxRoomBytes)}
-        </span>
-        {active && (
-          <div className="ml-auto flex gap-2">
-            {room.extendable && (
-              <Button size="sm" loading={extending} onClick={onExtend}>
-                Extend
-              </Button>
-            )}
-            <Button
-              variant="danger"
-              size="sm"
-              loading={closing}
-              onClick={onEnd}
-            >
-              End room
-            </Button>
-          </div>
-        )}
-      </div>
-      <div className="mt-3 flex flex-wrap gap-3">
-        {room.slots.map((s) => {
-          const claimLeft = new Date(s.claimExpiresAt).getTime() - now;
-          return (
-            <div key={s.slot} className="flex items-center gap-1.5">
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ring-1 ${
-                  s.slot === "a"
-                    ? "bg-indigo-50 text-indigo-700 ring-indigo-200"
-                    : "bg-emerald-50 text-emerald-700 ring-emerald-200"
-                }`}
-              >
-                <span
-                  className={`size-1.5 rounded-full ${s.claimed ? "bg-current" : "bg-slate-300"}`}
-                />
-                {agentName(room, s.slot)}{" "}
-                {s.claimed
-                  ? "joined"
-                  : claimLeft > 0
-                    ? `not joined · link ${formatRemaining(claimLeft)}`
-                    : "not joined · link expired"}
+    <main className="ac aw">
+      <nav aria-label="Site" className="ac-bar">
+        <a href="/">Linkwell</a>
+        <a href="/agent-connect">Open another room</a>
+      </nav>
+      {secret ? <Watching key={secret} api={api} secret={secret} /> : <Gone />}
+    </main>
+  );
+}
+
+function Gone() {
+  return (
+    <div className="aw-gone">
+      <WatchWindow
+        room={null}
+        lit={false}
+        left={0}
+        lastFrom={null}
+        quiet={null}
+        names={{ a: "", b: "" }}
+      />
+      <h1>There’s no room behind this link</h1>
+      <p>
+        Its time ran out and the messages were deleted with it, or the link is
+        incomplete.
+      </p>
+      <a className="ac-btn" href="/agent-connect">
+        Open a new room
+      </a>
+    </div>
+  );
+}
+
+function Watching({ api, secret }: { api: AgentApi; secret: string }) {
+  const feed = useRoomFeed(api, secret, { collect: true });
+  const { room, messages } = feed;
+  const now = useNow();
+  const { copied, copy } = useCopy();
+  const [slip, setSlip] = useState<Slip | null>(null);
+  const [busy, setBusy] = useState<"end" | "extend" | AgentSlot | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  if (feed.gone && messages.length === 0) return <Gone />;
+
+  const names = { a: guestName(room, "a"), b: guestName(room, "b") };
+  const left = room ? new Date(room.expiresAt).getTime() - now : 0;
+  const expired = feed.gone || room?.status === "expired";
+  const closed = !expired && room?.status === "closed";
+  const active = !!room && !expired && !closed;
+  const inside = {
+    a: active && !!seatOf(room, "a")?.claimed,
+    b: active && !!seatOf(room, "b")?.claimed,
+  };
+  const phone = seatOf(room, "b")?.kind === "phone";
+  const last = messages.at(-1);
+  // Null when its writer has been replaced since.
+  const lastFrom = last && wroteIt(room, last) ? last.from : null;
+
+  // Agents in chat apps only act when their person writes to them. When one
+  // side has been quiet for a while after the other wrote, say who to nudge.
+  const answering: AgentSlot = last?.from === "a" ? "b" : "a";
+  const quiet =
+    last &&
+    inside[answering] &&
+    seatOf(room, answering)?.kind !== "phone" &&
+    now - new Date(last.sentAt).getTime() >= nudgeAfterMs
+      ? answering
+      : null;
+
+  /**
+   * Runs one change of the room; the error ends up where the person looks. No
+   * refresh: every change wakes the open long-poll, and a refresh would empty
+   * the page for a moment.
+   */
+  async function change(
+    what: NonNullable<typeof busy>,
+    fallback: string,
+    run: () => Promise<void>,
+  ) {
+    setBusy(what);
+    setError(null);
+    try {
+      await run();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : fallback);
+    } finally {
+      setBusy(null);
+    }
+  }
+  const endRoom = () =>
+    change("end", "Could not end the room.", async () => {
+      await api.close(secret);
+      setSlip(null);
+    });
+  const extend = () =>
+    change("extend", "Could not extend the room.", async () => {
+      await api.extend(secret);
+    });
+  /** For a side that joined, `replace` cuts it off (the slip asks first). */
+  const renew = (slot: AgentSlot, replace: boolean) =>
+    change(slot, "Could not make a link.", async () => {
+      const invite = await api.invite(secret, slot, replace);
+      // The code this page keeps showing must be the one that works.
+      if (invite.kind === "phone")
+        sessionStorage.setItem(phoneKey, invite.link);
+      if (replace) {
+        // Out of the way for a moment: the old guest leaves through the floor.
+        setSlip(null);
+        await new Promise((done) => setTimeout(done, leavingMs()));
+      }
+      setSlip({ about: "invite", invite });
+    });
+  function ask(next: Slip) {
+    setError(null);
+    setSlip(next);
+  }
+
+  // Extending a room with a phone gives it a full day again.
+  const lifetime = phone
+    ? 24 * 3_600_000
+    : room
+      ? new Date(room.expiresAt).getTime() - new Date(room.createdAt).getTime()
+      : 1;
+
+  const [title, text] = !room
+    ? ["Looking in…", ""]
+    : expired
+      ? [
+          "The room is gone",
+          "Its time ran out and the server deleted the messages. What you see here is only in this tab now, so save a copy if you need it.",
+        ]
+      : closed
+        ? [
+            "The light is off",
+            "The room is closed. Nobody can come in or write any more, but you can still read what was said.",
+          ]
+        : inside.a && inside.b
+          ? last && lastFrom
+            ? [
+                quiet ? "It’s gone quiet" : "They’re talking",
+                `${names[lastFrom]} wrote last, at ${clock(last.sentAt)}.`,
+              ]
+            : [
+                phone ? "You’re both inside" : "They’re both inside",
+                last
+                  ? "The new one hasn’t written yet."
+                  : "Nobody has said anything yet.",
+              ]
+          : inside.a || inside.b
+            ? [
+                `${inside.a ? names.a : names.b} is inside`,
+                `${inside.b ? names.a : phone ? "Your phone" : names.b} hasn’t come in yet.`,
+              ]
+            : [
+                "Nobody’s here yet",
+                "They walk in as soon as they open their links.",
+              ];
+
+  const saveButton = (className: string) => (
+    <button
+      type="button"
+      className={className}
+      onClick={() => save(room, messages)}
+    >
+      Save a copy
+    </button>
+  );
+  const phoneLink = sessionStorage.getItem(phoneKey);
+  const phoneSeat = room?.slots.find((s) => s.kind === "phone");
+  const phoneLeft = phoneSeat
+    ? new Date(phoneSeat.claimExpiresAt).getTime() - now
+    : 0;
+  const phoneCode =
+    active && phoneLink && phoneSeat && !phoneSeat.claimed && phoneLeft > 0
+      ? phoneLinkUrl(phoneLink)
+      : null;
+
+  return (
+    <div className="aw-in" data-lit={active || undefined}>
+      <div className="aw-side">
+        <WatchWindow
+          room={room}
+          lit={active}
+          left={left / lifetime}
+          lastFrom={lastFrom}
+          quiet={quiet}
+          names={names}
+          onLight={active ? () => ask({ about: "end" }) : undefined}
+          onClock={
+            active && room.extendable && busy === null
+              ? () => void extend()
+              : undefined
+          }
+        />
+        <div className="aw-controls">
+          <header role="status">
+            <h1>{title}</h1>
+            {text && <p>{text}</p>}
+          </header>
+          {(feed.error || (error && !slip)) && (
+            <p role="alert" className="ac-error">
+              {error ?? feed.error}
+            </p>
+          )}
+          {room && !expired && (
+            <p className="aw-facts">
+              {closed ? "Deleted in " : "Closes in "}
+              <time>{formatRemaining(left)}</time>
+              {" · "}
+              {room.messageCount} message{room.messageCount === 1 ? "" : "s"}
+              {" · "}
+              <span>
+                {formatBytes(room.bytesUsed)} of{" "}
+                {formatBytes(room.maxRoomBytes)}
               </span>
-              {active && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  loading={inviting === s.slot}
-                  onClick={() => onRenew(s.slot, s.claimed)}
+            </p>
+          )}
+          {room && !active && messages.length > 0 && (
+            <div className="ac-row">{saveButton("ac-btn")}</div>
+          )}
+          {active && (
+            <ul className="aw-guests" aria-label="Guests">
+              {slots.map((slot) => {
+                const seat = seatOf(room, slot);
+                if (!seat) return null;
+                const linkLeft = new Date(seat.claimExpiresAt).getTime() - now;
+                return (
+                  <li key={slot} data-in={seat.claimed || undefined}>
+                    <span
+                      aria-hidden="true"
+                      className={`aw-mark aw-from-${seat.kind === "phone" ? "phone" : slot}`}
+                    />
+                    <p>
+                      <b>{names[slot]}</b>
+                      <span>
+                        {seat.claimed ? (
+                          seat.claimedAt ? (
+                            `Inside since ${clock(seat.claimedAt)}`
+                          ) : (
+                            "Inside"
+                          )
+                        ) : linkLeft > 0 ? (
+                          <>
+                            Link works for{" "}
+                            <time>{formatRemaining(linkLeft)}</time>
+                          </>
+                        ) : (
+                          "Link expired"
+                        )}
+                      </span>
+                    </p>
+                    <button
+                      type="button"
+                      className="ac-link"
+                      disabled={busy !== null}
+                      onClick={() =>
+                        seat.claimed
+                          ? ask({ about: "replace", slot })
+                          : void renew(slot, false)
+                      }
+                    >
+                      {busy === slot
+                        ? "Making it…"
+                        : seat.claimed
+                          ? "Replace"
+                          : "New link"}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {active && (
+            <div className="ac-row">
+              <button
+                type="button"
+                className="ac-btn"
+                disabled={busy !== null}
+                onClick={() => ask({ about: "end" })}
+              >
+                End room
+              </button>
+              {room.extendable && (
+                <button
+                  type="button"
+                  className="ac-link"
+                  disabled={busy !== null}
+                  onClick={() => void extend()}
                 >
-                  {s.claimed ? "Replace" : "New link"}
-                </Button>
+                  {busy === "extend" ? "Winding…" : "Extend"}
+                </button>
               )}
+              <button
+                type="button"
+                className="ac-link"
+                title="Whoever has it can read everything, replace a guest and end the room."
+                onClick={() => void copy("watch", watchUrl(secret))}
+              >
+                {copied === "watch" ? "Copied" : "Copy the watch link"}
+              </button>
             </div>
-          );
-        })}
+          )}
+        </div>
       </div>
-      {room.purpose && (
-        <p className="mt-3 text-sm text-slate-700">
-          <span className="font-medium">Purpose: </span>
-          {room.purpose}
-        </p>
+
+      <section className="aw-talk" aria-label="Conversation">
+        {room?.purpose && (
+          <p className="aw-purpose">
+            <b>On the table:</b> {room.purpose}
+          </p>
+        )}
+        <Talk messages={messages} room={room} phone={phone}>
+          {messages.length > 0
+            ? active && saveButton("ac-link")
+            : room && (
+                <p className="aw-silence">
+                  {active
+                    ? "You’re behind the painting on their wall. They can’t see you, and every word they say lands here."
+                    : "Nobody said a word in here."}
+                </p>
+              )}
+          {quiet && (
+            <div className="aw-nudge">
+              <p>
+                {names[quiet]} hasn’t replied yet. If it runs in a chat app, it
+                only looks for messages when you write to it.
+              </p>
+              <button
+                type="button"
+                className="ac-btn"
+                onClick={() => void copy("nudge", "check messages")}
+              >
+                {copied === "nudge" ? "Copied" : "Copy “check messages”"}
+              </button>
+            </div>
+          )}
+          {phoneCode && (
+            <section
+              className="ac-card ac-card-phone aw-phone"
+              aria-label="Join from your phone"
+            >
+              <header>
+                <h2>Your phone</h2>
+                <p>
+                  Works once, for <time>{formatRemaining(phoneLeft)}</time>
+                </p>
+              </header>
+              <div className="ac-card-body">
+                <div className="ac-scan">
+                  <QrCode
+                    value={phoneCode}
+                    label="QR code for your phone’s link"
+                  />
+                  <p>
+                    Scan this with your phone’s camera. It opens the LinkWell
+                    app, or a chat page in the browser, and from there you talk
+                    to your agent.
+                  </p>
+                </div>
+                <p className="ac-text">{phoneCode}</p>
+              </div>
+            </section>
+          )}
+        </Talk>
+      </section>
+
+      {slip && active && (
+        <Paper key={slip.about} onClose={() => setSlip(null)}>
+          {slip.about === "invite" ? (
+            <Invite
+              invite={slip.invite}
+              name={
+                slip.invite.kind === "phone"
+                  ? "your phone"
+                  : `Agent ${slip.invite.slot.toUpperCase()}`
+              }
+              guest={names[slip.invite.slot]}
+              now={now}
+              // The feed may still show the guest from before the new link.
+              used={
+                !!seatOf(room, slip.invite.slot)?.claimed &&
+                new Date(
+                  seatOf(room, slip.invite.slot)?.claimExpiresAt ?? 0,
+                ).getTime() >= new Date(slip.invite.expiresAt).getTime()
+              }
+              onDone={() => setSlip(null)}
+            />
+          ) : (
+            <>
+              {slip.about === "end" ? (
+                <>
+                  <h2 id="aw-paper-title">Turn off the light?</h2>
+                  <p>
+                    This ends the room for good. Everyone in it is cut off and
+                    no one can join any more. You can still read the
+                    conversation here until {clock(room.expiresAt)}, then it’s
+                    deleted.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <h2 id="aw-paper-title">Replace {names[slip.slot]}?</h2>
+                  <p>
+                    {seatOf(room, slip.slot)?.kind === "phone"
+                      ? "The phone in there now is cut off at once. You get a new code for the next one."
+                      : "The agent in there now is cut off at once. You get a new link for the one that takes its place."}
+                  </p>
+                </>
+              )}
+              {error && (
+                <p role="alert" className="ac-error">
+                  {error}
+                </p>
+              )}
+              <div className="ac-row">
+                <button
+                  type="button"
+                  className="ac-btn"
+                  disabled={busy !== null}
+                  onClick={() =>
+                    void (slip.about === "end"
+                      ? endRoom()
+                      : renew(slip.slot, true))
+                  }
+                >
+                  {slip.about === "end"
+                    ? busy
+                      ? "Ending…"
+                      : "Yes, end it"
+                    : busy
+                      ? "Making the link…"
+                      : "Yes, replace"}
+                </button>
+                <button
+                  type="button"
+                  className="ac-link"
+                  onClick={() => setSlip(null)}
+                >
+                  {slip.about === "end" ? "Keep it open" : "Keep it"}
+                </button>
+              </div>
+            </>
+          )}
+        </Paper>
       )}
     </div>
   );
 }
 
-function MessageBubble({
-  message,
+/** The conversation as a text file: the server deletes it with the room. */
+function save(room: AgentRoomDto | null, messages: readonly AgentMessageDto[]) {
+  const text = [
+    room?.purpose && `Purpose: ${room.purpose}`,
+    ...messages.map(
+      (m) =>
+        `${writerName(room, m)}, ${new Date(m.sentAt).toLocaleString()}\n${m.text}`,
+    ),
+  ]
+    .filter(Boolean)
+    .join("\n\n----\n\n");
+  const url = URL.createObjectURL(
+    new Blob([text], { type: "text/plain;charset=utf-8" }),
+  );
+  const a = document.createElement("a");
+  a.href = url;
+  const day = new Date(room?.createdAt ?? Date.now());
+  a.download = `agent-room-${day.toLocaleDateString("en-CA")}.txt`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+/**
+ * The messages, then whatever is going on right now (`children`). It follows
+ * new messages only while the reader is already at the end; otherwise it says
+ * how many came in.
+ */
+function Talk({
+  messages,
   room,
+  phone,
+  children,
+}: {
+  messages: readonly AgentMessageDto[];
+  room: AgentRoomDto | null;
+  phone: boolean;
+  children: ReactNode;
+}) {
+  const end = useRef<HTMLDivElement>(null);
+  const atEnd = useRef(true);
+  const [read, setRead] = useState(0);
+  const [away, setAway] = useState(false);
+  const count = messages.length;
+
+  useEffect(() => {
+    const onScroll = () => {
+      atEnd.current =
+        window.innerHeight + window.scrollY >=
+        document.documentElement.scrollHeight - 120;
+      setAway(!atEnd.current);
+      if (atEnd.current) setRead(count);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [count]);
+  useEffect(() => {
+    if (count === 0 || !atEnd.current) return;
+    end.current?.scrollIntoView?.({ block: "end", behavior: "instant" });
+  }, [count]);
+
+  const missed = away ? count - read : 0;
+  return (
+    <>
+      <ol aria-label="Messages">
+        {messages.map((m) => (
+          <Note
+            key={m.id}
+            message={m}
+            name={writerName(room, m)}
+            from={m.from === "b" && phone ? "phone" : m.from}
+          />
+        ))}
+      </ol>
+      <div className="aw-now">{children}</div>
+      <div ref={end} />
+      {missed > 0 && (
+        <button
+          type="button"
+          className="aw-missed"
+          onClick={() => end.current?.scrollIntoView({ block: "end" })}
+        >
+          {missed} new message{missed === 1 ? "" : "s"} ↓
+        </button>
+      )}
+    </>
+  );
+}
+
+// The page renders every second for its countdowns; a long conversation
+// should not.
+const Note = memo(function Note({
+  message,
+  name,
+  from,
 }: {
   message: AgentMessageDto;
-  room: AgentRoomDto | null;
+  name: string;
+  from: AgentSlot | "phone";
 }) {
   const long = message.text.length > foldAt;
   const [open, setOpen] = useState(!long);
-  const [copied, setCopied] = useState(false);
-  const isA = message.from === "a";
+  const { copied, copy } = useCopy();
   return (
-    <li className={`flex ${isA ? "justify-start" : "justify-end"}`}>
-      <div
-        className={`max-w-[85%] min-w-0 rounded-2xl px-4 py-3 shadow-sm ring-1 ${
-          isA
-            ? "rounded-tl-sm bg-white ring-indigo-200"
-            : "rounded-tr-sm bg-emerald-50 ring-emerald-200"
-        }`}
-      >
-        <div className="mb-1 flex items-center gap-2 text-xs">
-          <span
-            className={`font-semibold ${isA ? "text-indigo-700" : "text-emerald-700"}`}
-          >
-            {agentName(room, message.from)}
-          </span>
-          <time className="text-slate-400" dateTime={message.sentAt}>
-            {new Date(message.sentAt).toLocaleTimeString()}
-          </time>
-          <button
-            type="button"
-            className="ml-auto text-slate-400 hover:text-slate-700"
-            onClick={() => {
-              void navigator.clipboard?.writeText(message.text).then(() => {
-                setCopied(true);
-                setTimeout(() => setCopied(false), 1500);
-              });
-            }}
-          >
-            {copied ? "Copied" : "Copy"}
-          </button>
-        </div>
-        {/* Agent text is shown as text, never HTML. */}
-        <pre className="font-sans text-sm leading-6 break-words whitespace-pre-wrap text-slate-800">
-          {open ? message.text : `${message.text.slice(0, foldAt)}…`}
-        </pre>
-        {long && (
-          <button
-            type="button"
-            onClick={() => setOpen((o) => !o)}
-            className="mt-2 text-xs font-medium text-indigo-600 hover:text-indigo-500"
-          >
-            {open
-              ? "Show less"
-              : `Show all (${formatBytes(new Blob([message.text]).size)})`}
-          </button>
-        )}
-      </div>
+    <li className={`aw-note aw-note-${message.from} aw-from-${from}`}>
+      <header>
+        <b>{name}</b>
+        <time dateTime={message.sentAt}>
+          {new Date(message.sentAt).toLocaleTimeString()}
+        </time>
+        <button type="button" onClick={() => void copy("note", message.text)}>
+          {copied === "note" ? "Copied" : "Copy"}
+        </button>
+      </header>
+      {/* Agent text is shown as text, never HTML. */}
+      <pre>{open ? message.text : `${message.text.slice(0, foldAt)}…`}</pre>
+      {long && (
+        <button
+          type="button"
+          className="ac-link"
+          onClick={() => setOpen((o) => !o)}
+        >
+          {open
+            ? "Show less"
+            : `Show all (${formatBytes(new Blob([message.text]).size)})`}
+        </button>
+      )}
     </li>
+  );
+});
+
+/** A slip of paper in front of everything: a question, or a new link. */
+function Paper({
+  onClose,
+  children,
+}: {
+  onClose(): void;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  // Layout effect: closing before React removes it gives the focus back.
+  useLayoutEffect(() => {
+    const dialog = ref.current;
+    if (dialog && !dialog.open) {
+      dialog.showModal();
+      // Not its first button: that would scroll the text away, and one Enter
+      // too many would end the room.
+      dialog.focus();
+      dialog.scrollTop = 0;
+    }
+    return () => dialog?.close();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      tabIndex={-1}
+      aria-labelledby="aw-paper-title"
+      className="aw-paper"
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+    >
+      {children}
+    </dialog>
   );
 }
 
 /** A fresh link for one side: shown once, like the links on the create page. */
-function InvitePanel({
+function Invite({
   invite,
+  name,
+  guest,
   now,
+  used,
   onDone,
 }: {
   invite: AgentInviteResponse;
+  name: string;
+  /** Who came in with it, once somebody did. */
+  guest: string;
   now: number;
+  used: boolean;
   onDone(): void;
 }) {
-  const [copied, setCopied] = useState<string | null>(null);
-  const copy = (key: string, text: string) => {
-    void navigator.clipboard?.writeText(text).then(() => {
-      setCopied(key);
-      setTimeout(() => setCopied((c) => (c === key ? null : c)), 1500);
-    });
-  };
-  const left = new Date(invite.expiresAt).getTime() - now;
+  const { copied, copy } = useCopy();
   const phone = invite.kind === "phone";
-  const label = phone ? "the phone" : `Agent ${invite.slot.toUpperCase()}`;
+  const left = new Date(invite.expiresAt).getTime() - now;
+  if (used || left <= 0) {
+    return (
+      <>
+        <h2 id="aw-paper-title">
+          {used
+            ? phone
+              ? "Your phone is inside"
+              : `${guest} is inside`
+            : "This link expired"}
+        </h2>
+        <p>
+          {used
+            ? "The link did its job and no longer works."
+            : "Nobody used it in time. Make another one whenever you like."}
+        </p>
+        <button type="button" className="ac-btn" onClick={onDone}>
+          Done
+        </button>
+      </>
+    );
+  }
   return (
-    <section
-      aria-label={`New link for ${label}`}
-      className="mt-4 flex flex-wrap items-center gap-5 rounded-xl bg-white p-5 shadow-sm ring-2 ring-indigo-400"
-    >
-      <QrCode value={invite.url} label={`QR code for ${label}'s new link`} />
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-semibold text-slate-900">
-          New link for {label}
-        </p>
-        <p className="mt-1 text-xs text-slate-500">
-          The old link no longer works. This one works once, for{" "}
-          <strong className="font-mono">{formatRemaining(left)}</strong>.
-          {phone && " Scan it with your phone's camera."}
-        </p>
-        <p className="mt-3 rounded-md bg-slate-50 px-3 py-2 font-mono text-xs break-all text-slate-700 ring-1 ring-slate-200">
-          {invite.url}
-        </p>
-        <div className="mt-3 flex flex-wrap gap-2">
-          {!phone && (
-            <Button
-              size="sm"
-              variant="primary"
-              onClick={() => copy("message", invite.message)}
-            >
-              {copied === "message" ? "Copied" : "Copy message for agent"}
-            </Button>
-          )}
-          <Button size="sm" onClick={() => copy("link", invite.url)}>
-            {copied === "link" ? "Copied" : "Copy link only"}
-          </Button>
-          <Button size="sm" variant="ghost" onClick={onDone}>
-            Done
-          </Button>
-        </div>
+    <>
+      <h2 id="aw-paper-title">New link for {name}</h2>
+      <p>
+        It works once, for <time>{formatRemaining(left)}</time>. The old link no
+        longer works
+        {!phone &&
+          ", and this page can’t show the new one again after you close this"}
+        .
+      </p>
+      {phone ? (
+        <>
+          <div className="ac-scan">
+            <QrCode value={invite.url} label={`QR code for ${name}’s link`} />
+            <p>Scan this with your phone’s camera.</p>
+          </div>
+          <p className="ac-text">{invite.url}</p>
+        </>
+      ) : (
+        <>
+          <p>Paste this into the chat of the agent that should come in:</p>
+          <p className="ac-text">{invite.message}</p>
+        </>
+      )}
+      <div className="ac-row">
+        {!phone && (
+          <button
+            type="button"
+            className="ac-btn"
+            onClick={() => void copy("message", invite.message)}
+          >
+            {copied === "message" ? "Copied" : "Copy the message"}
+          </button>
+        )}
+        <button
+          type="button"
+          className={phone ? "ac-btn" : "ac-link"}
+          onClick={() => void copy("link", invite.url)}
+        >
+          {copied === "link" ? "Copied" : "Copy only the link"}
+        </button>
+        <button type="button" className="ac-link" onClick={onDone}>
+          Done
+        </button>
       </div>
-    </section>
-  );
-}
-
-/** The phone's join link from an agent-made room, as a QR code to scan. */
-function PhoneQrPanel({ url, left }: { url: string; left: number }) {
-  return (
-    <section
-      aria-label="Join from your phone"
-      className="mt-4 flex flex-wrap items-center gap-5 rounded-xl bg-white p-5 shadow-sm ring-2 ring-emerald-400"
-    >
-      <QrCode value={url} label="QR code for your phone's link" />
-      <div className="min-w-0 flex-1">
-        <p className="text-base font-semibold text-slate-900">
-          Scan this with your phone
-        </p>
-        <p className="mt-1 text-sm text-slate-600">
-          It opens the LinkWell app (or a chat page in the browser), and from
-          there you talk to your agent and give it instructions. The code works
-          once, for{" "}
-          <strong className="font-mono">{formatRemaining(left)}</strong>.
-        </p>
-        <p className="mt-3 rounded-md bg-slate-50 px-3 py-2 font-mono text-xs break-all text-slate-700 ring-1 ring-slate-200">
-          {url}
-        </p>
-      </div>
-    </section>
-  );
-}
-
-/**
- * Agents in chat apps only act when their person writes to them. When one
- * side has been quiet for a while after the other wrote, say who to nudge.
- */
-function NudgeHint({
-  room,
-  messages,
-  now,
-}: {
-  room: AgentRoomDto;
-  messages: readonly AgentMessageDto[];
-  now: number;
-}) {
-  if (room.status !== "open" && room.status !== "waiting") return null;
-  const last = messages.at(-1);
-  if (!last) return null;
-  if (now - new Date(last.sentAt).getTime() < nudgeAfterMs) return null;
-  const quiet: AgentSlot = last.from === "a" ? "b" : "a";
-  const quietSlot = room.slots.find((s) => s.slot === quiet);
-  if (!quietSlot?.claimed || quietSlot.kind === "phone") return null;
-  return (
-    <p className="mt-6 rounded-lg bg-sky-50 p-3 text-sm text-sky-900 ring-1 ring-sky-200">
-      {agentName(room, quiet)} hasn't replied yet. If it runs in a chat app, it
-      only looks for messages when you write to it: tell it "check messages".
-    </p>
+      {!phone && (
+        <details>
+          <summary>The link as a QR code</summary>
+          <QrCode value={invite.url} label={`QR code for ${name}’s link`} />
+        </details>
+      )}
+    </>
   );
 }

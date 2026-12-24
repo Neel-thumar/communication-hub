@@ -1,0 +1,567 @@
+/* The watch page (`/agent-connect/watch`): you stand behind the painting on
+   the wall of the room in connect.css. Dark back here; the light comes in
+   through the window (`data-lit` on .aw-in). Lime is the message. */
+.aw {
+  --btn: #f5eff1;
+  --btn-ink: #1d1720;
+  --muted: #c3b8c8;
+  min-height: 100svh;
+  color: #f5eff1;
+  background: #211c26;
+}
+.aw-in,
+.aw > .ac-bar {
+  max-width: 86rem;
+  margin-inline: auto;
+}
+.aw-side {
+  display: contents;
+}
+
+/* ---- The window: the back of a picture frame ---- */
+.aw-window {
+  --metal: #17131a;
+  position: sticky;
+  z-index: 5;
+  top: 0;
+  padding: var(--wood);
+  --seam: linear-gradient(
+    45deg,
+    #0000 calc(50% - 1px),
+    #38281f 0 calc(50% + 1px),
+    #0000 0
+  );
+  --seam2: linear-gradient(
+    -45deg,
+    #0000 calc(50% - 1px),
+    #38281f 0 calc(50% + 1px),
+    #0000 0
+  );
+  --wood: 0.5rem;
+  background:
+    var(--seam2) 0 0 / var(--wood) var(--wood) no-repeat,
+    var(--seam) 100% 0 / var(--wood) var(--wood) no-repeat,
+    var(--seam) 0 100% / var(--wood) var(--wood) no-repeat,
+    var(--seam2) 100% 100% / var(--wood) var(--wood) no-repeat,
+    #5b4436;
+  box-shadow:
+    inset 0 0 0 1px #775b49,
+    0 0.75rem 1.5rem #0006;
+}
+/* What it hangs on; there is only room for it beside the conversation. */
+.aw-wire {
+  display: none;
+}
+.aw-view {
+  position: relative;
+  overflow: hidden;
+  background: #120f15;
+}
+.aw-scene {
+  display: block;
+  width: 100%;
+  animation: aw-look 0.9s 0.1s var(--ease) both;
+}
+/* You open your eyes. */
+@keyframes aw-look {
+  from {
+    clip-path: ellipse(62% 1% at 50% 50%);
+  }
+  to {
+    clip-path: ellipse(90% 90% at 50% 50%);
+  }
+}
+.aw-wall {
+  fill: #2a2431;
+}
+.aw-stripe {
+  fill: #2e2836;
+}
+.aw-ground {
+  fill: #1b161d;
+}
+.aw-skirting {
+  fill: #37303f;
+}
+.aw-doorway {
+  fill: #1f332f;
+}
+[data-lit] .aw-wall {
+  fill: #d9ccd9;
+}
+[data-lit] .aw-stripe {
+  fill: #d0c1d1;
+}
+[data-lit] .aw-ground {
+  fill: #563b3a;
+}
+[data-lit] .aw-skirting {
+  fill: #f0e7ee;
+}
+[data-lit] .aw-doorway {
+  fill: #2f6156;
+}
+[data-lit] .aw-window {
+  --metal: #3a2f40;
+}
+.aw-switch rect:first-child {
+  fill: #f8f5ec;
+}
+.aw-toggle {
+  fill: #3a2f40;
+}
+.aw-in:not([data-lit]) .aw-switch rect:first-child,
+.aw-gone .aw-switch rect:first-child {
+  fill: #5a5162;
+}
+.aw-face,
+.aw-sheet {
+  fill: #857b8b;
+}
+[data-lit] :is(.aw-face, .aw-sheet) {
+  fill: #f8f5ec;
+}
+.aw-sheet {
+  stroke: #6b6070;
+  stroke-width: 0.8;
+}
+.aw-hatch {
+  fill: #160f12;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: aw-hatch 1.5s both;
+}
+@keyframes aw-hatch {
+  0%,
+  100% {
+    transform: scaleX(0);
+  }
+  15%,
+  80% {
+    transform: none;
+  }
+}
+/* A moment in the air first, then down. */
+.aw-drop {
+  animation: aw-drop 1.2s 0.15s both;
+}
+@keyframes aw-drop {
+  0% {
+    transform: none;
+    animation-timing-function: ease-out;
+  }
+  30% {
+    transform: translateY(-12px);
+    animation-timing-function: ease-in;
+  }
+  100% {
+    transform: translateY(260px);
+  }
+}
+/* The handshake lets go again. */
+.aw-once {
+  animation: aw-gone 0.3s 3.3s both;
+}
+.aw-eyes {
+  animation: aw-gone 0.2s 2.4s both;
+}
+.aw-eyes > g {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: aw-blink 0.9s 0.5s 2;
+}
+@keyframes aw-gone {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes aw-blink {
+  0%,
+  20%,
+  100% {
+    opacity: 1;
+  }
+  8% {
+    opacity: 0;
+  }
+}
+.aw-tap {
+  position: absolute;
+  border-radius: 1rem;
+}
+.aw-tap-a,
+.aw-tap-b {
+  top: 31%;
+  width: 24%;
+  height: 60%;
+}
+.aw-tap-a {
+  left: 9%;
+}
+.aw-tap-b {
+  right: 9%;
+}
+.aw-tap:focus-visible {
+  outline-color: #1d1720;
+  outline-offset: -3px;
+}
+.aw-tap-clock {
+  top: 7%;
+  left: 21%;
+  width: 14%;
+  height: 24%;
+}
+.aw-tap-light {
+  top: 13%;
+  right: 22%;
+  width: 12%;
+  height: 22%;
+}
+.aw-says {
+  position: absolute;
+  top: 4%;
+  max-width: min(16rem, 62%);
+  padding: 0.4rem 0.75rem;
+  border-radius: 0.9rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--paper-ink);
+  background: var(--paper);
+}
+.aw-says-a {
+  left: 5%;
+  border-bottom-left-radius: 0.2rem;
+}
+.aw-says-b {
+  right: 5%;
+  border-bottom-right-radius: 0.2rem;
+}
+.aw-says:not([data-on]) {
+  visibility: hidden;
+}
+
+/* ---- Under the window ---- */
+.aw-controls {
+  display: grid;
+  gap: 1.1rem;
+  padding: 1.5rem clamp(1rem, 4vw, 2rem) 0;
+}
+.aw h1 {
+  font-size: clamp(2rem, 1.4rem + 2vw, 2.75rem);
+  font-weight: 750;
+  line-height: 1;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+.aw-controls header p {
+  margin-top: 0.6rem;
+  color: var(--muted);
+}
+.aw-facts {
+  font-weight: 600;
+}
+.aw-facts span {
+  white-space: nowrap;
+}
+.aw-guests {
+  border-block: 1px solid #ffffff26;
+}
+.aw-guests li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0;
+}
+.aw-guests li + li {
+  border-top: 1px solid #ffffff26;
+}
+.aw-guests li p {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.3;
+}
+.aw-guests li p > * {
+  display: block;
+}
+.aw-guests li span {
+  font-size: 0.95rem;
+  color: var(--muted);
+}
+.aw-guests button {
+  flex: none;
+}
+.aw-from-a {
+  --side: #ff8468;
+}
+.aw-from-b {
+  --side: #6fc79a;
+}
+.aw-from-phone {
+  --side: #bcd6e6;
+}
+.aw-mark {
+  flex: none;
+  width: 1.1rem;
+  height: 1.4rem;
+  border: 2px solid var(--side);
+  border-radius: 0.5rem 0.5rem 0.5rem 0.15rem;
+}
+[data-in] .aw-mark {
+  background: var(--side);
+}
+
+/* ---- What they say ---- */
+.aw-talk {
+  min-width: 0;
+  padding: 2rem clamp(1rem, 4vw, 2rem) 5rem;
+}
+.aw-purpose {
+  max-width: 44rem;
+  margin-bottom: 1.5rem;
+  white-space: pre-line;
+  color: var(--muted);
+}
+.aw-purpose b {
+  color: #f5eff1;
+}
+.aw-talk ol {
+  display: grid;
+  gap: 0.9rem;
+}
+.aw-note {
+  justify-self: start;
+  min-width: min(16rem, 100%);
+  max-width: min(44rem, 94%);
+  overflow: hidden;
+  border-radius: 0.2rem 0.8rem 0.8rem;
+  color: var(--paper-ink);
+  background: var(--paper);
+  animation: aw-slide 0.4s var(--ease) backwards;
+  --in: -1.5rem;
+}
+.aw-note-b {
+  justify-self: end;
+  border-radius: 0.8rem 0.2rem 0.8rem 0.8rem;
+  --in: 1.5rem;
+}
+@keyframes aw-slide {
+  from {
+    opacity: 0;
+    transform: translateX(var(--in));
+  }
+}
+.aw-note header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0 0.5rem 0 1rem;
+  background: var(--side);
+}
+.aw-note header b {
+  min-width: 0;
+}
+.aw-note header time {
+  flex: none;
+  font-size: 0.875rem;
+}
+.aw-note header button {
+  flex: none;
+  min-height: 2.5rem;
+  margin-left: auto;
+  padding: 0 0.5rem;
+  font-size: 0.95rem;
+  font-weight: 650;
+}
+.aw-note header button:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+.aw-note pre {
+  padding: 0.8rem 1rem 0.95rem;
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.aw-note > .ac-link {
+  margin: 0 1rem 0.5rem;
+}
+.aw-now {
+  display: grid;
+  justify-items: center;
+  gap: 1.25rem;
+  padding-top: 1.25rem;
+}
+.aw-silence {
+  max-width: 30rem;
+  text-wrap: balance;
+  padding: 2.5rem 1rem;
+  font-size: 1.1875rem;
+  text-align: center;
+  color: var(--muted);
+}
+.aw-nudge {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.9rem 1.5rem;
+  max-width: 44rem;
+  padding: 1rem 1.25rem;
+  border-radius: 0.8rem;
+  background: #3a3143;
+}
+.aw-nudge p {
+  flex: 1 1 18rem;
+}
+.aw-phone {
+  width: 100%;
+  max-width: 36rem;
+}
+.aw-phone h2 {
+  font-size: 1.25rem;
+  font-weight: 750;
+}
+.aw-missed {
+  /* Takes no height, so the page does not jump when it comes and goes. */
+  position: sticky;
+  z-index: 4;
+  bottom: 1.25rem;
+  display: block;
+  height: 3rem;
+  margin: -3rem auto 0;
+  padding: 0 1.4rem;
+  border-radius: 0.6rem;
+  font-weight: 700;
+  white-space: nowrap;
+  color: #14130f;
+  background: #d4ff3a;
+  box-shadow: 0 0.5rem 1.25rem #0007;
+}
+
+/* ---- A slip of paper ---- */
+.aw-paper {
+  --btn: var(--paper-ink);
+  --btn-ink: var(--paper);
+  width: min(34rem, calc(100vw - 1.5rem));
+  max-height: calc(100svh - 1.5rem);
+  margin: auto;
+  padding: clamp(1.25rem, 4vw, 2rem);
+  overflow-y: auto;
+  border-radius: 0.6rem;
+  color: var(--paper-ink);
+  background: var(--paper);
+}
+.aw-paper:focus {
+  outline: none;
+}
+.aw-paper[open] {
+  display: grid;
+  justify-items: start;
+  gap: 1rem;
+  animation: ac-turn 0.3s var(--ease) backwards;
+}
+.aw-paper::backdrop {
+  background: #120f15b8;
+}
+.aw-paper h2 {
+  font-size: 1.75rem;
+  font-weight: 750;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+}
+.aw-paper .ac-text {
+  width: 100%;
+}
+.aw-paper summary {
+  min-height: 2.25rem;
+  font-weight: 650;
+}
+
+/* ---- No room ---- */
+.aw-gone {
+  display: grid;
+  justify-items: center;
+  gap: 1.25rem;
+  max-width: 34rem;
+  margin-inline: auto;
+  padding: 1rem 1rem 4rem;
+  text-align: center;
+}
+.aw-gone .aw-window {
+  position: relative;
+  width: 100%;
+  margin-bottom: 1rem;
+}
+.aw-gone p {
+  color: var(--muted);
+}
+
+/* A phone on its side has no height to spare for a window that stays. */
+@media (max-width: 61.99em) and (max-height: 34em) {
+  .aw-window {
+    position: relative;
+    max-width: 30rem;
+    margin-inline: auto;
+  }
+}
+/* Not under the window that stays, when the keyboard moves to it. */
+@media (max-width: 61.99em) {
+  .aw :is(a, button, summary) {
+    scroll-margin-top: 17rem;
+  }
+}
+@media (min-width: 40em) and (max-width: 61.99em) {
+  .aw-window {
+    width: 24rem;
+    margin-inline: auto;
+  }
+}
+/* Window and controls stay on the left; the conversation runs beside them. */
+@media (min-width: 62em) {
+  .aw-in {
+    display: grid;
+    grid-template-columns: minmax(24rem, 6fr) 7fr;
+    gap: clamp(1rem, 3vw, 3rem);
+    padding-inline: clamp(1rem, 4vw, 3.5rem);
+  }
+  .aw-side {
+    position: sticky;
+    top: 0;
+    display: block;
+    align-self: start;
+    max-height: 100svh;
+    padding: 0 0 1.5rem;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+  .aw-side .aw-window {
+    --wood: 1rem;
+    position: relative;
+    /* Leaves room for the controls below it on a low screen. */
+    max-width: max(18rem, (100svh - 29.5rem) * 1.6);
+    margin-top: 2.75rem;
+    box-shadow: inset 0 0 0 1px #775b49;
+  }
+  .aw-side .aw-wire {
+    position: absolute;
+    inset: auto 0 100%;
+    display: block;
+    width: 60%;
+    margin-inline: auto;
+    fill: #b9a99a;
+    stroke: #b9a99a;
+    stroke-width: 1.2;
+  }
+  .aw-side .aw-wire path {
+    fill: none;
+  }
+  .aw-controls {
+    padding-inline: 0;
+  }
+  .aw-talk {
+    padding-inline: 0;
+    padding-top: 2.75rem;
+  }
+}

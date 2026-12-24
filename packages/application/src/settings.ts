@@ -194,6 +194,26 @@ export const settingDefinitions: readonly SettingDefinition[] = [
       "Two people in a chat can call each other from the LinkWell app, peer to peer (the hub only passes the set-up messages for a few seconds). Off: the app hides the call button.",
   },
   {
+    key: "terminal.enabled",
+    group: "features",
+    type: "boolean",
+    default: true,
+    label: "Computer terminal on the phone",
+    description:
+      "People open a shell of their own computer in the LinkWell app. The hub passes encrypted bytes between the two and can't read them. Off: open terminals are closed at once and the app hides the feature.",
+  },
+  {
+    key: "terminal.monthly_mb",
+    group: "features",
+    type: "integer",
+    default: 1024,
+    min: 1,
+    max: 1_000_000,
+    label: "Terminal data per account and month (MiB)",
+    description:
+      "Both directions together. At the limit open terminals close, until the next month (UTC). Hosting plans charge for outgoing data.",
+  },
+  {
     key: "presence.enabled",
     group: "features",
     type: "boolean",

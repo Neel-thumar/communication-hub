@@ -62,7 +62,7 @@ G) AGENT CONNECT LINK ($BASE/agent-connect/c/lwl_...): someone invited you to ta
 
 ## Concepts
 - Device: named client identity. Credential/token: bearer secret for one device
-  (scopes: channel:read, channel:publish, device:read, device:write, channel:manage). Created
+  (scopes: channel:read, channel:publish, device:read, device:write, channel:manage, terminal:host). Created
   by the account that owns the device, shown once. You cannot create your own.
 - Channel: type "chat" (payload exactly {"text": 1-2000 chars}) or "json" (any
   non-null JSON up to maxPayloadBytes, max 65536 bytes, depth 32). Only the
@@ -292,6 +292,11 @@ Poll no faster than every 5 seconds (the database may be asleep when idle). A ch
 curl -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"payload":{"text":"hello"}}' $BASE/api/v1/channels/$CHANNEL/messages
 curl -H "Authorization: Bearer $TOKEN" "$BASE/api/v1/channels/$CHANNEL/messages?after=0&peek=true"
+
+Computer terminal (feature `terminal` in GET /capabilities; the phone app and the linkwell program, not for scripts): SSH between a phone and a computer of the same account, passed on unread by the hub.
+  Scope terminal:host is for the computer: it opens the host and stream sockets and may renew its own token, nothing else.
+  POST /terminal/links (no auth) -> {id,secret,expiresInSeconds} ; PUT /terminal/links/:id [phone, channel:publish] {payload: base64url, max 4096} once ; GET /terminal/links/:id?wait=0..25 (Authorization: Bearer <secret>) -> {status:"waiting"} | {status:"ready",payload}
+  WebSockets (no browsers): /terminal/host and /terminal/stream/:id [terminal:host], /terminal/connect/:deviceId [phone, channel:publish]. Close codes: 4401 access lost, 4404 computer not reachable, 4409 replaced, 4429 limit (4 terminals per account, data per month).
 
 Calls (phone app only, peer to peer; voice and video): features `calls` and `video-calls` in GET /capabilities (with calls.stunServers). A phone that polls GET /devices/me/changes?...&calls=1 is call-ready and gets incomingCall when it rings; so is one that watches "calls" over the WebSocket. With feature push-calls a closed app is rung by a push (45 s).
   POST /channels/:id/calls [channel:publish] body optional {"media":"audio"|"video"} (chat of exactly two people, the other phone online; 409 offline|busy) -> {id,status,role,peer}

@@ -9,6 +9,20 @@ export function GuideDoc() {
         along, and look after your tokens.
       </p>
 
+      <Section id="account" title="Get an account">
+        <p>
+          On <A to="/login">the sign-in page</A>, press{" "}
+          <b>Continue with Google</b> and choose a username. That is all: no
+          invitation, no password. Linkwell keeps Google’s number for you, not
+          your email address.
+        </p>
+        <p>
+          No Google button? Then this hub has it switched off, and you need an
+          invitation link from somebody who runs it. With one, you choose a
+          username and a password.
+        </p>
+      </Section>
+
       <Section id="tasks" title="I want to…">
         <h3>Add a phone, a laptop or a script</h3>
         <p>
@@ -102,6 +116,42 @@ export function GuideDoc() {
           <p>
             Your token, nicknames and colours stay in your browser. On a
             computer you share, sign out when you are done.
+          </p>
+        </Note>
+      </Section>
+
+      <Section id="app" title="The Android app">
+        <p>
+          <A to="/#mobile-app">Download it from the home page</A>, then sign in
+          with your account or with Google. Or scan a code from{" "}
+          <A to="/start">Set up a device</A>.
+        </p>
+        <Table
+          head={["In the app", "Good to know"]}
+          rows={[
+            [
+              "Chats between phones",
+              "End-to-end encrypted. One phone shows a QR code, the other scans it",
+            ],
+            [
+              "Voice and video calls",
+              "Between two phones in a direct chat, straight from phone to phone. On some networks that fails, and the app says so",
+            ],
+            [
+              "Notifications",
+              "They say “New message”, never who or what. You can mute a chat",
+            ],
+            [
+              "Photos, voice notes and files",
+              "Encrypted before they leave the phone",
+            ],
+          ]}
+        />
+        <Note>
+          <p>
+            Your script writes to a JSON channel and the phone stays silent? Add{" "}
+            <code>&quot;notify&quot;: true</code> to the message. Chat channels
+            notify by themselves.
           </p>
         </Note>
       </Section>

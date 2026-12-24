@@ -18,6 +18,7 @@ import {
 import "./connect.css";
 import { Stage } from "./connect-room";
 import { ConnectCard } from "./ConnectCard";
+import { useCopy } from "./useCopy";
 import { useNow, useRoomFeed } from "./useRoomFeed";
 
 // The links can't be shown again by the server, so the tab keeps them until
@@ -37,21 +38,6 @@ function loadSaved(): CreateAgentRoomResponse | null {
   } catch {
     return null;
   }
-}
-
-function useCopy() {
-  const [copied, setCopied] = useState<string | null>(null);
-  const copy = async (key: string, text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(key);
-      setTimeout(() => setCopied((c) => (c === key ? null : c)), 1800);
-    } catch {
-      setCopied(null);
-      window.prompt("Copy this:", text);
-    }
-  };
-  return { copied, copy };
 }
 
 const purposeMax = 500;

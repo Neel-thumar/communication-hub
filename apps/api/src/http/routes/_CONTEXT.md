@@ -33,6 +33,11 @@ Purpose: One module per route group; `server.ts` registers them.
 - Does: Peer-to-peer voice and video call signalling for the app, device token only: `POST /channels/:id/calls` (optional body `{media:"audio"|"video"}`, checked by hand because the body may be absent; needs exactly two members, the other phone online and call-ready (`calls=1` poll or a socket that watches `calls`) or else registered for push (rings 45 s), neither busy; 409 `offline`/`busy`), `GET /calls/:id`, `POST /calls/:id/accept|end|connected`, `POST|GET /calls/:id/signals` (offer/answer/ice, long-poll). Registered only with `ServerOptions.calls` and `peers`.
 - Careful: Plain HTTP on purpose (production has no WebSocket; nothing stays open after connect, so Render can sleep). No TURN anywhere. `app.ts` ties in: `changes?calls=1` marks the phone call-ready, a ringing call ends the wait and adds `incomingCall`; `/capabilities` adds features `calls` and `video-calls` + `calls{stunServers,signalMaxBytes,...}` when the `calls.enabled` setting is on. `CALL_STUN_SERVERS` (comma-separated `stun:` urls) overrides the default Google STUN servers.
 
+### terminal.ts
+
+- Does: Pairing links for the computer terminal: `POST /terminal/links` (public, 10 at once then one a minute per address, 403 when switched off), `PUT /terminal/links/:id` (phone, `channel:publish`, once), `GET /terminal/links/:id?wait=` (the link's secret as bearer, long-poll). The byte streams are WebSockets in `src/terminal.ts`.
+- Careful: A `terminal:host` token may only open its host and stream sockets and call `POST /devices/me/token/refresh` (`devices.ts`). `requireDeviceLogin` has no scope, so it refuses such tokens itself; a new route without a scope must do the same.
+
 ### push.ts
 
 - Does: Device token: `GET|PUT|DELETE /devices/me/push`, `POST /devices/me/push/test`, `PUT|DELETE /devices/me/channels/:id/mute`. Registered only with `ServerOptions.push` (a Firebase key is configured).

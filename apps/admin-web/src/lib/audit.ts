@@ -45,6 +45,8 @@ const known: Record<string, Description> = {
     title: "Pairing code created",
     tone: "indigo",
   },
+  "terminal.opened": { title: "Terminal opened", tone: "sky" },
+  "terminal.closed": { title: "Terminal closed", tone: "slate" },
   "device.paired": { title: "Device paired with a code", tone: "green" },
   "device.disabled": { title: "Device disabled", tone: "amber" },
   "device.signed_out": { title: "Device signed itself out", tone: "slate" },

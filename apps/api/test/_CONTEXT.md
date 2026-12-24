@@ -23,6 +23,10 @@ Purpose: Verify API behavior without a database.
 
 - Does: Checks the per-address login limit and `Retry-After`, the failed-auth limiter (successes are free), the per-credential publish limit, and that a limited attempt never reaches the check.
 
+### terminal.test.mjs
+
+- Does: The terminal relay with real `ws` clients and a fake computer: links, order and size of frames, back-pressure, who may open what, late or missing computers, limits, instant cuts, and that a `terminal:host` token opens nothing else.
+
 ### live.test.mjs
 
 - Does: Real `ws` clients on an ephemeral port: REST-only rejection without authentication, upgrade failures (401/403/404/429, browser `Origin`), subscribe/publish/replay, instant close on REST revocation, revalidation, connection cap, clean shutdown.

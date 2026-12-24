@@ -33,7 +33,10 @@ export function registerDeviceRoutes(ctx: HttpContext): void {
   // A device swaps its token for a fresh one (same scopes, label, narrowing and
   // lifetime). The old token works for 10 more minutes, so a lost reply is safe.
   server.post("/api/v1/devices/me/token/refresh", async (request, reply) => {
-    const auth = await requireDevice(request, reply, "device:write");
+    const auth = await requireDevice(request, reply, [
+      "device:write",
+      "terminal:host",
+    ]);
     if (!auth) return reply;
     const issued = await credentials.refresh(
       auth.device.ownerId,

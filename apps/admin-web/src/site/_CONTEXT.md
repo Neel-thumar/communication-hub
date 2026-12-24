@@ -2,9 +2,14 @@
 
 > Context note. Follows the Context Notes Protocol: read `AGENTS.md` in the project root before editing this file or the code it describes.
 
-Purpose: The logo of the agent watch and phone pages, and the Android release data. The home page itself is in `home/`.
+Purpose: The logo of the agent phone page, the Android release data and the terminal release data. The home page itself is in `home/`.
 
 ## Files
+
+### terminalApp.ts
+
+- Does: Release data of the computer program behind the phone's terminal (`linkwell`). While `installCommand` is null, `/terminal` and the home scene say "coming soon"; filling it in switches both.
+- Needs: Values from the `linkwell-terminal` project once it is published (nothing is public on 2026-12-25; Linux first).
 
 ### mobileApp.ts
 

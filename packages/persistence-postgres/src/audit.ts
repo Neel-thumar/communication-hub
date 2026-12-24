@@ -94,6 +94,18 @@ export class PostgresAuditRepository implements AuditRepository {
     return rows.map(toEvent);
   }
 
+  /** What an account's terminals passed on since then, in bytes. */
+  async terminalBytesSince(accountId: string, since: Date): Promise<number> {
+    const { rows } = await this.client.query<{ bytes: string }>(
+      `SELECT COALESCE(sum((details->>'bytes')::bigint), 0) AS bytes
+       FROM public.audit_events
+       WHERE action = 'terminal.closed' AND occurred_at >= $2
+         AND details->>'account' = $1`,
+      [accountId, since],
+    );
+    return Number(rows[0]?.bytes ?? 0);
+  }
+
   async deleteOlderThan(cutoff: Date, batchSize: number): Promise<number> {
     const result = await this.client.query(
       `DELETE FROM public.audit_events WHERE seq IN (

@@ -27,10 +27,19 @@ Purpose: Wire the HTTP/WebSocket server and trusted local operator commands to i
 
 ### websocket.ts
 
-- Does: `attachLiveServer(server, {hub, authenticate, authFailures, trustedProxyHops})` serves `/api/v1/live` with `ws` (noServer).
+- Does: `attachLiveServer(server, {hub, authenticate, authFailures, trustedProxyHops})` serves `/api/v1/live` with `ws` (noServer), and passes `/api/v1/terminal/*` to the optional `terminal` relay after the same checks.
 - How: Authenticates during the HTTP upgrade (401/403/404/429, no WebSocket is created on failure), rejects any request with an `Origin` header (browsers), enforces a per-credential connection cap, pings for liveness, drops expired tokens on the heartbeat (memory only), and calls `hub.revalidate()` hourly, with the other housekeeping, for changes made outside this process.
 - Careful: `enabled: false` rejects upgrades with 404 before authentication and starts no live timers. REST is unaffected.
 - Careful: Shutdown closes sockets in a `preClose` hook; an `onClose` hook hangs because Fastify waits for open sockets first.
+
+### terminal.ts
+
+- Does: The relay between a phone and a computer of the same account. `TerminalLinks` (pairing links, memory, 10 min, payload is encrypted and handed over once) and `TerminalRelay` (sockets `/api/v1/terminal/host|connect/:deviceId|stream/:id`, reached through the upgrade listener in `websocket.ts`).
+- How: The computer (scope `terminal:host`) keeps a host line; a phone (scope `channel:publish`) connects, the hub sends the computer `{type:"open",id}`, it fetches the phone with `stream/:id`, then frames pass unread both ways. Contract: `PROTOCOL.md` of the linkwell-terminal project.
+- How: Limits in `terminalLimits`; settings `terminal.enabled`, `terminal.monthly_mb`. The month's bytes are summed from `terminal.closed` audit rows (`details.account`, `details.bytes`) once per account, then counted in memory: no database call per frame or on an idle host line.
+- Careful: Lowering `AUDIT_RETENTION_DAYS` below 31 weakens the monthly limit. A crash loses the bytes of terminals open at that moment. Both sides must meet in the same process, so one hub instance.
+- Careful: A reader slower than the writer pauses the writer's socket (`pass`). Paused sockets don't see pongs or closes: resume before closing, and the heartbeat skips them.
+- Careful: Never log payloads, secrets or frames.
 
 ### object-store.ts
 

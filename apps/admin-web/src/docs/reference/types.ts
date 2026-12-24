@@ -12,7 +12,8 @@ export type Who =
   | "manager"
   | "admin"
   | "room"
-  | "watcher";
+  | "watcher"
+  | "computer";
 
 export const whoText: Record<Who, { short: string; long: string }> = {
   anyone: { short: "Anyone", long: "Anyone. No token." },
@@ -60,6 +61,10 @@ export const whoText: Record<Who, { short: string; long: string }> = {
   watcher: {
     short: "Watch key or phone",
     long: "The watch key (lww_...), or the room token of a phone.",
+  },
+  computer: {
+    short: "Code secret",
+    long: "The secret from the answer that made the code.",
   },
 };
 

@@ -14,6 +14,8 @@ export const credentialScopes = [
   "device:write",
   // Manage chats as the owner account (leave, remove, roles, disable). App pairings only.
   "channel:manage",
+  // A computer that offers its terminal: waits for the owner's phones, nothing else.
+  "terminal:host",
 ] as const;
 
 export type CredentialScope = (typeof credentialScopes)[number];
@@ -261,6 +263,8 @@ export const auditActions = [
   "agent_room.closed",
   "agent_room.link_renewed",
   "agent_room.extended",
+  "terminal.opened",
+  "terminal.closed",
 ] as const;
 
 export type AuditAction = (typeof auditActions)[number];

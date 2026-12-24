@@ -20,6 +20,7 @@ const variables: Record<string, string> = {
   "guests/{guestId}": "GUEST",
   "calls/{callId}": "CALL",
   "links/{secret}": "LINK",
+  "links/{linkId}": "LINK",
 };
 
 /** Values for the fields a call needs, by name. */
@@ -55,6 +56,7 @@ const secrets: Partial<Record<Call["who"], string>> = {
   admin: "ACCOUNT",
   room: "ROOM",
   watcher: "WATCH",
+  computer: "SECRET",
   // These two carry their proof in the body, or need none.
   anyone: "",
   device: "",

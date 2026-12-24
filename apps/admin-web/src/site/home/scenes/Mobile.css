@@ -459,6 +459,74 @@
   height: 6.5rem;
   margin-bottom: 1.5rem;
 }
+.mobile-ring,
+.mobile-note,
+.mobile-name {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  height: 6.5rem;
+  margin-bottom: 1.5rem;
+}
+.mobile-ring svg {
+  height: 100%;
+}
+.mobile-ring path {
+  fill: none;
+  stroke: var(--bg);
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+.mobile-ring rect {
+  fill: var(--deep);
+  stroke: var(--bg);
+  stroke-width: 5;
+}
+.mobile-ring text {
+  fill: var(--panel);
+  font-size: 14px;
+  font-weight: 650;
+}
+.mobile-ring-no {
+  fill: #e9776b;
+}
+.mobile-ring-yes {
+  fill: #6fc79a;
+}
+.mobile-note p {
+  width: min(100%, 16rem);
+  padding: 0.8rem 1.1rem;
+  border-radius: 1rem;
+  line-height: 1.35;
+  color: var(--ink);
+  background: var(--panel);
+}
+.mobile-note b {
+  display: block;
+  font-size: 0.875rem;
+}
+.mobile-name {
+  gap: 0.6rem;
+}
+.mobile-name > * {
+  width: min(100%, 14rem);
+  padding: 0.5rem 1rem;
+  border-radius: 0.6rem;
+  font-weight: 650;
+}
+.mobile-name span {
+  color: var(--ink);
+  background: var(--panel);
+}
+/* Nobody needs this field any more. */
+.mobile-name i {
+  font-style: normal;
+  text-decoration: line-through;
+  color: #dcc0bb;
+  outline: 2px dashed #b9938f;
+  outline-offset: -2px;
+}
 .mobile-pass i {
   width: 3.75rem;
   height: 100%;
@@ -604,9 +672,15 @@
 }
 @media (min-width: 48rem) {
   .mobile-rest {
-    grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+    grid-template-columns: repeat(2, 1fr);
     gap: 3rem clamp(2rem, 4vw, 4.5rem);
     padding-block: 4.5rem 5rem;
+  }
+}
+
+@media (min-width: 64rem) {
+  .mobile-rest {
+    grid-template-columns: repeat(3, 1fr);
   }
 }
 

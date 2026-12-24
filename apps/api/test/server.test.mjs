@@ -267,6 +267,7 @@ test("production console serves only defined pages and hashed assets with browse
     "/docs/errors",
     "/docs/ideas",
     "/ideas",
+    "/terminal",
     "/ideas/home-control",
   ]) {
     const response = await api.inject(path);

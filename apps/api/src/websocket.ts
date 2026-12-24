@@ -9,6 +9,8 @@ import type { FastifyInstance } from "fastify";
 import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocketServer, type RawData, type WebSocket } from "ws";
+import type { TerminalRelay } from "./terminal.js";
+import { terminalLimits } from "./terminal.js";
 import { bearerPattern } from "./http/context.js";
 import { clientAddress } from "./http/client-address.js";
 
@@ -17,6 +19,8 @@ export const liveEndpointPath = "/api/v1/live";
 export interface LiveServerOptions {
   enabled?: boolean;
   hub: LiveHub;
+  /** Serves `/api/v1/terminal/{host,connect,stream}` when given. */
+  terminal?: TerminalRelay;
   authenticate: (token: string) => Promise<AuthenticatedDevice | null>;
   /** Failed authentications per client address; shared with the REST API. */
   authFailures?: TokenBucketLimiter;
@@ -87,11 +91,17 @@ export function attachLiveServer(
     return { close };
   }
 
-  const { hub, authenticate, authFailures, trustedProxyHops } = options;
+  const { hub, terminal, authenticate, authFailures, trustedProxyHops } =
+    options;
   const log = server.log;
   const wss = new WebSocketServer({
     noServer: true,
     maxPayload: hub.options.maxFrameBytes,
+    perMessageDeflate: false,
+  });
+  const terminalSockets = new WebSocketServer({
+    noServer: true,
+    maxPayload: terminalLimits.maxFrameBytes,
     perMessageDeflate: false,
   });
   const alive = new WeakMap<WebSocket, boolean>();
@@ -103,7 +113,11 @@ export function attachLiveServer(
     head: Buffer,
   ): Promise<void> {
     const pathname = new URL(request.url ?? "/", "http://localhost").pathname;
-    if (pathname !== liveEndpointPath) return reject(socket, 404);
+    const forTerminal =
+      terminal !== undefined && pathname.startsWith("/api/v1/terminal/");
+    if (pathname !== liveEndpointPath && !forTerminal) {
+      return reject(socket, 404);
+    }
 
     // Devices are scripts, not browsers; a browser origin means a web page is
     // trying to reach this endpoint, which is never legitimate.
@@ -126,6 +140,15 @@ export function attachLiveServer(
     if (!auth || !token) {
       authFailures?.take(address);
       return reject(socket, 401, { "WWW-Authenticate": "Bearer" });
+    }
+    if (forTerminal) {
+      const target = await terminal.admit(pathname, auth);
+      if (socket.destroyed) return;
+      if (typeof target === "number") return reject(socket, target);
+      terminalSockets.handleUpgrade(request, socket, head, (ws) =>
+        terminal.attach(ws, target, auth, token, address),
+      );
+      return;
     }
     if (
       !hasScope(auth.credential, "channel:read") &&
@@ -201,10 +224,19 @@ export function attachLiveServer(
   }, hub.options.heartbeatSeconds * 1000);
 
   const revalidate = setInterval(() => {
-    hub.revalidate().catch((err: unknown) => {
-      log.warn({ err }, "Live revalidation failed");
-    });
+    Promise.all([hub.revalidate(), terminal?.revalidate()]).catch(
+      (err: unknown) => {
+        log.warn({ err }, "Live revalidation failed");
+      },
+    );
   }, options.revalidateMs ?? 3_600_000);
+
+  const terminalBeat = setInterval(() => {
+    terminal?.heartbeat().catch((err: unknown) => {
+      log.warn({ err }, "Terminal check failed");
+    });
+  }, 30_000);
+  terminalBeat.unref();
 
   heartbeat.unref();
   revalidate.unref();
@@ -215,6 +247,7 @@ export function attachLiveServer(
       if (closed) return;
       closed = true;
       clearInterval(heartbeat);
+      clearInterval(terminalBeat);
       clearInterval(revalidate);
       server.server.removeListener("upgrade", onUpgrade);
       hub.closeAll(1001, "Server is shutting down.");
@@ -225,6 +258,9 @@ export function attachLiveServer(
 
   // Fastify waits for open sockets before its onClose hooks run, so live
   // connections must be closed earlier or shutdown would hang on them.
-  server.addHook("preClose", async () => liveServer.close());
+  server.addHook("preClose", async () => {
+    liveServer.close();
+    await terminal?.close();
+  });
   return liveServer;
 }

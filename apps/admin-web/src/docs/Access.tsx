@@ -44,6 +44,10 @@ export function Access() {
               code("channel:manage"),
               "Act for its owner: remove people, switch a channel off, leave it. For chat apps. Never give it to a script",
             ],
+            [
+              code("terminal:host"),
+              "Wait for your own phone to open this computer’s terminal. Nothing else",
+            ],
           ]}
         />
         <p>

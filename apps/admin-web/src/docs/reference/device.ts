@@ -584,3 +584,54 @@ export const calls: CallGroup = {
     },
   ],
 };
+
+export const terminal: CallGroup = {
+  slug: "terminal",
+  title: "Computer terminal",
+  about: "Pair a phone with a computer’s terminal",
+  words: "shell ssh pty linkwell relay laptop",
+  calls: [
+    {
+      id: "create-link",
+      method: "POST",
+      path: "/terminal/links",
+      does: "Make a meeting point for a QR code",
+      who: "anyone",
+      answer: "201: id, secret, expiresInSeconds (600)",
+      notes: [
+        "For the program on the computer. Three WebSockets then carry the terminal: /terminal/host, /terminal/connect/{deviceId} and /terminal/stream/{id}. SSH runs inside, so the hub passes bytes it can’t read.",
+        "GET /capabilities lists terminal when the hub offers it.",
+      ],
+      errors: [
+        [403, "The terminal is switched off."],
+        [503, "Too many open codes. Try later."],
+      ],
+    },
+    {
+      id: "answer-link",
+      method: "PUT",
+      path: "/terminal/links/{linkId}",
+      does: "Answer the code, from the phone",
+      who: "channel:publish",
+      body: [need("payload", "base64url, up to 4096 characters", "Encrypted.")],
+      sample: { payload: "..." },
+      answer: "204, empty",
+      errors: [
+        [404, "This code has expired or was already used. Show a new one."],
+      ],
+    },
+    {
+      id: "read-link",
+      method: "GET",
+      path: "/terminal/links/{linkId}",
+      does: "Wait for the phone’s answer",
+      who: "computer",
+      query: [may("wait", "0 to 25 seconds")],
+      answer: "200: status (waiting or ready), payload when ready",
+      notes: ["The code is gone once the answer was delivered."],
+      errors: [
+        [404, "This code has expired or was already used. Show a new one."],
+      ],
+    },
+  ],
+};

@@ -92,6 +92,12 @@ export const scopeInfo = [
     short: "Manage",
     help: "Lets the device leave chats, remove people, change roles and delete chats as you. Only for your own phone app.",
   },
+  {
+    value: "terminal:host",
+    label: "Offer a terminal",
+    short: "Terminal",
+    help: "Lets a computer wait for your own phone to open its terminal. Nothing else.",
+  },
 ] as const;
 
 export function scopeLabel(scope: string): string {

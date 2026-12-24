@@ -7,23 +7,31 @@ const white = "#f8f5ec";
 const mint = "#6fc79a";
 
 /** Who sits on a side: agent A, agent B, or the person as their phone. */
-type Guest = "a" | "b" | "phone";
+export type Guest = "a" | "b" | "phone";
 
-const guestOf = (slot: AgentSlot, kind: AgentSeatKind): Guest =>
+export const guestOf = (slot: AgentSlot, kind: AgentSeatKind): Guest =>
   kind === "phone" ? "phone" : slot;
 
-const eyes = (look: number, y = -78) =>
+const eyes = (look: number, up: number, y = -78) =>
   [-22, 20].map((x) => (
     <g key={x}>
       <ellipse fill={white} cx={x} cy={y} rx="16" ry="17" />
-      <circle fill={ink} cx={x + look} cy={y + 1} r="8.5" />
-      <circle fill={white} cx={x + look + 3} cy={y - 2} r="2.8" />
+      <circle fill={ink} cx={x + look} cy={y + 1 - up} r="8.5" />
+      <circle fill={white} cx={x + look + 3} cy={y - 2 - up} r="2.8" />
     </g>
   ));
 
-/** Head and body, standing on 0,0. `look` is where the eyes point. */
-function Body({ guest, look }: { guest: Guest; look: number }) {
-  if (guest === "a") return <BackupHead look={[look, 1]} mood="uneasy" />;
+/** Head and body, standing on 0,0. `look` and `up` are where the eyes point. */
+function Body({
+  guest,
+  look,
+  up = 0,
+}: {
+  guest: Guest;
+  look: number;
+  up?: number;
+}) {
+  if (guest === "a") return <BackupHead look={[look, 1 - up]} mood="uneasy" />;
   if (guest === "b") {
     return (
       <>
@@ -31,7 +39,7 @@ function Body({ guest, look }: { guest: Guest; look: number }) {
           fill={mint}
           d="M-22-128H20A36 36 0 0 1 56-92V-8A8 8 0 0 1 48 0H-22A36 36 0 0 1-58-36V-92A36 36 0 0 1-22-128Z"
         />
-        {eyes(look)}
+        {eyes(look, up)}
         <g fill="none" stroke={ink} strokeWidth="5" strokeLinecap="round">
           <path d="M-36-103q12-8 24-3M8-106q13-4 24 4M-16-44q15 13 31 1" />
         </g>
@@ -43,7 +51,7 @@ function Body({ guest, look }: { guest: Guest; look: number }) {
       <rect fill="#23212c" x="-44" y="-150" width="88" height="152" rx="16" />
       <rect fill="#bcd6e6" x="-36" y="-138" width="72" height="126" rx="8" />
       <rect fill="#23212c" x="-12" y="-150" width="24" height="6" rx="3" />
-      <g transform="translate(1 -4) scale(.84)">{eyes(look, -90)}</g>
+      <g transform="translate(1 -4) scale(.84)">{eyes(look, up, -90)}</g>
       <path
         fill="none"
         stroke={ink}
@@ -114,10 +122,26 @@ function Door({
   );
 }
 
-/** A guest inside: walks in from its door on mount, then stands at the table. */
-function Seated({ guest, side }: { guest: Guest; side: AgentSlot }) {
+/**
+ * A guest inside: walks in from its door on mount, then stands at the table.
+ * The watch page passes another `move` for guests who were there already, or
+ * who are leaving.
+ */
+export function Seated({
+  guest,
+  side,
+  move = `ac-walk ac-walk-${side}`,
+  look = side === "a" ? 5 : -5,
+  up,
+}: {
+  guest: Guest;
+  side: AgentSlot;
+  move?: string | undefined;
+  look?: number;
+  up?: number;
+}) {
   return (
-    <g className={`ac-walk ac-walk-${side}`}>
+    <g className={move}>
       <g transform={`translate(${side === "a" ? 92 : 468} 296) scale(1.12)`}>
         <path
           fill="none"
@@ -131,14 +155,14 @@ function Seated({ guest, side }: { guest: Guest; side: AgentSlot }) {
           strokeLinecap="round"
           d="M-26 36h13M14 36h13"
         />
-        <Body guest={guest} look={side === "a" ? 5 : -5} />
+        <Body guest={guest} look={look} up={up ?? 0} />
       </g>
     </g>
   );
 }
 
 /** The slice of the clock that is still left. */
-function slice(share: number) {
+export function slice(share: number) {
   const s = Math.min(Math.max(share, 0), 0.9999);
   const angle = s * Math.PI * 2;
   // Runs out clockwise: the slice ends at twelve and its start moves on.
@@ -146,6 +170,23 @@ function slice(share: number) {
   const y = -Math.cos(angle) * 27;
   return `M0 0 0-27A27 27 0 ${s > 0.5 ? 1 : 0} 0 ${x.toFixed(2)} ${y.toFixed(2)}Z`;
 }
+
+export function Handshake({ guests }: { guests: Record<AgentSlot, Guest> }) {
+  return (
+    <g className="ac-shake" fill="none" strokeWidth="13" strokeLinecap="round">
+      <path stroke={limb[guests.b]} d="M418 236Q350 178 278 200" />
+      <path stroke={limb[guests.a]} d="M142 236Q210 178 284 202" />
+    </g>
+  );
+}
+
+/** The newest message, on the table. */
+export const LimeNote = () => (
+  <>
+    <rect fill="#d4ff3a" x="334" y="214" width="42" height="23" rx="4" />
+    <path stroke={ink} strokeWidth="3" d="M342 222H368M342 229H358" />
+  </>
+);
 
 function Table({
   guests,
@@ -205,22 +246,11 @@ function Table({
       />
       {lit && inside.a && <Seated key={guests.a} guest={guests.a} side="a" />}
       {lit && inside.b && <Seated key={guests.b} guest={guests.b} side="b" />}
-      {shaking && lit && (
-        <g
-          className="ac-shake"
-          fill="none"
-          strokeWidth="13"
-          strokeLinecap="round"
-        >
-          <path stroke={limb[guests.b]} d="M418 236Q350 178 278 200" />
-          <path stroke={limb[guests.a]} d="M142 236Q210 178 284 202" />
-        </g>
-      )}
+      {shaking && lit && <Handshake guests={guests} />}
       {note && lit && both && !shaking && (
         // A new key per message, so the note crosses the table each time.
         <g key={note.count} className={`ac-note ac-note-${note.from}`}>
-          <rect fill="#d4ff3a" x="334" y="214" width="42" height="23" rx="4" />
-          <path stroke={ink} strokeWidth="3" d="M342 222H368M342 229H358" />
+          <LimeNote />
         </g>
       )}
     </svg>
