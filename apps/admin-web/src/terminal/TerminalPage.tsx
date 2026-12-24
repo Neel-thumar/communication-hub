@@ -98,7 +98,11 @@ function Get({ release }: { release: TerminalRelease }) {
         {copied ? "Copied" : "Copy the line"}
       </button>
       <p>{facts.join(" · ")}</p>
-      {release.sha256 && <p className="tm-sha">SHA-256 {release.sha256}</p>}
+      {release.sha256.map(({ file, sum }) => (
+        <p key={file} className="tm-sha">
+          SHA-256 of {file}: {sum}
+        </p>
+      ))}
       {release.sourceUrl && <a href={release.sourceUrl}>Read the source</a>}
     </section>
   );
@@ -263,7 +267,8 @@ function About({ systems }: { systems: readonly string[] }) {
         <ol className="tm-steps">
           <li>
             <b>Install one small program</b> on the computer, with one line. It
-            needs no admin rights and opens no port.
+            needs no admin rights, opens no port and starts by itself from then
+            on.
           </li>
           <li>
             <b>The computer shows a QR code</b> in its own terminal (

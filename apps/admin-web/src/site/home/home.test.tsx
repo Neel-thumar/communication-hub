@@ -10,6 +10,7 @@ import {
 } from "./scenes/features-state";
 import { start as story, tell } from "./scenes/finale-state";
 import { MobileScene } from "./scenes/Mobile";
+import { terminalApp } from "../terminalApp";
 import { TerminalScene } from "./scenes/Terminal";
 
 describe("home page", () => {
@@ -101,7 +102,9 @@ describe("mobile scene", () => {
 
 describe("terminal scene", () => {
   it("is coming soon until the program is published", () => {
-    render(<TerminalScene />);
+    render(
+      <TerminalScene release={{ ...terminalApp, installCommand: null }} />,
+    );
     expect(screen.getByText("Coming soon")).toBeTruthy();
     expect(
       screen
@@ -117,7 +120,7 @@ describe("terminal scene", () => {
           installCommand: "curl example.test | sh",
           version: "1.0.0",
           sizeMb: 9,
-          sha256: null,
+          sha256: [],
           sourceUrl: null,
           systems: ["Linux"],
           minAppVersion: "1.6.0",

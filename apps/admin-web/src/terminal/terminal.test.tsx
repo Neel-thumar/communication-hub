@@ -55,7 +55,7 @@ describe("TerminalPage", () => {
           installCommand: "install-me",
           version: "9.9",
           sizeMb: 8,
-          sha256: "abc",
+          sha256: [{ file: "the-program", sum: "abc" }],
           sourceUrl: "https://example.com/src",
           systems: ["Linux"],
           minAppVersion: "2.0",
@@ -64,7 +64,7 @@ describe("TerminalPage", () => {
     );
     expect(screen.getByText("install-me")).toBeInTheDocument();
     expect(screen.getByText(/Version 9.9 · 8 MB/)).toBeInTheDocument();
-    expect(screen.getByText("SHA-256 abc")).toBeInTheDocument();
+    expect(screen.getByText("SHA-256 of the-program: abc")).toBeInTheDocument();
     expect(screen.queryByText("Coming soon")).toBeNull();
   });
 

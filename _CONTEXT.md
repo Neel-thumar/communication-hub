@@ -107,7 +107,7 @@ operator commands. Optional env: `TRUST_PROXY_HOPS`, `DATABASE_CONNECT_TIMEOUT_M
 
 ## Decisions
 
-- 2026-12-25 Terminal relay: the hub only joins two sockets and passes SSH frames unread, in one process and without a table; pairing links live in memory and the monthly limit is summed from audit rows, because that needs no migration and no query per frame. The site says "coming soon" until `site/terminalApp.ts` has an install command.
+- 2026-12-25 Terminal relay: the hub only joins two sockets and passes SSH frames unread, in one process and without a table; pairing links live in memory and the monthly limit is summed from audit rows, because that needs no migration and no query per frame. The site reads the program's release from `site/terminalApp.ts`.
 - 2026-12-13 Phases 1-3 of docs/adr/0010 are built: accounts and roles, invite-only signup, owner-scoped data, `/api/v1/auth/*` and `/api/v1/admin/*`, channel membership (owner/member/readonly), view-as-device, channel invite links (account or guest audience, approval, history limit), guests, blocks. Phase 4 added `replyTo` (REST and live) and the sync guide. Phase 5 added optional per-channel encryption (`channels.encrypted`, envelope check, browser-held keys) and replies, encryption and guest handoff in the chat page. The user app UX is still to come (phase 6).
 - 2026-12-13 A guest is a device owned by the channel owner with kind `guest`, a channel-scoped token and its own role/history floor in `channel_guests`, so the whole device API and WebSocket work for guests unchanged; they are hidden from owner device lists.
 

@@ -8,7 +8,7 @@ Purpose: The logo of the agent phone page, the Android release data and the term
 
 ### terminalApp.ts
 
-- Does: Release data of the computer program behind the phone's terminal (`linkwell`). While `installCommand` is null, `/terminal` and the home scene say "coming soon"; filling it in switches both.
+- Does: Release data of the computer program behind the phone's terminal (`linkwell`). While `installCommand` is null, `/terminal` and the home scene say "coming soon"; filling it in switches both. On since 2026-12-25 (0.1.1). A new `linkwell` release: change `version`, `sizeMb` and both `sha256` sums; the install line always fetches the latest.
 - Needs: Values from the `linkwell-terminal` project once it is published (nothing is public on 2026-12-25; Linux first).
 
 ### mobileApp.ts
