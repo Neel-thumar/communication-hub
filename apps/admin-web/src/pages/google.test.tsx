@@ -65,7 +65,8 @@ describe("the Google button", () => {
   it("says once why Google sent the person back", async () => {
     setup("/login?google=cancelled");
     expect(await screen.findByRole("alert")).toHaveTextContent(/cancelled/);
-    expect(window.location.search).toBe("");
+    // An effect cleans the address, a moment after the text is there.
+    await waitFor(() => expect(window.location.search).toBe(""));
   });
 
   it("keeps a channel invitation for the way back", async () => {
