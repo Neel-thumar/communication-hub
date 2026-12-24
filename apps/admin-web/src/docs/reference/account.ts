@@ -517,6 +517,51 @@ export const signIn: CallGroup = {
       ],
     },
     {
+      id: "google-app-login",
+      method: "POST",
+      path: "/auth/google/app-login",
+      does: "Sign in to a phone app with Google",
+      who: "anyone",
+      body: [
+        need("idToken", "text", "Google’s ID token, from the phone."),
+        may("label", "up to 120 characters", "Shown in the list of sign-ins."),
+      ],
+      answer:
+        "200: status signed_in with the same fields as /auth/app-login, or username_needed with a ticket",
+      json: `{
+  "status": "username_needed",
+  "ticket": "...",
+  "ticketExpiresInSeconds": 900,
+  "suggestedUsername": "ada"
+}`,
+      notes: [
+        "Only there with the feature google-app-login. Ask Google for the token with google.serverClientId from /capabilities.",
+      ],
+      errors: [
+        [401, "This Google sign-in did not work. Please try again."],
+        [403, "Sign-ups are paused right now. Ask an admin."],
+        [503, "Google can't be reached right now. Try again."],
+      ],
+    },
+    {
+      id: "google-app-signup",
+      method: "POST",
+      path: "/auth/google/app-signup",
+      does: "Make the account from a phone app after Google",
+      who: "anyone",
+      body: [
+        need("ticket", "text", "From /auth/google/app-login."),
+        need("username", "3 to 32 characters"),
+        may("label", "up to 120 characters", "Shown in the list of sign-ins."),
+      ],
+      answer: "201, the same as /auth/app-login. The account has no password",
+      errors: [
+        [400, "This Google sign-up has expired. Please start again."],
+        [400, "Username is already taken."],
+        [403, "Sign-ups are paused right now. Ask an admin."],
+      ],
+    },
+    {
       id: "reset",
       method: "POST",
       path: "/auth/reset",

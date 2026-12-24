@@ -23,6 +23,7 @@ import type {
   ChannelChangesResponse,
 } from "@hub/contracts";
 import { deviceActor, type HttpContext } from "../context.js";
+import { googleSignupOpen } from "./google.js";
 import { memberInviteLimit } from "./member-invites.js";
 
 /** Waiting changes requests per credential; more are answered at once. */
@@ -186,6 +187,7 @@ export function registerAppRoutes(ctx: HttpContext): void {
       features: [
         "app-sessions",
         "session-device",
+        ...(ctx.google ? ["google-app-login"] : []),
         ...(inviteLimit > 0 ? ["user-invites"] : []),
         ...(ctx.changeSignal ? ["changes-wait"] : []),
         "changes",
@@ -207,6 +209,12 @@ export function registerAppRoutes(ctx: HttpContext): void {
         ...(pushOn && ctx.calls && callsOn ? ["push-calls"] : []),
       ],
       liveWebSocket: ctx.liveEnabled,
+      ...(ctx.google && {
+        google: {
+          serverClientId: ctx.google.clientId,
+          signup: await googleSignupOpen(ctx),
+        },
+      }),
       ...(ctx.calls &&
         callsOn && {
           calls: {

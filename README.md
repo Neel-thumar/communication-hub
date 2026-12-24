@@ -142,7 +142,9 @@ in. The admin setting "Allow sign-up with Google" (`signup.google`) closes that
 again, and existing members can still sign in. Only Google's id for the person is
 stored, not the email address. Such an account has no password; an admin's reset
 link can give it one (the phone app's sign-in needs a password). Existing password
-accounts can't be linked to Google yet.
+accounts can't be linked to Google yet. A phone app uses the same client as its
+`serverClientId`, and also needs an "Android" OAuth client (package name and
+signing SHA-1) in the same Google project.
 
 **Member invites.** Off by default. When an admin sets "People each member may
 invite" (`signup.user_invites`, 0-100) above 0, a member can make one-use, 7-day
@@ -193,6 +195,8 @@ curl -sS -b jar -H "X-CSRF-Token: $CSRF" -H 'Content-Type: application/json' \
 | `POST /api/v1/auth/login`                  | -             | Start a session                                                                    |
 | `POST /api/v1/auth/signup`                 | invitation    | Create a user from a signup link and sign in (201)                                 |
 | `GET /api/v1/auth/google/start`            | -             | Browser only: sign in or up with Google                                            |
+| `POST /api/v1/auth/google/app-login`       | -             | Phone app: sign in with Google's ID token; a new person gets a ticket              |
+| `POST /api/v1/auth/google/app-signup`      | ticket        | Phone app: pick a username and make the account (201)                              |
 | `GET /api/v1/auth/me`                      | session       | Current account (with role) and CSRF token                                         |
 | `POST /api/v1/auth/logout`                 | session, CSRF | End the session                                                                    |
 | `GET /api/v1/devices?limit=`               | session       | List devices, newest first (default 50, maximum 100)                               |

@@ -135,6 +135,17 @@ export interface AppLoginResponse {
   idleTimeoutSeconds: number;
 }
 
+/** A phone app sent Google's ID token. */
+export type GoogleAppLoginResponse =
+  | ({ status: "signed_in" } & AppLoginResponse)
+  /** Nobody has this Google account yet: pick a username, send the ticket. */
+  | {
+      status: "username_needed";
+      ticket: string;
+      ticketExpiresInSeconds: number;
+      suggestedUsername: string;
+    };
+
 export interface AppSessionListResponse {
   sessions: AppSessionDto[];
 }
@@ -267,6 +278,13 @@ export interface CapabilitiesResponse {
   apiVersion: 1;
   features: string[];
   liveWebSocket: boolean;
+  /** Present with the `google-app-login` feature. */
+  google?: {
+    /** Android: the `serverClientId` to ask Google's ID token for. */
+    serverClientId: string;
+    /** New people may make an account with Google, without an invitation. */
+    signup: boolean;
+  };
   /** Present with the `calls` feature: peer-to-peer voice calls between phones. */
   calls?: {
     stunServers: string[];

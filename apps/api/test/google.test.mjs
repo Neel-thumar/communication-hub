@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
-import { createHash } from "node:crypto";
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { test } from "node:test";
 import { URL, URLSearchParams } from "node:url";
 import { AccountService, TokenBucketLimiter } from "@hub/application";
@@ -69,6 +69,8 @@ function setup(t, { settings = {}, google = pretendGoogle(), limits } = {}) {
     createSession: async (input) => ({
       ...input,
       id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      lastSeenAt: input.createdAt,
+      deviceId: null,
     }),
   };
   const flags = {
@@ -327,4 +329,197 @@ test("without a Google client there are no routes and the config says so", async
   const config = (await s.get("/api/v1/public-config")).json();
   assert.equal(config.googleSignIn, false);
   assert.equal(config.googleSignup, false);
+});
+
+const { privateKey, publicKey } = generateKeyPairSync("rsa", {
+  modulusLength: 2048,
+});
+const stranger = generateKeyPairSync("rsa", { modulusLength: 2048 });
+
+/** An ID token as the phone gets it, really signed. */
+function phoneToken(change = {}, header = {}, key = privateKey) {
+  const input = [
+    { alg: "RS256", kid: "k1", ...header },
+    { ...goodClaims(undefined), ...change },
+  ]
+    .map((part) => Buffer.from(JSON.stringify(part)).toString("base64url"))
+    .join(".");
+  const mac = sign("RSA-SHA256", Buffer.from(input), key);
+  return `${input}.${mac.toString("base64url")}`;
+}
+
+/** Google's key list; `status` and `kid` can change halfway. */
+function googleKeys() {
+  const seen = { fetches: 0, status: 200, kid: "k1", now: Date.now() };
+  const client = createGoogleSignIn(
+    { clientId, clientSecret: "shh" },
+    {
+      now: () => seen.now,
+      fetch: async (url) => {
+        assert.equal(url, "https://www.googleapis.com/oauth2/v3/certs");
+        seen.fetches += 1;
+        const jwk = { ...publicKey.export({ format: "jwk" }), kid: seen.kid };
+        return globalThis.Response.json(
+          { keys: [jwk] },
+          {
+            status: seen.status,
+            headers: { "cache-control": "public, max-age=7200" },
+          },
+        );
+      },
+    },
+  );
+  return { client, seen };
+}
+
+const appPost = (s, path, payload) =>
+  s.api.inject({ method: "POST", url: `${base}/${path}`, payload });
+
+test("a phone app signs a new person up and in with an ID token, without cookies", async (t) => {
+  const s = setup(t, { google: googleKeys() });
+  const first = await appPost(s, "app-login", { idToken: phoneToken() });
+  assert.equal(first.statusCode, 200);
+  const { status, ticket, ...rest } = first.json();
+  assert.equal(status, "username_needed");
+  assert.deepEqual(rest, {
+    ticketExpiresInSeconds: 900,
+    suggestedUsername: "jo.doe",
+  });
+  assert.equal(s.accounts.size, 0);
+
+  const bad = await appPost(s, "app-signup", { ticket, username: "No Spaces" });
+  assert.equal(bad.statusCode, 400);
+  const made = await appPost(s, "app-signup", {
+    ticket,
+    username: "jo.doe",
+    label: "Pixel",
+  });
+  assert.equal(made.statusCode, 201);
+  assert.equal(made.json().account.username, "jo.doe");
+  assert.equal(made.json().session.label, "Pixel");
+  assert.match(made.json().token, /^hubs_/);
+  assert.equal(s.created.length, 1);
+
+  const again = await appPost(s, "app-login", {
+    idToken: phoneToken(),
+    label: "Tablet",
+  });
+  assert.equal(again.json().status, "signed_in");
+  assert.equal(again.json().session.label, "Tablet");
+  // An app session: a year, not the browser's hours.
+  const days =
+    (Date.parse(again.json().session.expiresAt) - Date.now()) / 864e5;
+  assert.ok(days > 360, String(days));
+  for (const res of [first, made, again]) {
+    assert.equal(res.cookies.length, 0);
+    assert.equal(res.headers["cache-control"], "no-store");
+  }
+  assert.equal(s.google.seen.fetches, 1, "Google's keys are kept");
+  assert.deepEqual(s.audited.at(-1).details, {
+    method: "google",
+    client: "app",
+  });
+  assert.doesNotMatch(JSON.stringify(s.audited), /g-1|gmail/i);
+});
+
+test("an app can't sign in with a forged, foreign or expired ID token", async (t) => {
+  const s = setup(t, { google: googleKeys() });
+  const good = phoneToken();
+  const [head, , mac] = good.split(".");
+  const other = Buffer.from(
+    JSON.stringify({ ...goodClaims(undefined), sub: "victim" }),
+  ).toString("base64url");
+  for (const [why, idToken] of Object.entries({
+    "another app": phoneToken({ aud: "other.apps.googleusercontent.com" }),
+    "several apps": phoneToken({ aud: [clientId] }),
+    issuer: phoneToken({ iss: "https://evil.test" }),
+    expired: phoneToken({ exp: Date.now() / 1000 - 3600 }),
+    "no subject": phoneToken({ sub: undefined }),
+    "somebody else's key": phoneToken({}, {}, stranger.privateKey),
+    "changed claims": `${head}.${other}.${mac}`,
+    "no signature": `${good.split(".").slice(0, 2).join(".")}.`,
+    "alg none": phoneToken({}, { alg: "none" }),
+    "alg HS256": phoneToken({}, { alg: "HS256" }),
+    "no key id": phoneToken({}, { kid: undefined }),
+    "extra part": `${good}.x`,
+    garbage: "x",
+    "null parts": "bnVsbA.bnVsbA.x",
+  })) {
+    const res = await appPost(s, "app-login", { idToken });
+    assert.equal(res.statusCode, 401, why);
+  }
+  assert.equal(s.accounts.size, 0);
+});
+
+test("new Google keys are picked up, unknown ones can't make us hammer Google, an outage says 503", async (t) => {
+  const s = setup(t, { google: googleKeys() });
+  const { seen } = s.google;
+  const login = async (header) =>
+    (await appPost(s, "app-login", { idToken: phoneToken({}, header) }))
+      .statusCode;
+  assert.equal(await login(), 200);
+  for (let i = 0; i < 5; i += 1) assert.equal(await login({ kid: "k2" }), 401);
+  assert.equal(seen.fetches, 1);
+  seen.kid = "k2";
+  seen.now += 61_000;
+  assert.equal(await login({ kid: "k2" }), 200);
+  assert.equal(seen.fetches, 2);
+
+  const down = setup(t, { google: googleKeys() });
+  down.google.seen.status = 500;
+  const res = await appPost(down, "app-login", { idToken: phoneToken() });
+  assert.equal(res.statusCode, 503);
+  down.google.seen.status = 200;
+  const after = await appPost(down, "app-login", { idToken: phoneToken() });
+  assert.equal(after.statusCode, 200);
+});
+
+test("the app routes follow the switches, suspension and the failure limit", async (t) => {
+  const s = setup(t, { google: googleKeys() });
+  const { ticket } = (
+    await appPost(s, "app-login", { idToken: phoneToken() })
+  ).json();
+  const closed = setup(t, {
+    google: googleKeys(),
+    settings: { "signup.google": false },
+  });
+  for (const [path, body] of [
+    ["app-login", { idToken: phoneToken() }],
+    ["app-signup", { ticket, username: "jo.doe" }],
+  ]) {
+    assert.equal((await appPost(closed, path, body)).statusCode, 403, path);
+  }
+
+  await appPost(s, "app-signup", { ticket, username: "jo.doe" });
+  s.accounts.get("jo.doe").status = "disabled";
+  const refused = await appPost(s, "app-login", { idToken: phoneToken() });
+  assert.equal(refused.statusCode, 401);
+
+  const bucket = (capacity) =>
+    new TokenBucketLimiter({ capacity, refillPerSecond: 0.0001 });
+  const limited = setup(t, {
+    google: googleKeys(),
+    limits: { login: bucket(50), authFailures: bucket(2), publish: bucket(1) },
+  });
+  for (const code of [401, 401, 429]) {
+    const res = await appPost(limited, "app-login", { idToken: "x" });
+    assert.equal(res.statusCode, code);
+  }
+  const forged = await appPost(s, "app-signup", {
+    ticket: "x",
+    username: "a.b",
+  });
+  assert.equal(forged.statusCode, 400);
+});
+
+test("capabilities tell an app whether and how to use Google", async (t) => {
+  const on = setup(t, { settings: { "signup.google": false } });
+  const caps = (await on.get("/api/v1/capabilities")).json();
+  assert.ok(caps.features.includes("google-app-login"));
+  assert.deepEqual(caps.google, { serverClientId: clientId, signup: false });
+  const off = (
+    await setup(t, { google: null }).get("/api/v1/capabilities")
+  ).json();
+  assert.ok(!off.features.includes("google-app-login"));
+  assert.equal(off.google, undefined);
 });

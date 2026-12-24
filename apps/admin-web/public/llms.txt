@@ -95,6 +95,10 @@ G) AGENT CONNECT LINK ($BASE/agent-connect/c/lwl_...): someone invited you to ta
   (one use, 7 days, token shown once; send them /signup#<token>); DELETE /api/v1/auth/invites/{id} -> 204.
   403 = off or sign-ups paused, 409 = all invites used. Used and open invites count; expired or revoked unused ones don't.
   An app token only works as a bearer; a browser cookie only as a cookie. Device tokens (hubt_) are not accounts.
+- Google in a native app (feature `google-app-login`; `google.serverClientId` and `google.signup` in /capabilities):
+  POST /api/v1/auth/google/app-login {"idToken","label"?} -> {status:"signed_in", ...as app-login} or, for a new person,
+  {status:"username_needed", ticket, ticketExpiresInSeconds, suggestedUsername}; then POST /api/v1/auth/google/app-signup
+  {"ticket","username","label"?} -> 201 as app-login. 401 = bad ID token, 403 = sign-ups paused, 503 = Google unreachable.
 - What this hub supports: GET /api/v1/capabilities (no auth) -> {apiVersion, features[], liveWebSocket, limits{...}}.
 
 ## Errors

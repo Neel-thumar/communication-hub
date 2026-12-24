@@ -75,6 +75,16 @@ function appSessionDto(
   };
 }
 
+export function appLoginBody(login: AccountLogin): AppLoginResponse {
+  const { id, username, role } = login.account;
+  return {
+    account: { id, username, role },
+    token: login.token,
+    session: appSessionDto(login.session, login.session.id),
+    idleTimeoutSeconds: appIdleTimeoutMs / 1000,
+  };
+}
+
 /** Sign-in, sign-up with an invitation, and sign-out; open to any account. */
 export function registerAuthRoutes(ctx: HttpContext): void {
   const {
@@ -283,18 +293,8 @@ export function registerAuthRoutes(ctx: HttpContext): void {
       if (!login) {
         return sendError(request, reply, 401, "Invalid username or password.");
       }
-      const body: AppLoginResponse = {
-        account: {
-          id: login.account.id,
-          username: login.account.username,
-          role: login.account.role,
-        },
-        token: login.token,
-        session: appSessionDto(login.session, login.session.id),
-        idleTimeoutSeconds: appIdleTimeoutMs / 1000,
-      };
       reply.header("Cache-Control", "no-store");
-      return body;
+      return appLoginBody(login);
     },
   );
 

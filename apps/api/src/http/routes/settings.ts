@@ -2,6 +2,7 @@ import type { PublicConfigResponse, SettingsResponse } from "@hub/contracts";
 import { accountActor } from "../context.js";
 import { toSettingDto } from "../dto.js";
 import type { HttpContext } from "../context.js";
+import { googleSignupOpen } from "./google.js";
 
 /**
  * Platform flags. Admins read and change them at any time; a tiny public
@@ -16,10 +17,7 @@ export function registerSettingsRoutes(ctx: HttpContext): void {
     const body: PublicConfigResponse = {
       ...(await settings.publicConfig()),
       googleSignIn: ctx.google !== undefined,
-      googleSignup:
-        ctx.google !== undefined &&
-        (await settings.get<boolean>("signup.enabled")) &&
-        (await settings.get<boolean>("signup.google")),
+      googleSignup: await googleSignupOpen(ctx),
     };
     reply.header("Cache-Control", "no-store");
     return body;

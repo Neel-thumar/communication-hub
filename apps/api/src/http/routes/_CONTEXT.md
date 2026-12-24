@@ -15,7 +15,8 @@ Purpose: One module per route group; `server.ts` registers them.
 
 - Does: Sign in / sign up with Google, registered only with `ServerOptions.google`: `GET /auth/google/start?next=join` (302 to Google), `GET /auth/google/callback` (always redirects: a session and `/overview` or `/join`, a new person to `/signup/google`, trouble to `/login?google=cancelled|expired|busy|closed|failed`), `GET|POST /auth/google/signup` (suggested username; make the account).
 - How: Two cookies under `/api/v1/auth/google`: `hub_google_flow` (state, nonce, PKCE verifier; Lax because Google's return is cross-site) and `hub_google_signup` (signed ticket, Strict, 15 min). Nothing is stored before the username is chosen. The redirect URI comes from `originOf(request)`; Google only accepts registered ones, so a forged Host gets nowhere.
-- Careful: `next` is an enum, never a URL (no open redirect). `signup.enabled` and `signup.google` block new people only and are checked in both the callback and the POST. Shares `createWelcomeChat` and `sessionBody` with `auth.ts`.
+- Careful: `next` is an enum, never a URL (no open redirect). `signup.enabled` and `signup.google` block new people only and are checked in both the callback and the POST. Shares `createWelcomeChat`, `sessionBody` and `appLoginBody` with `auth.ts`; `googleSignupOpen(ctx)` is also used by `settings.ts` and `app.ts`.
+- Apps: `POST /auth/google/app-login {idToken,label?}` (`signed_in` + the app-login body, or `username_needed` + ticket) and `POST /auth/google/app-signup {ticket,username,label?}`. No cookies, app sessions; same limiters and switches. `/capabilities` then has the feature `google-app-login` and `google{serverClientId,signup}`.
 
 ### member-invites.ts
 

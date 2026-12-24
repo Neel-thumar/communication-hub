@@ -48,7 +48,7 @@ const androidAppPackage = "com.linkwell.app";
  * default. Those requests just used the database, so this never wakes it.
  */
 const keepsAccess =
-  /^\/api\/v1\/(agent-connect\/|calls\/|blobs\/|devices\/me\/(avatar|push|channels\/)|auth\/(login|app-login|logout)$)|\/(messages|blobs|calls|report)$/;
+  /^\/api\/v1\/(agent-connect\/|calls\/|blobs\/|devices\/me\/(avatar|push|channels\/)|auth\/(login|app-login|google\/app-login|logout)$)|\/(messages|blobs|calls|report)$/;
 
 export function buildServer(options: ServerOptions) {
   const server = Fastify({

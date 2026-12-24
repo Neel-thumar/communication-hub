@@ -9,7 +9,7 @@ Purpose: Verify API behavior without a database.
 
 ### google.test.mjs
 
-- Does: Google sign-in end to end with the real `AccountService`, an in-memory repository and a pretend Google (`fetch`): new and returning people, PKCE, cookies, bad state, ID tokens for someone else, switches, suspended accounts, forged tickets, not configured.
+- Does: Google sign-in end to end with the real `AccountService`, an in-memory repository and a pretend Google (`fetch`): new and returning people, PKCE, cookies, bad state, ID tokens for someone else, switches, suspended accounts, forged tickets, not configured. Phone app routes with really signed ID tokens: forged/foreign/expired ones, key rotation, outage, limits, capabilities.
 
 ### config.test.mjs, server.test.mjs
 

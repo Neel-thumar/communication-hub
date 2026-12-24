@@ -87,6 +87,12 @@ export type IdentitySignUpResult =
   | { readonly status: "identity_taken" }
   | { readonly status: "username_taken" };
 
+/** `app`: a native app signs in, so the session is an app session. */
+export interface LoginContext {
+  readonly ip?: string;
+  readonly app?: { readonly label?: string | undefined };
+}
+
 export type GoogleSignInResult =
   | { readonly status: "ok"; readonly login: AccountLogin }
   /** Nobody has this Google account yet: sign up with the ticket. */
@@ -244,6 +250,11 @@ const tokenPattern = /^hubs_([0-9a-f]{32})\.([A-Za-z0-9_-]{43})$/;
 export const maxAppLabelLength = 60;
 
 /** An app's name for itself: optional, 1-60 characters, no control characters. */
+/** Undefined for a browser sign-in. A bad label is an input error. */
+function appOf(context: LoginContext): { label: string | null } | undefined {
+  return context.app && { label: validateAppLabel(context.app.label) };
+}
+
 function validateAppLabel(label: string | undefined): string | null {
   if (label === undefined) return null;
   const clean = label.trim();
@@ -397,10 +408,10 @@ export class AccountService {
   async login(
     username: string,
     password: string,
-    context: { ip?: string; app?: { label?: string | undefined } } = {},
+    context: LoginContext = {},
   ): Promise<AccountLogin | null> {
     // A bad label is the caller's mistake, not a failed sign-in.
-    const appLabel = context.app ? validateAppLabel(context.app.label) : null;
+    const app = appOf(context);
     const name = normalizeUsername(username);
     const record = name ? await this.accounts.findForLogin(name) : null;
 
@@ -446,11 +457,7 @@ export class AccountService {
     }
 
     await this.accounts.recordLoginSuccess(record.account.id);
-    const login = await this.openSession(
-      record.account,
-      now,
-      context.app ? { label: appLabel } : undefined,
-    );
+    const login = await this.openSession(record.account, now, app);
     await this.audit?.record({
       action: "account.login.succeeded",
       actorType: "account",
@@ -634,8 +641,9 @@ export class AccountService {
    */
   async signInWithGoogle(
     identity: GoogleIdentityInput,
-    context: { ip?: string } = {},
+    context: LoginContext = {},
   ): Promise<GoogleSignInResult> {
+    const app = appOf(context);
     const account = await this.accounts.findByIdentity(
       "google",
       identity.subject,
@@ -659,14 +667,15 @@ export class AccountService {
       await this.auditFailure("account_disabled", context.ip, account);
       return { status: "refused" };
     }
-    const login = await this.openSession(account, now);
+    const login = await this.openSession(account, now, app);
     await this.audit?.record({
       action: "account.login.succeeded",
       actorType: "account",
       actorId: account.id,
       actorLabel: account.username,
       ip: context.ip ?? null,
-      details: { method: "google" },
+      ...(app && { targetType: "session", targetId: login.session.id }),
+      details: { method: "google", ...(app && { client: "app" }) },
     });
     return { status: "ok", login };
   }
@@ -703,8 +712,9 @@ export class AccountService {
   async signUpWithGoogle(
     ticket: string,
     username: string,
-    context: { ip?: string } = {},
+    context: LoginContext = {},
   ): Promise<{ login: AccountLogin; created: boolean } | null> {
+    const app = appOf(context);
     const found = this.readGoogleTicket(ticket);
     if (!found) return null;
     const name = this.validateUsername(username);
@@ -734,10 +744,10 @@ export class AccountService {
       actorId: result.account.id,
       actorLabel: result.account.username,
       ip: context.ip ?? null,
-      details: { method: "google" },
+      details: { method: "google", ...(app && { client: "app" }) },
     });
     return {
-      login: await this.openSession(result.account, this.now()),
+      login: await this.openSession(result.account, this.now(), app),
       created: true,
     };
   }

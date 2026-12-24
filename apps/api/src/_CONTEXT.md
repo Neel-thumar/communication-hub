@@ -44,8 +44,8 @@ Purpose: Wire the HTTP/WebSocket server and trusted local operator commands to i
 
 ### google.ts
 
-- Does: `createGoogleSignIn(config)`: Google's OpenID Connect code flow with PKCE (`authorizeUrl`, `identify`), no SDK.
-- Careful: The ID token's signature is not checked because it comes straight from Google over TLS; `iss`, `aud`, `nonce`, `exp` are. Never feed it a token from a browser or app. Errors never hold Google's reply.
+- Does: `createGoogleSignIn(config)`: Google's OpenID Connect code flow with PKCE (`authorizeUrl`, `identify`), no SDK; `verifyIdToken` checks an ID token that a phone app sends (RS256 against Google's published keys, kept for their `max-age`).
+- Careful: `identify` does not check the ID token's signature because it comes straight from Google over TLS (`iss`, `aud`, `nonce`, `exp` are checked). A token from an app only ever goes to `verifyIdToken`: `GoogleTokenError` = bad token (401), any other error = Google unreachable (503). An unknown key id refetches at most once a minute. Errors never hold Google's reply.
 
 ### config.ts
 
