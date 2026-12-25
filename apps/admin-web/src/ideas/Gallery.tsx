@@ -6,7 +6,7 @@ import {
   type CSSProperties,
 } from "react";
 import { Link, useNavigationType, useSearchParams } from "react-router";
-import { FlipBook, type Pair } from "./FlipBook";
+import { FlipBook, type Pair, type Side } from "./FlipBook";
 import { LateCover, warmUp } from "./gallery-cover";
 import {
   choose,
@@ -78,7 +78,12 @@ export function Gallery() {
   }, []);
 
   /* ---- The flip book ---- */
-  const [book, setBook] = useState({ now: first, was: first });
+  const [book, setBook] = useState({
+    now: first,
+    was: first,
+    from: "right" as Side,
+    turns: 0,
+  });
   const [own, setOwn] = useState<{ when: string; then: string } | null>(null);
   const { now, was } = book;
   useEffect(() => {
@@ -88,9 +93,11 @@ export function Gallery() {
   }, [now]);
   // The old pages stay until the new covers are there.
   // Always from the latest pair, so quick clicks each turn a page.
-  const turn = (next: (now: Pair) => Pair) =>
+  const turn = (from: Side, next: (now: Pair) => Pair) =>
     startTransition(() =>
-      setBook((b) => (b.now ? { now: next(b.now), was: b.now } : b)),
+      setBook((b) =>
+        b.now ? { now: next(b.now), was: b.now, from, turns: b.turns + 1 } : b,
+      ),
     );
 
   /* ---- What suits you ---- */
@@ -131,13 +138,18 @@ export function Gallery() {
             <FlipBook
               pair={now}
               before={was}
+              from={book.from}
+              turn={book.turns}
               onTurn={(side) => {
                 setOwn(null);
-                turn((p) => ({ ...p, [side]: after(p[side]) }));
+                turn(side, (p) => ({ ...p, [side]: after(p[side]) }));
               }}
               onShuffle={() => {
                 setOwn(null);
-                turn((p) => ({ left: other(p.left), right: other(p.right) }));
+                turn("right", (p) => ({
+                  left: other(p.left),
+                  right: other(p.right),
+                }));
               }}
             />
           )}

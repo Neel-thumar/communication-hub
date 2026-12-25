@@ -61,17 +61,17 @@
   padding: 0.625rem;
   border-radius: 0.875rem;
   background: #4a2f28;
+  perspective: 110rem;
 }
 .gy-half {
   position: relative;
   min-width: 0;
   overflow: hidden;
   background: #f4ecdd;
-  perspective: 90rem;
-  perspective-origin: 100% 50%;
 }
 /* A corner that wants to be turned. */
-.gy-half::after {
+.gy-half::after,
+.gy-face::after {
   content: "";
   position: absolute;
   bottom: 0;
@@ -88,7 +88,9 @@
   transform-origin: 100% 100%;
 }
 .gy-half:hover::after,
-.gy-half:focus-visible::after {
+.gy-half:focus-visible::after,
+.gy-left:is(:hover, :focus-visible) ~ .gy-leaf .gy-left::after,
+.gy-right:is(:hover, :focus-visible) ~ .gy-leaf .gy-right::after {
   transform: scale(1.7);
 }
 .gy .gy-half:focus-visible {
@@ -100,7 +102,6 @@
 }
 .gy-right {
   border-radius: 0 0.375rem 0.375rem 0;
-  perspective-origin: 0 50%;
 }
 /* A page is one whole picture; the half shows its own side of it. So the
    page's middle is the ring, and it turns around that by itself. */
@@ -115,6 +116,45 @@
 .gy-page > svg {
   position: absolute;
   inset: 0;
+}
+/* The sheet in the air: exactly over one half, hinged in the middle of the gap,
+   so half a turn puts it exactly over the other half. */
+.gy-leaf {
+  position: absolute;
+  z-index: 1;
+  inset: 0.625rem 0.625rem 0.625rem calc(50% + 0.125rem);
+  transform-origin: -0.125rem 50%;
+  transform-style: preserve-3d;
+  pointer-events: none;
+}
+.gy-from-left {
+  inset: 0.625rem calc(50% + 0.125rem) 0.625rem 0.625rem;
+  transform-origin: calc(100% + 0.125rem) 50%;
+}
+.gy-face {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #f4ecdd;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+.gy-back {
+  transform: rotateY(180deg);
+}
+/* Shade: on the sheet while it stands up, and on the halves under it. */
+.gy-face::before,
+.gy-half::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  background: linear-gradient(to left, #241c1a, #241c1a66);
+}
+.gy-right::before {
+  background: linear-gradient(to right, #241c1a, #241c1a66);
 }
 .gy-rings {
   position: absolute;
@@ -488,15 +528,25 @@
   .gy-half::after {
     transition: transform 0.2s var(--ease);
   }
-  .gy-turned {
-    animation: gy-turn 0.42s cubic-bezier(0.3, 0.1, 0.3, 1);
+  .gy-leaf {
+    --over: -180deg;
+    animation: gy-over 0.85s cubic-bezier(0.45, 0.05, 0.35, 1) both;
   }
-  .gy-right .gy-turned {
-    --from: -88deg;
+  .gy-from-left {
+    --over: 180deg;
+  }
+  .gy-face::before,
+  .gy-book:has(.gy-leaf) .gy-half::before {
+    animation: gy-shade 0.85s linear;
   }
 }
-@keyframes gy-turn {
-  from {
-    transform: rotateY(var(--from, 88deg));
+@keyframes gy-over {
+  to {
+    transform: rotateY(var(--over));
+  }
+}
+@keyframes gy-shade {
+  50% {
+    opacity: 0.4;
   }
 }

@@ -1,6 +1,8 @@
+import { useState } from "react";
 import { Link } from "react-router";
 import { CoverArt } from "./gallery-cover";
 import { halves } from "./gallery-plan";
+import { useReducedMotion } from "./kit";
 import type { Idea } from "./types";
 
 export interface Pair {
@@ -8,16 +10,18 @@ export interface Pair {
   readonly right: Idea;
 }
 
-/** One half of the book: the page that lies there, and the one turned onto it. */
+export type Side = keyof Pair;
+
+/** One half of the book, lying flat. `over` still covers it during a turn. */
 function Half({
   side,
   idea,
-  was,
+  over,
   onTurn,
 }: {
-  side: "left" | "right";
+  side: Side;
   idea: Idea;
-  was: Idea;
+  over: Idea | null;
   onTurn: () => void;
 }) {
   return (
@@ -27,15 +31,54 @@ function Half({
       aria-label={`Turn the ${side} page`}
       onClick={onTurn}
     >
-      {was.id !== idea.id && (
-        <span className="gy-page">
-          <CoverArt idea={was} />
-        </span>
-      )}
-      <span key={idea.id} className="gy-page gy-turned">
+      <span key={idea.id} className="gy-page">
         <CoverArt idea={idea} />
       </span>
+      {over && over.id !== idea.id && (
+        <span key={`over-${over.id}`} className="gy-page">
+          <CoverArt idea={over} />
+        </span>
+      )}
     </button>
+  );
+}
+
+/**
+ * The sheet in the air. It lifts off one side with the old picture on it, goes
+ * over the rings, and lands on the other side with its back up.
+ */
+function Leaf({
+  from,
+  front,
+  back,
+  onLanded,
+}: {
+  from: Side;
+  front: Idea;
+  back: Idea;
+  onLanded: () => void;
+}) {
+  const to = from === "left" ? "right" : "left";
+  return (
+    <span
+      className={`gy-leaf gy-from-${from}`}
+      aria-hidden="true"
+      // The covers have animations of their own, and those bubble.
+      onAnimationEnd={(e) => {
+        if (e.target === e.currentTarget) onLanded();
+      }}
+    >
+      <span className={`gy-face gy-${from}`}>
+        <span className="gy-page">
+          <CoverArt idea={front} />
+        </span>
+      </span>
+      <span className={`gy-face gy-back gy-${to}`}>
+        <span className="gy-page">
+          <CoverArt idea={back} />
+        </span>
+      </span>
+    </span>
   );
 }
 
@@ -47,15 +90,25 @@ function Half({
 export function FlipBook({
   pair,
   before,
+  from,
+  turn,
   onTurn,
   onShuffle,
 }: {
   pair: Pair;
   before: Pair;
-  onTurn: (side: keyof Pair) => void;
+  /** The side the last sheet was lifted from. */
+  from: Side;
+  /** Counts the turns, so that each one gets a sheet of its own. */
+  turn: number;
+  onTurn: (side: Side) => void;
   onShuffle: () => void;
 }) {
   const { left, right } = pair;
+  const [landed, setLanded] = useState(turn);
+  const turning = !useReducedMotion() && turn !== landed;
+  const to = from === "left" ? "right" : "left";
+  const over = (side: Side) => (turning && side === to ? before[side] : null);
   const same = left.id === right.id;
   return (
     <div className="gy-mix">
@@ -63,15 +116,24 @@ export function FlipBook({
         <Half
           side="left"
           idea={left}
-          was={before.left}
+          over={over("left")}
           onTurn={() => onTurn("left")}
         />
         <Half
           side="right"
           idea={right}
-          was={before.right}
+          over={over("right")}
           onTurn={() => onTurn("right")}
         />
+        {turning && (
+          <Leaf
+            key={turn}
+            from={from}
+            front={before[from]}
+            back={pair[to]}
+            onLanded={() => setLanded(turn)}
+          />
+        )}
         <span className="gy-rings" aria-hidden="true" />
       </div>
       <p className="gy-sentence" role="status">

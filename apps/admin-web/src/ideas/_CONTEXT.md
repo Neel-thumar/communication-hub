@@ -35,7 +35,7 @@ Purpose: `/ideas`, the public project ideas: a gallery, and one page of its own 
 ### FlipBook.tsx
 
 - Does: a book cut in half: left cover = "When …", right cover = "then …".
-- Careful: a page is a whole cover at 200% width, so its middle is the hinge. Turning runs in a transition, so the old page stays until the next cover has loaded.
+- Careful: a page is a whole cover at 200% width, so its middle is the hinge. A turn is one two-sided sheet (`Leaf`): old picture of the side it leaves on the front, new picture of the side it lands on as its back; the landing half keeps its old picture (`over`) until the sheet is down. "Turn both" is one sheet from the right. The sheet is removed on `animationend`, and never drawn with reduced motion. No `overflow` or `opacity` on `.gy-leaf`, that flattens the 3D. Turning runs in a transition, so the old page stays until the next cover has loaded.
 
 ### gallery-plan.ts
 
