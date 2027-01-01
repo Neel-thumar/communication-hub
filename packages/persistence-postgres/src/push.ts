@@ -1,4 +1,9 @@
-import type { ChannelMute, PushRepository, PushTarget } from "@hub/application";
+import type {
+  CallTargetOptions,
+  ChannelMute,
+  PushRepository,
+  PushTarget,
+} from "@hub/application";
 import type { Pool } from "pg";
 
 // The device can read channel $1 right now, the same rule as signing in with
@@ -76,7 +81,8 @@ export class PostgresPushRepository implements PushRepository {
 
   async callTarget(
     channelId: string,
-    callerOwnerId: string,
+    callerDeviceId: string,
+    options: CallTargetOptions,
   ): Promise<(PushTarget & { name: string }) | null> {
     const { rows } = await this.client.query<{
       id: string;
@@ -84,9 +90,14 @@ export class PostgresPushRepository implements PushRepository {
       name: string;
     }>(
       `SELECT d.id, p.token, d.name ${reachable}
-         AND d.owner_id <> $2
+         AND d.id <> $2 AND d.kind <> 'guest'
+         AND ($4::uuid IS NULL OR d.id = $4)
+         AND EXISTS (
+           SELECT 1 FROM public.devices me
+           WHERE me.id = $2
+             AND (d.owner_id <> me.owner_id OR ($3 AND me.kind <> 'guest')))
        ORDER BY p.updated_at DESC LIMIT 1`,
-      [channelId, callerOwnerId],
+      [channelId, callerDeviceId, options.own, options.deviceId ?? null],
     );
     const row = rows[0];
     return row ? { deviceId: row.id, token: row.token, name: row.name } : null;

@@ -95,7 +95,7 @@ test("dead tokens are gone, server errors retry once, refusals do not", async ()
 
 const chat = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
-function api(t, { scopes, push = {}, live } = {}) {
+function api(t, { scopes, push = {}, live, people = 2, peers = [] } = {}) {
   const log = [];
   const server = buildServer({
     checkReadiness: async () => {},
@@ -126,8 +126,8 @@ function api(t, { scopes, push = {}, live } = {}) {
         return { id };
       },
     },
-    members: { listForChannel: async () => [{}, {}] },
-    peers: { list: async () => [] },
+    members: { listForChannel: async () => Array(people).fill({}) },
+    peers: { list: async () => peers },
     calls: new CallService(() => {}),
     cookieSecure: false,
     ...(live && { live }),
@@ -225,4 +225,54 @@ test("a call rings a closed phone through push, else it is offline", async (t) =
   }).call("POST", url, {});
   assert.equal(woken.statusCode, 201);
   assert.equal(woken.json().peer.deviceId, "dev-b");
+});
+
+test("a person alone in a chat can call their own other device", async (t) => {
+  const url = `/channels/${chat}/calls`;
+  const peer = (n, relation) => ({
+    deviceId: `cccccccc-cccc-4ccc-8ccc-cccccccccc0${n}`,
+    name: `D${n}`,
+    relation,
+    channelIds: [chat],
+    online: true,
+  });
+  const [pc, tablet, guest, friend] = [
+    peer(1, "own"),
+    peer(2, "own"),
+    peer(3, "guest"),
+    peer(4, "other"),
+  ];
+  const live = { takesCalls: () => true };
+  const ring = (options, body = {}) =>
+    api(t, { live, ...options }).call("POST", url, body);
+
+  const alone = { people: 1, peers: [guest, pc, tablet] };
+  assert.equal((await ring(alone)).json().peer.deviceId, pc.deviceId);
+  const picked = await ring(alone, { deviceId: tablet.deviceId });
+  assert.equal(picked.statusCode, 201);
+  assert.equal(picked.json().peer.deviceId, tablet.deviceId);
+  const no = await ring(alone, { deviceId: guest.deviceId });
+  assert.equal(no.statusCode, 404);
+  assert.equal((await ring(alone, { deviceId: "x" })).statusCode, 400);
+  // Only a guest here, or three people: still no calls.
+  assert.equal((await ring({ people: 1, peers: [guest] })).statusCode, 409);
+  assert.equal((await ring({ people: 3, peers: [pc] })).statusCode, 409);
+
+  // With two people the other person is meant, unless a device is named.
+  const two = { people: 2, peers: [pc, friend] };
+  assert.equal((await ring(two)).json().peer.deviceId, friend.deviceId);
+  const mine = await ring(two, { deviceId: pc.deviceId });
+  assert.equal(mine.json().peer.deviceId, pc.deviceId);
+
+  // A closed phone is asked for by push with the same rules.
+  const asked = [];
+  const push = {
+    callTarget: async (...args) => {
+      asked.push(args);
+      return { deviceId: pc.deviceId, name: "D1" };
+    },
+  };
+  const woken = await ring({ ...alone, live: undefined, push });
+  assert.equal(woken.statusCode, 201);
+  assert.deepEqual(asked, [[chat, "dev-a", { own: true }]]);
 });

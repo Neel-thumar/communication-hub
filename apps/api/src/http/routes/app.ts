@@ -205,7 +205,9 @@ export function registerAppRoutes(ctx: HttpContext): void {
         ...(ctx.peers ? ["presence"] : []),
         ...(ctx.avatars ? ["avatars"] : []),
         ...(blobs?.enabled ? ["blobs"] : []),
-        ...(ctx.calls && callsOn ? ["calls", "video-calls"] : []),
+        ...(ctx.calls && callsOn
+          ? ["calls", "video-calls", "own-device-calls"]
+          : []),
         ...(terminal?.enabled ? ["terminal"] : []),
         ...(ctx.liveEnabled ? ["live-events"] : []),
         ...(pushOn ? ["push", "push-notify"] : []),

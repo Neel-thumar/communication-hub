@@ -299,6 +299,6 @@ Computer terminal (feature `terminal` in GET /capabilities; the phone app and th
   WebSockets (no browsers): /terminal/host and /terminal/stream/:id [terminal:host], /terminal/connect/:deviceId [phone, channel:publish]. Close codes: 4401 access lost, 4404 computer not reachable, 4409 replaced, 4429 limit (4 terminals per account, data per month).
 
 Calls (phone app only, peer to peer; voice and video): features `calls` and `video-calls` in GET /capabilities (with calls.stunServers). A phone that polls GET /devices/me/changes?...&calls=1 is call-ready and gets incomingCall when it rings; so is one that watches "calls" over the WebSocket. With feature push-calls a closed app is rung by a push (45 s).
-  POST /channels/:id/calls [channel:publish] body optional {"media":"audio"|"video"} (chat of exactly two people, the other phone online; 409 offline|busy) -> {id,status,role,peer}
+  POST /channels/:id/calls [channel:publish] body optional {"media":"audio"|"video","deviceId"} (chat of exactly two people, or only you with another device of yours in it (feature own-device-calls); deviceId = ring that device of the chat, 404 if it is not there; the other device online; 409 offline|busy) -> {id,status,role,peer}
   POST /calls/:id/accept | /end | /connected ; POST /calls/:id/signals {type: offer|answer|ice, data} ; GET /calls/:id/signals?after=&wait= (the other side's signals)
   Hub only passes set-up messages (ring 30 s, set-up 90 s, signal data up to 32 KiB); audio and video never touch it; no TURN, so a call can fail on strict NATs.

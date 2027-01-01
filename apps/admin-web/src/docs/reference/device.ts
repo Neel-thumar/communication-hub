@@ -514,14 +514,19 @@ export const calls: CallGroup = {
       path: "/channels/{id}/calls",
       does: "Ring the other person",
       who: "channel:publish",
-      body: [may("media", "audio or video, default audio")],
+      body: [
+        may("media", "audio or video, default audio"),
+        may("deviceId", "the device to ring, if not the other person's"),
+      ],
       answer: "201, the call",
       notes: [
         "Needs a chat with exactly two people, and the other phone online with calls=1 on its changes request.",
+        "Alone in the chat, you ring another device of your own, such as your computer.",
         "It rings for 30 seconds. Setting up may take 90 seconds.",
       ],
       errors: [
         [403, "Calls are turned off."],
+        [404, "That device is not in this chat."],
         [409, "Calls need a chat with exactly two people."],
         [409, "offline", "The other phone isn’t waiting for calls."],
         [409, "busy", "One of you is in a call already."],

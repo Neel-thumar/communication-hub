@@ -30,19 +30,26 @@ export class PostgresPeerRepository implements PeerRepository {
     const { rows } = await this.client.query<{
       id: string;
       name: string;
+      relation: PeerRow["relation"];
       channel_ids: string[];
       last_seen_at: Date | null;
       avatar_updated_at: Date | null;
     }>(
-      `SELECT d.id, d.name, array_agg(DISTINCT dc.channel_id) AS channel_ids,
+      `SELECT d.id, d.name,
+              CASE WHEN d.kind = 'guest' THEN 'guest'
+                   WHEN d.owner_id <> me.owner_id THEN 'other'
+                   WHEN me.kind = 'guest' THEN 'guest'
+                   ELSE 'own' END AS relation,
+              array_agg(DISTINCT dc.channel_id) AS channel_ids,
               d.last_seen_at, d.avatar_updated_at
        FROM public.device_channels dc
        JOIN public.devices d ON d.id = dc.device_id
+       JOIN public.devices me ON me.id = $2
        JOIN public.channel_members cm
          ON cm.channel_id = dc.channel_id AND cm.account_id = d.owner_id
        WHERE dc.channel_id = ANY($1::uuid[]) AND d.id <> $2
          AND d.status = 'active'
-       GROUP BY d.id
+       GROUP BY d.id, me.id
        ORDER BY d.name, d.id
        LIMIT $3`,
       [channelIds, deviceId, limit],
@@ -50,6 +57,7 @@ export class PostgresPeerRepository implements PeerRepository {
     return rows.map((row) => ({
       deviceId: row.id,
       name: row.name,
+      relation: row.relation,
       channelIds: row.channel_ids,
       lastSeenAt: row.last_seen_at,
       avatarUpdatedAt: row.avatar_updated_at,

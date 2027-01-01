@@ -80,6 +80,7 @@ test("peers: presence and photo versions, a version that follows them, and the o
     {
       deviceId: peer,
       name: "Bob",
+      relation: "other",
       channelIds: [ch],
       lastSeenAt: seenAt,
       avatarUpdatedAt: null,

@@ -83,7 +83,7 @@ Purpose: Define device, credential, and admin operations independently of Postgr
 
 ### presence.ts
 
-- Exposes: `PresenceTracker` (`seen`, `hold` (online while a wait is open), `isOnline`, `lastSeen`, `sweep`, `onChange` listener for flips), `PeerService` (`list`, `version` (fingerprint of peers' id/online/photo/name; peer rows cached 30 s per device), `invalidate`), the `PeerRepository` port, `presenceLimits` (online 45 s, 500 peers), `avatarVersion`.
+- Exposes: `PresenceTracker` (`seen`, `hold` (online while a wait is open), `isOnline`, `lastSeen`, `sweep`, `onChange` listener for flips), `PeerService` (`list`, `version` (fingerprint of peers' id/online/photo/name; peer rows cached 30 s per device), `invalidate`), the `PeerRepository` port (`PeerRow.relation` own/other/guest is for calls only, not sent to clients), `presenceLimits` (online 45 s, 500 peers), `avatarVersion`.
 - Careful: In memory, per process (like `ChannelSignal`); only flips are saved (`last_seen_at`). The `presence.enabled` setting makes everyone look offline with no last-seen.
 
 ### push.ts

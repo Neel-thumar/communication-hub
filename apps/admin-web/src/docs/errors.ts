@@ -215,7 +215,7 @@ export const errorGroups: readonly ErrorGroup[] = [
       },
       {
         text: "Calls need a chat with exactly two people.",
-        why: "There are more or fewer people in this chat.",
+        why: "There are more people in this chat, or you are alone in it with no other device of yours.",
       },
     ],
   },

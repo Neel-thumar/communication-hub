@@ -129,6 +129,24 @@ test("peers: active devices in my chats, with last seen and photo time", () =>
       ["Bob phone"],
     );
     assert.deepEqual(list[0].channelIds, [w.chat.id]);
+    assert.equal(list[0].relation, "other");
+    const relation = async (from, to) =>
+      (await peers.peers(from.id, [w.chat.id], 50)).find(
+        (p) => p.deviceId === to.id,
+      )?.relation;
+    await client.query("SAVEPOINT own");
+    await client.query(
+      "UPDATE public.devices SET owner_id = $2 WHERE id = $1",
+      [w.bobPhone.id, w.alicePhone.ownerId],
+    );
+    assert.equal(await relation(w.alicePhone, w.bobPhone), "own");
+    await client.query(
+      "UPDATE public.devices SET kind = 'guest' WHERE id = $1",
+      [w.bobPhone.id],
+    );
+    assert.equal(await relation(w.alicePhone, w.bobPhone), "guest");
+    assert.equal(await relation(w.bobPhone, w.alicePhone), "guest");
+    await client.query("ROLLBACK TO SAVEPOINT own");
     assert.equal(list[0].lastSeenAt, null);
 
     const at = new Date("2026-12-19T10:00:00Z");

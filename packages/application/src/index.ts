@@ -19,6 +19,7 @@ export * from "./presence.js";
 export * from "./push.js";
 export * from "./rate-limit.js";
 export * from "./settings.js";
+export { normalizeUuid } from "./uuid.js";
 export {
   ConflictError,
   ForbiddenError,

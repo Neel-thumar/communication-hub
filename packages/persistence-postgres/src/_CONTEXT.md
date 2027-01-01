@@ -70,7 +70,7 @@ Purpose: Isolate PostgreSQL details from application operations.
 
 ### push.ts
 
-- Exposes: `PostgresPushRepository`. `reachable` repeats the sign-in rule of `findForAuthentication` (active device and owner, attached, member, a working `channel:read` credential for the chat): keep the two in step. A token is unique and moves to the device that sent it last.
+- Exposes: `PostgresPushRepository`. `reachable` repeats the sign-in rule of `findForAuthentication` (active device and owner, attached, member, a working `channel:read` credential for the chat): keep the two in step. `callTarget` skips the caller and guests, and the caller's own account unless `own`. A token is unique and moves to the device that sent it last.
 
 ### pairing.ts
 

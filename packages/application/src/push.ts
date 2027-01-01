@@ -36,6 +36,13 @@ export interface ChannelMute {
   readonly until: Date | null;
 }
 
+export interface CallTargetOptions {
+  /** Devices of the caller's own account count too. */
+  readonly own: boolean;
+  /** Only this device. */
+  readonly deviceId?: string;
+}
+
 export interface PushRepository {
   /** Saves the phone's token; a token moves to the device that sent it last. */
   register(deviceId: string, token: string): Promise<void>;
@@ -52,10 +59,14 @@ export interface PushRepository {
     channelId: string,
     exceptDeviceId: string,
   ): Promise<PushTarget[]>;
-  /** The phone of the chat's other person that registered last. */
+  /**
+   * The phone in the chat that registered last: another person's, or with
+   * `own` also one of the caller's account. Never the caller or a guest.
+   */
   callTarget(
     channelId: string,
-    callerOwnerId: string,
+    callerDeviceId: string,
+    options: CallTargetOptions,
   ): Promise<(PushTarget & { name: string }) | null>;
   mute(deviceId: string, channelId: string, until: Date | null): Promise<void>;
   unmute(deviceId: string, channelId: string): Promise<void>;
@@ -185,10 +196,14 @@ export class PushService {
     });
   }
 
-  /** The other person's phone for a call, when push could reach it. */
-  async callTarget(channelId: string, callerOwnerId: string) {
+  /** The phone to ring for a call, when push could reach it. */
+  async callTarget(
+    channelId: string,
+    callerDeviceId: string,
+    options: CallTargetOptions,
+  ) {
     if (!(await this.enabled())) return null;
-    return this.repo.callTarget(channelId, callerOwnerId);
+    return this.repo.callTarget(channelId, callerDeviceId, options);
   }
 
   ring(

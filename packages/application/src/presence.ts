@@ -125,6 +125,11 @@ export class PresenceTracker {
 export interface PeerRow {
   readonly deviceId: string;
   readonly name: string;
+  /**
+   * Seen from the asking device: "own" = same account, "other" = another
+   * account, "guest" = a guest, or the asking device is this account's guest.
+   */
+  readonly relation: "own" | "other" | "guest";
   /** The caller's chats this device is in. */
   readonly channelIds: readonly string[];
   readonly lastSeenAt: Date | null;

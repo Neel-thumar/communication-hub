@@ -72,7 +72,7 @@ test("targets are the registered phones that can read the chat right now", () =>
     const targets = async () =>
       (await push.messageTargets(chat.id, a.id)).map((t) => t.token);
     assert.deepEqual(await targets(), [tb]);
-    const call = await push.callTarget(chat.id, alice.id);
+    const call = await push.callTarget(chat.id, a.id, { own: false });
     assert.deepEqual([call.deviceId, call.name], [b.id, "B"]);
 
     // Muted (forever, then until a past time), then unmuted.
@@ -81,7 +81,7 @@ test("targets are the registered phones that can read the chat right now", () =>
     assert.deepEqual(await push.mutes(b.id), [
       { channelId: chat.id, until: null },
     ]);
-    assert.ok(await push.callTarget(chat.id, alice.id));
+    assert.ok(await push.callTarget(chat.id, a.id, { own: false }));
     await push.mute(b.id, chat.id, new Date(0));
     assert.deepEqual(await targets(), [tb]);
     assert.deepEqual(await push.mutes(b.id), []);
@@ -115,4 +115,19 @@ test("targets are the registered phones that can read the chat right now", () =>
     assert.deepEqual(await targets(), [tb]);
     await push.forget(tb);
     assert.deepEqual(await targets(), []);
+
+    // Calls to the caller's own account: only when asked, never the caller.
+    const pc = await phone(alice, "PC");
+    const target = async (from, options) =>
+      (await push.callTarget(chat.id, from.id, options))?.deviceId;
+    assert.equal(await target(pc, { own: false }), undefined);
+    assert.equal(await target(pc, { own: true }), a.id);
+    assert.equal(await target(a, { own: true }), undefined);
+    assert.equal(await target(pc, { own: true, deviceId: a.id }), a.id);
+    assert.equal(await target(pc, { own: true, deviceId: b2.id }), undefined);
+    await client.query(
+      "UPDATE public.devices SET kind = 'guest' WHERE id = $1",
+      [pc.id],
+    );
+    assert.equal(await target(pc, { own: true }), undefined);
   }));
