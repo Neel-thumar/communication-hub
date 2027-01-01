@@ -2,7 +2,7 @@
 
 > Context note. Follows the Context Notes Protocol: read `AGENTS.md` in the project root before editing this file or the code it describes.
 
-Purpose: The public home page (`/`): one message followed down the page through ten scenes, each with its own colours.
+Purpose: The public home page (`/`): one message followed down the page through eleven scenes, each with its own colours.
 
 ## Files
 
@@ -48,6 +48,7 @@ Purpose: The public home page (`/`): one message followed down the page through 
 - Journey (`#journey`): six beats set by `data-step`; eyes follow the question from its resting points `--x0..--y5`. Must not reveal the answer. The slowest scene: 40 faces.
 - Uses (`#uses`): on large screens a 464vw track moves sideways. `useWholePixels` makes it move in whole screen pixels. `World.line` and the `uses-ride*` keyframes hold the same heights: change both.
 - Mobile (`#mobile-app`), `mobile-world.tsx`: the typed letters (`typed`) and the turning world (`cover ...svh` ranges) share one clock: change both. Release data comes from `../mobileApp.ts`. The tales below (`.mobile-rest`) state only what the released app does: a push carries ids only, calls are peer to peer without TURN.
+- Call (`#call`), `call-state.ts` (pure reducer, time comes in as `now`), `call-world.tsx` (the drawing): you ring your own computer; one agent stays on the phone while three helpers (its subagents) slide down a pole to work in parallel. Speaking cuts its sentence at the word it had reached: `WORD_MS` sets words and cut, and `call-mouth` in the CSS repeats it. Deleting is never done by voice: it needs the button in the chat and the phone's lock, as in the app project's `_context/calls-for-agents.md`. Say that the agent, its voice and its helpers are the user's own: Linkwell only carries the call. A demo: no real call, no sound.
 - Terminal (`#terminal`): your computer's terminal on your phone. Each command you tap changes the room at home (dog = the cat jumps, tin opener = it returns, brightness = you see the mess). `run` holds the outcomes; `ls backups` must stay 40 here. Says "coming soon" until `../terminalApp.ts` has an install command. Don't promise a direct phone-to-computer path: it goes through the hub, encrypted.
 - Build (`#how`, `#agents`), `build-drawing.tsx`: the prompt relies on the "with phone" start in `llms.txt`; the Finale repeats it, so change both.
 - Security (`#security`): the door. `--slope` must match `--lean`. A stranger's bubble is never lime.
@@ -68,6 +69,7 @@ Purpose: The public home page (`/`): one message followed down the page through 
 
 ## Decisions
 
+- 2027-01-02 Calling your computer has its own scene between Mobile and Terminal, because the owner sees it as one of the best features: first talk to the computer, then type on it.
 - 2026-12-23 The page tells one funny story with characters instead of listing features, because the owner asked for new content and ideas. No bright colour may fill the screen for long.
 - 2026-12-23 No scroll-animation fallback script for browsers without scroll timelines (Firefox before 159), because the owner doesn't want special work for one browser. They get each scene's finished, still state, so that state must always be complete.
 - 2026-12-23 Scenes without `data-live` get `animation: none` (`home.css`, all but the hero), because offscreen scroll timelines were 70% or more of the work per frame. So an entrance animation in a scene plays again each time the scene comes back.

@@ -4,6 +4,7 @@ import { HomeHeader } from "./HomeHeader";
 import { ScrollLoop } from "./ScrollLoop";
 import { AgentsScene } from "./scenes/Agents";
 import { BuildScene } from "./scenes/Build";
+import { CallScene } from "./scenes/Call";
 import { FeaturesScene } from "./scenes/Features";
 import { FinaleScene } from "./scenes/Finale";
 import { HeroScene } from "./scenes/Hero";
@@ -31,7 +32,7 @@ function readScroll(): number | null {
   }
 }
 
-/** The public home page (`/`): one message, followed through ten scenes. */
+/** The public home page (`/`): one message, followed through eleven scenes. */
 export function HomePage() {
   useEffect(() => {
     document.title =
@@ -59,6 +60,7 @@ export function HomePage() {
         <JourneyScene />
         <UsesScene />
         <MobileScene />
+        <CallScene />
         <TerminalScene />
         <BuildScene />
         <SecurityScene />

@@ -9,6 +9,7 @@ import {
   type Deed,
 } from "./scenes/features-state";
 import { start as story, tell } from "./scenes/finale-state";
+import { risky, start as quiet, step, WORD_MS } from "./scenes/call-state";
 import { MobileScene } from "./scenes/Mobile";
 import { terminalApp } from "../terminalApp";
 import { TerminalScene } from "./scenes/Terminal";
@@ -38,6 +39,7 @@ describe("home page", () => {
       "agent-connect",
       "how",
       "mobile-app",
+      "call",
       "terminal",
       "security",
     ])
@@ -139,6 +141,37 @@ describe("terminal scene", () => {
       screen.getByRole("button", { name: "play tin-opener.mp3" }),
     );
     expect(screen.getByRole("button", { name: "play dog.mp3" })).toBeTruthy();
+  });
+});
+
+describe("call your computer", () => {
+  const talking = step(step(quiet, { type: "call", now: 0 }), {
+    type: "pickup",
+    now: 0,
+  });
+
+  it("stops mid-sentence when you speak, and sends helpers side by side", () => {
+    let call = step(talking, { type: "ask", job: "test", now: WORD_MS * 2 });
+    expect(call.lines[0]!.text).toBe("Hello, your—");
+    call = step(call, { type: "ask", job: "disk", now: WORD_MS * 99 });
+    expect(call.lines[2]!.text).not.toContain("—");
+    expect([call.jobs.test, call.jobs.disk]).toEqual(["out", "out"]);
+    expect(step(call, { type: "ask", job: "disk", now: 1 })).toBe(call);
+  });
+
+  it("never deletes on a spoken word or without the phone's lock", () => {
+    const asked = step(talking, { type: "risky", now: 9999 });
+    expect(asked.lines.at(-1)!.text).toBe(risky.answer);
+    expect(step(asked, { type: "card", now: 9999 }).card).toBe("locked");
+  });
+
+  it("still brings the result after you hang up", () => {
+    const out = step(talking, { type: "ask", job: "file", now: 9999 });
+    const over = step(out, { type: "hangup", now: 99999 });
+    expect(over.lines.at(-1)!.text).toMatch(/write you the rest/);
+    const done = step(over, { type: "done", job: "file", now: 999999 });
+    expect(done.lines.at(-1)!.text).toMatch(/four/);
+    expect(step(done, { type: "call", now: 0 }).lines).toEqual([]);
   });
 });
 

@@ -12,6 +12,7 @@ export type SceneTheme =
   | "sky"
   | "slate"
   | "coral"
+  | "ochre"
   | "drafting"
   | "night"
   | "mist";

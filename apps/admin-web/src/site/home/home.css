@@ -58,6 +58,13 @@
   --line: #1d0b0638;
   --panel: #ffe3d8;
 }
+.scene[data-theme="ochre"] {
+  --bg: #e0cda0;
+  --ink: #281b0c;
+  --muted: #584425;
+  --line: #281b0c2e;
+  --panel: #efe2c0;
+}
 .scene[data-theme="drafting"] {
   --bg: #d3dad6;
   --ink: #1f2d3d;
